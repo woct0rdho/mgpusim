@@ -34,10 +34,10 @@ The computational workload uses the same controls as the load/WMMA probe:
 
 ## Current Progress
 
-- [x] Hardware verifies computational output, snapshot metadata, wave roles, and entry/mid/exit placement stability.
-- [x] Functional simulator verifies the same computational and metadata properties.
-- [x] Added missing `v_sub_co_u32` decoding and functional execution required by the generated kernel.
-- [x] Final functional matrix passed on both hardware and the emulator:
+- Hardware verifies computational output, snapshot metadata, wave roles, and entry/mid/exit placement stability.
+- Functional simulator verifies the same computational and metadata properties.
+- Added missing `v_sub_co_u32` decoding and functional execution required by the generated kernel.
+- Final functional matrix passed on both hardware and the emulator:
   - overlap, WMMA-only, and load-only
   - count-based selections `1` and `8`
   - masks `0x00`, `0xaa`, `0x55`, and `0x81` in representative modes
@@ -87,15 +87,15 @@ At minimum, placement-related changes should rerun all three modes plus count-ba
 
 When precise timing work resumes, use this probe to determine:
 
-1. How workgroup waves map to the four SIMD32 units in a WGP.
-2. Whether load and WMMA roles alter placement or only scheduling after placement.
-3. Whether the same logical wave position maps consistently across launches.
-4. Whether the `>4` active-load-wave transition correlates with same-SIMD pairing or only WGP-wide population.
-5. Whether simulator allocation order reproduces the hardware placement patterns that matter for performance.
+- How workgroup waves map to the four SIMD32 units in a WGP.
+- Whether load and WMMA roles alter placement or only scheduling after placement.
+- Whether the same logical wave position maps consistently across launches.
+- Whether the `>4` active-load-wave transition correlates with same-SIMD pairing or only WGP-wide population.
+- Whether simulator allocation order reproduces the hardware placement patterns that matter for performance.
 
 ## Next Steps
 
-- [ ] Add meaningful simulated placement-register values tied to dispatcher allocation.
-- [ ] Compare repeated-launch placement distributions under low and high grid occupancy.
-- [ ] Correlate placement snapshots with load/WMMA runtime regimes.
-- [ ] Validate architecture-aware SIMD allocation order against hardware observations.
+- Add meaningful simulated placement-register values tied to dispatcher allocation.
+- Compare repeated-launch placement distributions under low and high grid occupancy.
+- Correlate placement snapshots with load/WMMA runtime regimes.
+- Validate architecture-aware SIMD allocation order against hardware observations.

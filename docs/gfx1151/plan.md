@@ -25,13 +25,13 @@ The work proceeds in increasing levels of complexity.
 
 Use small kernels that isolate one hardware property at a time. Each probe must first be functionally correct on both hardware and the emulator. Hardware measurements then become calibration targets for the timing model.
 
-Current microkernel plans:
+Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
 
-- wmma-dualwave-scheduler.md
-- load-wmma-dualwave-scheduler.md
-- load-use-delay-probe.md
-- overload-latch-probe.md
-- placement-probe.md
+- [Wave placement](placement-probe.md): establish WGP residency, SIMD allocation, and stable placement before interpreting peer-wave effects.
+- [WMMA dual-wave scheduling](wmma-dualwave-scheduler.md): isolate compute-pipeline latency, throughput, and scheduler competition without VMEM or LDS traffic.
+- [Load-use delay](load-use-delay-probe.md): add VMEM completion, scoreboard readiness, wait instructions, and dependent versus independent consumers.
+- [Load and WMMA dual-wave scheduling](load-wmma-dualwave-scheduler.md): combine the placement, WMMA, and load-use assumptions to study VMEM/compute overlap.
+- [Overload latch](overload-latch-probe.md): add phase transitions, wave retirement, queue lifetime, and persistent backpressure on top of the combined load/WMMA model.
 
 Profiler limitations and trustworthy measurements for the load/WMMA work are tracked in [profiler-tooling-issues.md](profiler-tooling-issues.md).
 
@@ -190,7 +190,7 @@ It records raw SQLite metrics plus wavefront, front-end, scheduler, active timin
 ## Roadmap
 
 - Preserve the functional baseline. Keep all Feather hardware matrices and all microkernel correctness matrices passing as the instruction and timing models evolve.
-- Resume microkernel timing calibration. Calibrate one mechanism at a time using the individual microkernel plans: WMMA, placement, load-use, load/WMMA overlap, and wave-lifetime/backpressure behavior.
+- Resume microkernel timing calibration. Follow the dependency order above: placement and residency, isolated WMMA, load-use and VMEM readiness, combined load/WMMA overlap, then overload-latch and wave-lifetime/backpressure behavior.
 - Complete the FP16 matrix multiplication milestone. Require representative `mm_fp16` tiles to match hardware trends for occupancy, blocked reasons, overlap, and runtime across more than one launch shape.
 - Validate optimization decisions. Use the model to predict the direction and approximate magnitude of real kernel changes, then confirm those predictions on hardware.
 - Generalize beyond the milestone. Extend the same evidence-driven process to `scaled_mm` and then to more complicated gfx1151 kernels with different data types, memory systems, and scheduling behavior.
