@@ -266,7 +266,11 @@ func (b *Builder) equipRegisterFiles(cu *ComputeUnit) {
 	cu.SRegFile = sRegFile
 
 	for i := 0; i < b.spec.SIMDCount; i++ {
-		vRegFile := NewSimpleRegisterFile(uint64(b.spec.VGPRCounts[i]*4), 1024)
+		byteSizePerLane := b.spec.VGPRCounts[i] * 4 / b.spec.WavefrontSize
+		vRegFile := NewSimpleRegisterFile(
+			uint64(b.spec.VGPRCounts[i]*4),
+			byteSizePerLane,
+		)
 		cu.VRegFile = append(cu.VRegFile, vRegFile)
 	}
 }

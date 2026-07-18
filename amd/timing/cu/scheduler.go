@@ -475,7 +475,7 @@ func (s *SchedulerImpl) resetRegisterValue(wf *wavefront.Wavefront) {
 		vRegFile := s.cu.VRegFile[wf.SIMDID].(*SimpleRegisterFile)
 		vRegStorage := vRegFile.storage
 		data := make([]byte, wf.CodeObject.WIVgprCount*4)
-		for i := 0; i < 64; i++ {
+		for i := 0; i < wf.LaneCount(); i++ {
 			offset := uint64(wf.VRegOffset + vRegFile.ByteSizePerLane*i)
 			copy(vRegStorage[offset:], data)
 		}

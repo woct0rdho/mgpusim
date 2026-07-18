@@ -45,6 +45,10 @@ func (a *roundRobinAlgorithm) Next() (location dispatchLocation) {
 		a.currWG = a.gridBuilder.NextWG()
 	}
 
+	if a.cuPool.NumCU() == 0 {
+		return dispatchLocation{}
+	}
+
 	for i := 0; i < a.cuPool.NumCU(); i++ {
 		cuID := (a.nextCU + i) % a.cuPool.NumCU()
 		cu := a.cuPool.GetCU(cuID)

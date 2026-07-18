@@ -61,6 +61,7 @@ type Builder struct {
 	saLDSByteSize                  int
 	saWavefrontSize                int
 	saNumSinglePrecisionUnits      int
+	enableISADebugging             bool
 	globalStorage                  *mem.Storage
 	mmu                            *mmu.Comp
 	rdmaAddressMapper              mem.AddressToPortMapper
@@ -79,6 +80,12 @@ type Builder struct {
 	l1AddressMapper    *mem.InterleavedAddressPortMapper
 	l1TLBAddressMapper *mem.SinglePortMapper
 	dmaLocalDataSource *mem.InterleavedAddressPortMapper
+}
+
+// WithDebugISA enables ISA trace dumping for each timing CU.
+func (b Builder) WithDebugISA() Builder {
+	b.enableISADebugging = true
+	return b
 }
 
 // MakeBuilder creates a new builder.
@@ -534,6 +541,10 @@ func (b *Builder) buildSAs() {
 	if b.saNumSinglePrecisionUnits > 0 {
 		saBuilder = saBuilder.WithNumSinglePrecisionUnits(
 			b.saNumSinglePrecisionUnits)
+	}
+
+	if b.enableISADebugging {
+		saBuilder = saBuilder.WithISADebugging()
 	}
 
 	for i := 0; i < b.numShaderArray; i++ {

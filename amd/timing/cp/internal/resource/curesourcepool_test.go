@@ -41,4 +41,23 @@ var _ = Describe("CUResourcePool", func() {
 		Expect(cu.vregMasks[0].statusCount(allocStatusFree)).To(Equal(128))
 		Expect(cu.vregMasks[1].statusCount(allocStatusFree)).To(Equal(128))
 	})
+
+	It("should round CU resource totals up to allocation granularity", func() {
+		pool := NewCUResourcePool()
+		pool.RegisterCU(fakeDispatchableCU{
+			wfPoolSizes:   []int{8},
+			vregCounts:    []int{130},
+			wavefrontSize: 32,
+			sregCount:     106,
+			ldsBytes:      257,
+		})
+
+		Expect(pool.cus).To(HaveLen(1))
+		cu, ok := pool.cus[0].(*CUResourceImpl)
+		Expect(ok).To(BeTrue())
+		Expect(cu.sregMask.statusCount(allocStatusFree)).To(Equal(7))
+		Expect(cu.vregMasks).To(HaveLen(1))
+		Expect(cu.vregMasks[0].statusCount(allocStatusFree)).To(Equal(2))
+		Expect(cu.ldsMask.statusCount(allocStatusFree)).To(Equal(2))
+	})
 })

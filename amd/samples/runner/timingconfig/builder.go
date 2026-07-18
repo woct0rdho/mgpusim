@@ -12,6 +12,7 @@ import (
 	"github.com/sarchlab/akita/v5/noc/directconnection"
 	"github.com/sarchlab/akita/v5/simulation"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi300x"
@@ -38,6 +39,7 @@ type Builder struct {
 	gpuMemSize         uint64
 	log2PageSize       uint64
 	useMagicMemoryCopy bool
+	enableISADebug     bool
 	gpuType            string
 	switchLatency      int // PCIe/interconnect switch latency in cycles
 	d2hCycles          int
@@ -45,6 +47,12 @@ type Builder struct {
 
 	globalStorage     *mem.Storage
 	rdmaAddressMapper *mem.BankedAddressPortMapper
+}
+
+// WithDebugISA enables ISA trace dumping for timing compute units.
+func (b Builder) WithDebugISA() Builder {
+	b.enableISADebug = true
+	return b
 }
 
 // MakeBuilder creates a new Builder with default parameters.
@@ -228,28 +236,55 @@ func (b *Builder) createGPUBuilder(
 			WithGlobalStorage(b.globalStorage).
 			WithDriverPort(driverPort)
 	case "gfx1151", "rdna35":
-		return r9nano.MakeBuilder().
+		simdCount := 2
+		wfPoolSize := 16
+		vgprPerSIMD := rdna35VGPRCountPerSIMD(
+			arch.RDNA35Config.WavefrontSize,
+		)
+		sgprPerCU := cuSGPRCount(
+			arch.RDNA35Config.NumSGPRs,
+			simdCount,
+			wfPoolSize,
+		)
+		builder := r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
 			WithMMU(mmuComponent).
 			WithLog2PageSize(b.log2PageSize).
 			WithGlobalStorage(b.globalStorage).
-			WithNumCUPerShaderArray(2).
+			WithNumCUPerShaderArray(simdCount).
 			WithNumShaderArray(20).
-			WithShaderArraySIMDCount(2).
-			WithShaderArrayWfPoolSize(16).
-			WithShaderArrayVGPRCount([]int{1536, 1536}).
-			WithShaderArraySGPRCount(106).
-			WithShaderArrayLDSByteSize(int(64 * mem.KB)).
-			WithShaderArrayWavefrontSize(32).
-			WithDriverPort(driverPort)
+			WithShaderArraySIMDCount(simdCount).
+			WithShaderArrayWfPoolSize(wfPoolSize).
+			WithShaderArrayVGPRCount([]int{vgprPerSIMD, vgprPerSIMD}).
+			WithShaderArraySGPRCount(sgprPerCU).
+			WithShaderArrayLDSByteSize(arch.RDNA35Config.LDSSize).
+			WithShaderArrayWavefrontSize(arch.RDNA35Config.WavefrontSize)
+		if b.enableISADebug {
+			builder = builder.WithDebugISA()
+		}
+		return builder.WithDriverPort(driverPort)
 	default:
-		return r9nano.MakeBuilder().
+		builder := r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
 			WithMMU(mmuComponent).
 			WithLog2PageSize(b.log2PageSize).
-			WithGlobalStorage(b.globalStorage).
-			WithDriverPort(driverPort)
+			WithGlobalStorage(b.globalStorage)
+		if b.enableISADebug {
+			builder = builder.WithDebugISA()
+		}
+		return builder.WithDriverPort(driverPort)
 	}
+}
+
+func cuSGPRCount(perWavefront, simdCount, wfPoolSize int) int {
+	return perWavefront * simdCount * wfPoolSize
+}
+
+func rdna35VGPRCountPerSIMD(wavefrontSize int) int {
+	// LLVM reports gfx1151 (ISA 11.5.1) as Feature1_5xVGPRs, which gives
+	// 1536 wave32 VGPRs per SIMD instead of the 256 addressable architectural
+	// VGPRs. The timing resource model sizes per-SIMD VGPR files in lane-dwords.
+	return 1536 * wavefrontSize
 }
 
 func (b *Builder) createGPUs(

@@ -21,6 +21,7 @@ type VectorMemAccessInfo struct {
 	Write     *memprotocol.WriteReq
 	Wavefront *wavefront.Wavefront
 	Inst      *wavefront.Inst
+	pending   *int
 	laneInfo  []vectorMemAccessLaneInfo
 }
 
@@ -41,4 +42,5 @@ type ScalarMemAccessInfo struct {
 	Wavefront *wavefront.Wavefront
 	DstSGPR   *insts.Reg
 	Inst      *wavefront.Inst
+	pending   *int
 }

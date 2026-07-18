@@ -93,8 +93,9 @@ func (p *CUResourcePoolImpl) createSRegMask(
 		return
 	}
 
-	p.countMustBeAMultipleOfGranularity(r.sregCount, r.sregGranularity)
-	r.sregMask = newResourceMask(r.sregCount / r.sregGranularity)
+	r.sregMask = newResourceMask(
+		p.unitsForCount(r.sregCount, r.sregGranularity),
+	)
 }
 
 func (p *CUResourcePoolImpl) createVRegMasks(
@@ -114,10 +115,14 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 			continue
 		}
 
-		p.countMustBeAMultipleOfGranularity(
-			r.vregCounts[i], r.vregGranularity*wavefrontSize)
 		r.vregMasks = append(r.vregMasks,
-			newResourceMask(r.vregCounts[i]/r.vregGranularity/wavefrontSize))
+			newResourceMask(
+				p.unitsForCount(
+					r.vregCounts[i],
+					r.vregGranularity*wavefrontSize,
+				),
+			),
+		)
 	}
 }
 
@@ -133,14 +138,17 @@ func (p *CUResourcePoolImpl) createLDSMask(
 		return
 	}
 
-	p.countMustBeAMultipleOfGranularity(r.ldsByteSize, r.ldsGranularity)
-	r.ldsMask = newResourceMask(r.ldsByteSize / r.ldsGranularity)
+	r.ldsMask = newResourceMask(
+		p.unitsForCount(r.ldsByteSize, r.ldsGranularity),
+	)
 }
 
-func (p *CUResourcePoolImpl) countMustBeAMultipleOfGranularity(
+func (p *CUResourcePoolImpl) unitsForCount(
 	count, granularity int,
-) {
-	if count%granularity != 0 {
-		panic("the count is not a multiple of the granularity")
+	) int {
+	if count%granularity == 0 {
+		return count / granularity
 	}
+
+	return count/granularity + 1
 }

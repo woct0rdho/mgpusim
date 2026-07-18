@@ -5,6 +5,7 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	// RDNA3.5 uses a different SOPP opcode numbering than the legacy GCN table.
 	// Add the emitted subset needed by the current gfx1151 kernels.
 	d.addInstType(&InstType{"s_and_b32", 22, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_and_not1_b32", 34, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshl_b32", 8, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshl_b64", 9, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshr_b32", 10, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
@@ -47,7 +48,7 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	d.addInstType(&InstType{"flat_store_b32", 26, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
 	d.addInstType(&InstType{"flat_store_b64", 27, FormatTable[FLAT], 0, ExeUnitVMem, 0, 64, 0, 0, 0})
 	d.addInstType(&InstType{"flat_load_b128", 23, FormatTable[FLAT], 0, ExeUnitVMem, 128, 0, 0, 0, 0})
-	d.addInstType(&InstType{"flat_store_b128", 31, FormatTable[FLAT], 0, ExeUnitVMem, 0, 128, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_b128", 29, FormatTable[FLAT], 0, ExeUnitVMem, 0, 128, 0, 0, 0})
 
 	// Minimal RDNA3.5 SMEM subset currently emitted by the FP16 gfx1151 kernel.
 	d.addInstType(&InstType{"s_load_b128", 2, FormatTable[SMEM], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
@@ -60,14 +61,21 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	d.addInstType(&InstType{"ds_load_b128", 254, FormatTable[DS], 0, ExeUnitLDS, 128, 0, 0, 0, 0})
 
 	// Minimal RDNA3.5 VOP2 subset currently emitted before the first global load.
+	d.addInstType(&InstType{"v_add_f32_e32", 3, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_sub_f32_e32", 4, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_subrev_f32_e32", 5, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_mul_f32_e32", 8, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_mul_i32_i24_e32", 9, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_lshlrev_b32_e32", 24, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_lshrrev_b32_e32", 25, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_ashrrev_i32_e32", 26, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_and_b32_e32", 27, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_or_b32_e32", 28, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_add_nc_u32_e32", 37, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_mov_b16_e32", 28, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 
 	// Minimal RDNA3.5 VOP3/VOP3SD subset currently emitted before the first VOPD block.
+	d.addInstType(&InstType{"v_cmpx_eq_u32_e32", 0xCA, FormatTable[VOPC], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cndmask_b32_e64", 257, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_mov_b16_e64", 412, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"v_cvt_f16_f32", 394, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 0})

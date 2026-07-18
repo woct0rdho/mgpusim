@@ -37,22 +37,11 @@ func (h *ISADebugger) Func(ctx hooking.HookCtx) {
 		return
 	}
 
-	if wf.WG.IDX == 75 && wf.WG.IDY == 1 {
-		h.logWholeWf(wf)
+	if wf.FirstWiFlatID != 0 {
+		return
 	}
 
-	// For debugging
-	// if wf.FirstWiFlatID != 0 {
-	// 	return
-	// }
-
-	// if h.prevWf == nil || h.prevWf.FirstWiFlatID != wf.FirstWiFlatID {
-	// 	h.logWholeWf(wf)
-	// } else {
-	// 	h.logDiffWf(wf)
-	// }
-
-	// h.stubWf(wf)
+	h.logWholeWf(wf)
 }
 
 func (h *ISADebugger) logWholeWf(wf *Wavefront) {
@@ -76,11 +65,21 @@ func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 	output += fmt.Sprintf(`"SCC":%d,`, wf.SCC())
 
 	output += fmt.Sprintf(`"SGPRs":[`)
-	for i := 0; i < int(wf.CodeObject.WFSgprCount); i++ {
+	maxSGPRs := int(wf.CodeObject.WFSgprCount)
+	if maxSGPRs > 102 {
+		maxSGPRs = 102
+	}
+	for i := 0; i < maxSGPRs; i++ {
 		if i > 0 {
 			output += ","
 		}
-		regValue := insts.BytesToUint32(wf.ReadReg(insts.SReg(i), 1, 0))
+		regBytes := wf.ReadReg(insts.SReg(i), 1, 0)
+		if len(regBytes) < 4 {
+			padded := make([]byte, 4)
+			copy(padded, regBytes)
+			regBytes = padded
+		}
+		regValue := insts.BytesToUint32(regBytes)
 		output += fmt.Sprintf("%d", regValue)
 	}
 	output += "]"
@@ -98,8 +97,13 @@ func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 				output += ","
 			}
 
-			regValue := insts.BytesToUint32(
-				wf.ReadReg(insts.VReg(i), 1, laneID))
+			regBytes := wf.ReadReg(insts.VReg(i), 1, laneID)
+			if len(regBytes) < 4 {
+				padded := make([]byte, 4)
+				copy(padded, regBytes)
+				regBytes = padded
+			}
+			regValue := insts.BytesToUint32(regBytes)
 			output += fmt.Sprintf("%d", regValue)
 		}
 

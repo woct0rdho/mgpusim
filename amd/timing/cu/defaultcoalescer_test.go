@@ -7,11 +7,54 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
+type coalescerTestRegFileAccessor struct {
+	storage map[string][]byte
+}
+
+func newCoalescerTestRegFileAccessor() *coalescerTestRegFileAccessor {
+	return &coalescerTestRegFileAccessor{storage: make(map[string][]byte)}
+}
+
+func coalescerRegKey(reg *insts.Reg, regCount int, laneID int, waveOffset int) string {
+	return reg.Name + ":" + string(rune(regCount)) + ":" +
+		string(rune(laneID)) + ":" + string(rune(waveOffset))
+}
+
+func (m *coalescerTestRegFileAccessor) ReadReg(
+	reg *insts.Reg, regCount int, laneID int, waveOffset int,
+) []byte {
+	key := coalescerRegKey(reg, regCount, laneID, waveOffset)
+	if data, ok := m.storage[key]; ok {
+		result := make([]byte, len(data))
+		copy(result, data)
+		return result
+	}
+	return make([]byte, reg.ByteSize*regCount)
+}
+
+func (m *coalescerTestRegFileAccessor) WriteReg(
+	reg *insts.Reg, regCount int, laneID int, waveOffset int, data []byte,
+) {
+	key := coalescerRegKey(reg, regCount, laneID, waveOffset)
+	stored := make([]byte, len(data))
+	copy(stored, data)
+	m.storage[key] = stored
+}
+
+func (m *coalescerTestRegFileAccessor) setRegValue(
+	reg *insts.Reg, regCount int, laneID int, waveOffset int, data []byte,
+) {
+	key := coalescerRegKey(reg, regCount, laneID, waveOffset)
+	stored := make([]byte, len(data))
+	copy(stored, data)
+	m.storage[key] = stored
+}
+
 var _ = Describe("Default Coalescer", func() {
 	var (
 		wf          *wavefront.Wavefront
 		c           defaultCoalescer
-		regAccessor *mockRegFileAccessor
+		regAccessor *coalescerTestRegFileAccessor
 	)
 
 	BeforeEach(func() {
@@ -19,7 +62,7 @@ var _ = Describe("Default Coalescer", func() {
 		c = defaultCoalescer{
 			log2CacheLineSize: 6,
 		}
-		regAccessor = newMockRegFileAccessor()
+		regAccessor = newCoalescerTestRegFileAccessor()
 		wf.RegAccessor = regAccessor
 	})
 
@@ -116,5 +159,24 @@ var _ = Describe("Default Coalescer", func() {
 		memTransactions := c.generateMemTransactions(wf)
 
 		Expect(memTransactions).To(HaveLen(4))
+	})
+
+	It("should treat the RDNA35 SAddr OFF sentinel as full VGPR addressing", func() {
+		inst := insts.NewInst()
+		inst.FormatType = insts.FLAT
+		inst.Opcode = 20 // flat_load_dword
+		inst.Dst = insts.NewVRegOperand(0, 0, 1)
+		inst.Addr = insts.NewVRegOperand(2, 2, 1)
+		inst.SAddr = insts.NewIntOperand(124, 124)
+		wf.SetDynamicInst(wavefront.NewInst(inst))
+		wf.SetEXEC(1)
+
+		regAccessor.setRegValue(insts.VReg(2), 1, 0, wf.VRegOffset,
+			insts.Uint32ToBytes(0x40))
+
+		memTransactions := c.generateMemTransactions(wf)
+
+		Expect(memTransactions).To(HaveLen(1))
+		Expect(memTransactions[0].Read.Address).To(Equal(uint64(0x40)))
 	})
 })

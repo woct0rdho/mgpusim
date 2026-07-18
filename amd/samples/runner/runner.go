@@ -108,6 +108,10 @@ func (r *Runner) buildTimingPlatform() {
 		WithNumGPUs(r.GPUIDs[len(r.GPUIDs)-1]).
 		WithGPUType(r.GPUType)
 
+	if *isaDebug {
+		b = b.WithDebugISA()
+	}
+
 	if *magicMemoryCopy {
 		b = b.WithMagicMemoryCopy()
 	}

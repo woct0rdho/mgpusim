@@ -217,8 +217,6 @@ func (u *VectorMemoryUnit) execute() (madeProgress bool) {
 	}
 
 	u.postInstructionPipelineBuffer.Pop()
-	u.cu.UpdatePCAndSetReady(wave)
-	u.numInstInFlight--
 
 	return true
 }
@@ -227,6 +225,10 @@ func (u *VectorMemoryUnit) executeFlatInsts(
 	wavefront *wavefront.Wavefront,
 ) bool {
 	inst := wavefront.DynamicInst()
+	if inst.Inst.Segment == 1 {
+		return u.executeScratchInsts(wavefront)
+	}
+
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20, 21, 22, 23: // FLAT_LOAD_BYTE
 		return u.executeFlatLoad(wavefront)
@@ -237,6 +239,111 @@ func (u *VectorMemoryUnit) executeFlatInsts(
 	}
 
 	panic("never")
+}
+
+func (u *VectorMemoryUnit) executeScratchInsts(
+	wave *wavefront.Wavefront,
+) bool {
+	byteSize, ok := scratchOpcodeByteSize(int(wave.Inst().Opcode))
+	if !ok {
+		log.Panicf(
+			"Opcode %d for scratch FLAT format is not supported.",
+			wave.Inst().Opcode,
+		)
+	}
+
+	if wave.Inst().Opcode >= 24 {
+		u.executeScratchStore(wave, byteSize)
+	} else {
+		u.executeScratchLoad(wave, byteSize)
+	}
+
+	u.cu.logInstTask(wave, wave.DynamicInst(), true)
+	u.cu.UpdatePCAndSetReady(wave)
+	u.numInstInFlight--
+	return true
+}
+
+func (u *VectorMemoryUnit) executeScratchLoad(
+	wave *wavefront.Wavefront,
+	byteSize int,
+) {
+	exec := wave.EXEC()
+	for laneID := 0; laneID < wave.LaneCount(); laneID++ {
+		if exec&(1<<uint(laneID)) == 0 {
+			continue
+		}
+
+		addr := scratchAddr(wave, laneID, wave.Inst().Offset0, byteSize)
+		wave.WriteOperandBytes(
+			wave.Inst().Dst,
+			laneID,
+			wave.Scratch[addr:addr+uint32(byteSize)],
+		)
+	}
+}
+
+func (u *VectorMemoryUnit) executeScratchStore(
+	wave *wavefront.Wavefront,
+	byteSize int,
+) {
+	exec := wave.EXEC()
+	for laneID := 0; laneID < wave.LaneCount(); laneID++ {
+		if exec&(1<<uint(laneID)) == 0 {
+			continue
+		}
+
+		addr := scratchAddr(wave, laneID, wave.Inst().Offset0, byteSize)
+		data := wave.ReadOperandBytes(wave.Inst().Data, laneID, byteSize)
+		copy(wave.Scratch[addr:addr+uint32(byteSize)], data)
+	}
+}
+
+func scratchOpcodeByteSize(opcode int) (int, bool) {
+	switch opcode {
+	case 20, 26:
+		return 4, true
+	case 21, 27:
+		return 8, true
+	case 22, 28:
+		return 12, true
+	case 23, 29:
+		return 16, true
+	case 24:
+		return 1, true
+	case 25:
+		return 2, true
+	default:
+		return 0, false
+	}
+}
+
+func scratchAddr(
+	wave *wavefront.Wavefront,
+	laneID int,
+	offset uint32,
+	byteSize int,
+) uint32 {
+	if wave.LaneCount() == 0 || len(wave.Scratch)%wave.LaneCount() != 0 {
+		log.Panicf("invalid scratch layout for wavefront %s", wave.UID)
+	}
+
+	perLaneBytes := len(wave.Scratch) / wave.LaneCount()
+	addr := laneID*perLaneBytes + int(offset)
+	laneBase := laneID * perLaneBytes
+	if addr < laneBase || addr+byteSize > laneBase+perLaneBytes {
+		log.Panicf(
+			"scratch access out of range for wavefront %s: lane=%d offset=%d size=%d per-lane=%d scratch=%d",
+			wave.UID,
+			laneID,
+			offset,
+			byteSize,
+			perLaneBytes,
+			len(wave.Scratch),
+		)
+	}
+
+	return uint32(addr)
 }
 
 func (u *VectorMemoryUnit) executeFlatLoad(
@@ -250,6 +357,8 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 			wave.DynamicInst(),
 			true,
 		)
+		u.cu.UpdatePCAndSetReady(wave)
+		u.numInstInFlight--
 		return true
 	}
 
@@ -271,8 +380,10 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 
 	wave.OutstandingVectorMemAccess++
 	wave.OutstandingScalarMemAccess++
+	pending := len(transactions)
 
 	for i, t := range transactions {
+		t.pending = &pending
 		u.cu.InFlightVectorMemAccess = append(u.cu.InFlightVectorMemAccess, t)
 		if i != len(transactions)-1 {
 			t.Read.CanWaitForCoalesce = true
@@ -300,6 +411,8 @@ func (u *VectorMemoryUnit) executeFlatStore(
 			wave.DynamicInst(),
 			true,
 		)
+		u.cu.UpdatePCAndSetReady(wave)
+		u.numInstInFlight--
 		return true
 	}
 
@@ -321,8 +434,10 @@ func (u *VectorMemoryUnit) executeFlatStore(
 
 	wave.OutstandingVectorMemAccess++
 	wave.OutstandingScalarMemAccess++
+	pending := len(transactions)
 
 	for i, t := range transactions {
+		t.pending = &pending
 		u.cu.InFlightVectorMemAccess = append(u.cu.InFlightVectorMemAccess, t)
 		if i != len(transactions)-1 {
 			t.Write.CanWaitForCoalesce = true

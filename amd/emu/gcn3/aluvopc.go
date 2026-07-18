@@ -3,6 +3,7 @@ package gcn3
 import (
 	"log"
 	"math"
+	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 )
@@ -10,6 +11,9 @@ import (
 //nolint:gocyclo,funlen
 func (u *ALU) runVOPC(state emu.InstEmuState) {
 	inst := state.Inst()
+	oldVCC := state.VCC()
+	isCmpX := strings.Contains(inst.InstName, "cmpx")
+
 	switch inst.Opcode {
 	case 0x41: // v_cmp_lt_f32
 		u.runVCmpLtF32(state)
@@ -75,6 +79,12 @@ func (u *ALU) runVOPC(state emu.InstEmuState) {
 		u.runVCmpTruU64(state)
 	default:
 		log.Panicf("Opcode 0x%02X for VOPC format is not implemented", inst.Opcode)
+	}
+
+	if isCmpX {
+		execResult := state.VCC()
+		state.SetEXEC(execResult)
+		state.SetVCC(oldVCC)
 	}
 }
 

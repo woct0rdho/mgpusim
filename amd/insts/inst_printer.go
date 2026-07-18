@@ -64,6 +64,21 @@ func (p *InstPrinter) sop2String(i *Inst) string {
 }
 
 func (p *InstPrinter) vop1String(i *Inst) string {
+	if i.InstName == "v_mov_b16_e32" {
+		return fmt.Sprintf(
+			"%s %s, %s",
+			i.InstName,
+			operandHalfString(i.Dst, i.OpSelHi != 0),
+			operandHalfString(i.Src0, i.OpSel != 0),
+		)
+	}
+
+	if i.InstName == "v_cvt_f16_f32" {
+		return i.InstName + " " +
+			operandHalfString(i.Dst, i.OpSelHi != 0) + ", " +
+			i.Src0.String()
+	}
+
 	return i.InstName + " " +
 		i.Dst.String() + ", " +
 		i.Src0.String()
@@ -269,6 +284,10 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 		return p.vop3aMovB16String(i)
 	}
 
+	if i.InstName == "v_cvt_f16_f32" {
+		return p.vop3aCvtF16F32String(i)
+	}
+
 	s := fmt.Sprintf("%s %s",
 		i.InstName, i.Dst.String())
 
@@ -289,6 +308,16 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 		i.Src2Abs)
 
 	return s
+}
+
+func (p *InstPrinter) vop3aCvtF16F32String(i *Inst) string {
+	return fmt.Sprintf(
+		"%s %s, %s, %s",
+		i.InstName,
+		operandHalfString(i.Dst, i.OpSelHi != 0),
+		p.vop3aInputOperandString(i.Src0, i.Src0Neg, i.Src0Abs),
+		p.vop3aInputOperandString(i.Src1, i.Src1Neg, i.Src1Abs),
+	)
 }
 
 func (p *InstPrinter) vop3aMovB16String(i *Inst) string {

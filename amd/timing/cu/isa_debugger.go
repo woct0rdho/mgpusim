@@ -76,9 +76,7 @@ func (h *ISADebugger) EndTask(task tracing.TaskEnd) {
 	wf := detail["wf"].(*wavefront.Wavefront)
 	inst := detail["inst"].(*wavefront.Inst).Inst
 
-	if wf.WG.IDX == 75 && wf.WG.IDY == 1 {
-		h.logWholeWf(inst, wf)
-	}
+	h.logWholeWf(inst, wf)
 
 	delete(h.executingInst, task.ID)
 }

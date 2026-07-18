@@ -100,6 +100,63 @@ var _ = Describe("ALU", func() {
 			BeNumerically("~", 1.1, 1e-4))
 	})
 
+	It("should run RDNA35 V_ADD_F32 via instruction name override", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP2
+		state.inst.Opcode = 3
+		state.inst.InstName = "v_add_f32_e32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(1, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(2, 2, 1)
+		state.exec = 0x1
+
+		copy(state.vRegFile[0*256*4+0*4:], insts.Uint32ToBytes(math.Float32bits(10.5)))
+		copy(state.vRegFile[0*256*4+1*4:], insts.Uint32ToBytes(math.Float32bits(-0.25)))
+
+		alu.Run(state)
+
+		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(
+			Equal(math.Float32bits(float32(10.25))))
+	})
+
+	It("should run RDNA35 V_SUB_F32 via instruction name override", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP2
+		state.inst.Opcode = 4
+		state.inst.InstName = "v_sub_f32_e32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(1, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(2, 2, 1)
+		state.exec = 0x1
+
+		copy(state.vRegFile[0*256*4+0*4:], insts.Uint32ToBytes(math.Float32bits(10.5)))
+		copy(state.vRegFile[0*256*4+1*4:], insts.Uint32ToBytes(math.Float32bits(-0.25)))
+
+		alu.Run(state)
+
+		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(
+			Equal(math.Float32bits(float32(10.75))))
+	})
+
+	It("should run RDNA35 V_SUBREV_F32 via instruction name override", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP2
+		state.inst.Opcode = 5
+		state.inst.InstName = "v_subrev_f32_e32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(1, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(2, 2, 1)
+		state.exec = 0x1
+
+		copy(state.vRegFile[0*256*4+0*4:], insts.Uint32ToBytes(math.Float32bits(10.5)))
+		copy(state.vRegFile[0*256*4+1*4:], insts.Uint32ToBytes(math.Float32bits(-0.25)))
+
+		alu.Run(state)
+
+		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(
+			Equal(math.Float32bits(float32(-10.75))))
+	})
+
 	It("should run V_MUL_F32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP2

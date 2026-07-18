@@ -4,7 +4,13 @@ import (
 	"log"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
+
+func dsSingleAddrOffset(inst *insts.Inst) uint32 {
+	// decodeDS already folds single-address {offset1, offset0} into Offset0.
+	return inst.Offset0
+}
 
 func (u *ALU) runDS(state emu.InstEmuState) {
 	inst := state.Inst()
@@ -61,7 +67,7 @@ func (u *ALU) runDSWRITEB32(state emu.InstEmuState) {
 			continue
 		}
 
-		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		data := state.ReadOperandBytes(inst.Data, i, 4)
 		copy(lds[addr0:addr0+4], data)
 	}
@@ -97,7 +103,7 @@ func (u *ALU) runDSWRITEB8(state emu.InstEmuState) {
 			continue
 		}
 
-		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		data := state.ReadOperandBytes(inst.Data, i, 1)
 		lds[addr0] = data[0]
 	}
@@ -113,7 +119,7 @@ func (u *ALU) runDSWRITEB16(state emu.InstEmuState) {
 			continue
 		}
 
-		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		data := state.ReadOperandBytes(inst.Data, i, 2)
 		copy(lds[addr:addr+2], data)
 	}
@@ -129,7 +135,7 @@ func (u *ALU) runDSWRITEB16D16HI(state emu.InstEmuState) {
 			continue
 		}
 
-		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		data := state.ReadOperandBytes(inst.Data, i, 4)
 		copy(lds[addr:addr+2], data[2:4])
 	}
@@ -146,7 +152,7 @@ func (u *ALU) runDSREADB32(state emu.InstEmuState) {
 			continue
 		}
 
-		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		copy(buf[:], lds[addr0:addr0+4])
 		state.WriteOperandBytes(inst.Dst, i, buf[:])
 	}
@@ -203,7 +209,7 @@ func (u *ALU) runDSREADB64(state emu.InstEmuState) {
 			continue
 		}
 
-		addr := uint32(state.ReadOperand(inst.Addr, i))
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		copy(buf[:], lds[addr:addr+8])
 		state.WriteOperandBytes(inst.Dst, i, buf[:])
 	}
@@ -219,7 +225,7 @@ func (u *ALU) runDSWRITEB128(state emu.InstEmuState) {
 			continue
 		}
 
-		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		data := state.ReadOperandBytes(inst.Data, i, 16)
 		copy(lds[addr:addr+16], data)
 	}
@@ -236,7 +242,7 @@ func (u *ALU) runDSREADB128(state emu.InstEmuState) {
 			continue
 		}
 
-		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + dsSingleAddrOffset(inst)
 		copy(buf[:], lds[addr:addr+16])
 		state.WriteOperandBytes(inst.Dst, i, buf[:])
 	}

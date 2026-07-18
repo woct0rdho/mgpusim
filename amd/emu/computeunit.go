@@ -114,7 +114,7 @@ func (p *cuProcessor) runWG(
 	now timing.VTimeInPicoSec,
 ) {
 	wg := req.WorkGroup
-	p.initWfs(wg, req)
+	p.initWfs(comp, wg, req)
 
 	alu := comp.Resources().ALU
 	for !p.isAllWfCompleted(wg) {
@@ -136,6 +136,7 @@ func (p *cuProcessor) runWG(
 }
 
 func (p *cuProcessor) initWfs(
+	comp *Comp,
 	wg *kernels.WorkGroup,
 	req protocol.MapWGReq,
 ) {
@@ -144,7 +145,8 @@ func (p *cuProcessor) initWfs(
 	for _, wf := range wg.Wavefronts {
 		managedWf := NewWavefront(wf)
 		managedWf.LDS = lds
-		managedWf.Scratch = p.initScratch(managedWf, req)
+		managedWf.Scratch = p.initScratch(
+			comp.Resources().Decoder, managedWf, req)
 		managedWf.pid = req.PID
 		p.wfs[wg] = append(p.wfs[wg], managedWf)
 	}
@@ -160,17 +162,73 @@ func (p *cuProcessor) initLDS(req protocol.MapWGReq) []byte {
 	return lds
 }
 
-func (p *cuProcessor) initScratch(wf *Wavefront, req protocol.MapWGReq) []byte {
+func (p *cuProcessor) initScratch(
+	decoder Decoder,
+	wf *Wavefront,
+	req protocol.MapWGReq,
+) []byte {
 	privateSegmentSize := req.WorkGroup.Packet.PrivateSegmentSize
 	if privateSegmentSize == 0 {
 		privateSegmentSize = wf.CodeObject.PrivateSegmentByteSize
 	}
+	privateSegmentSize = p.requiredScratchBytesPerLane(
+		decoder, wf.CodeObject, privateSegmentSize)
 	if privateSegmentSize == 0 {
 		return nil
 	}
 
 	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
 	return make([]byte, perLaneBytes*wf.LaneCount())
+}
+
+func (p *cuProcessor) requiredScratchBytesPerLane(
+	decoder Decoder,
+	co *insts.KernelCodeObject,
+	base uint32,
+) uint32 {
+	if co == nil || decoder == nil {
+		return base
+	}
+
+	required := base
+	for offset := 0; offset < len(co.Data); {
+		inst, err := decoder.Decode(co.Data[offset:])
+		if err != nil {
+			break
+		}
+
+		if inst.FormatType == insts.FLAT && inst.Segment == 1 {
+			if byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode)); ok {
+				end := inst.Offset0 + uint32(byteSize)
+				if end > required {
+					required = end
+				}
+			}
+		}
+
+		offset += inst.ByteSize
+	}
+
+	return required
+}
+
+func scratchOpcodeByteSize(opcode int) (int, bool) {
+	switch opcode {
+	case 20, 26:
+		return 4, true
+	case 21, 27:
+		return 8, true
+	case 22, 28:
+		return 12, true
+	case 23, 29:
+		return 16, true
+	case 24:
+		return 1, true
+	case 25:
+		return 2, true
+	default:
+		return 0, false
+	}
 }
 
 //nolint:funlen,gocyclo

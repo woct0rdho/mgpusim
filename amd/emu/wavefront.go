@@ -298,6 +298,22 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 		copy(value, insts.Uint32ToBytes(uint32(wf.exec>>32)))
 	} else if reg.RegType == insts.EXECLO && regCount >= 2 {
 		copy(value, insts.Uint64ToBytes(wf.exec))
+	} else if reg.RegType == insts.EXECZ {
+		exec := wf.exec
+		if wf.LaneCount() < 64 {
+			exec &= (uint64(1) << uint(wf.LaneCount())) - 1
+		}
+		if exec == 0 {
+			value[0] = 1
+		}
+	} else if reg.RegType == insts.VCCZ {
+		vcc := wf.vcc
+		if wf.LaneCount() < 64 {
+			vcc &= (uint64(1) << uint(wf.LaneCount())) - 1
+		}
+		if vcc == 0 {
+			value[0] = 1
+		}
 	} else if reg.RegType == insts.M0 {
 		copy(value, insts.Uint32ToBytes(wf.M0))
 	} else if reg.Name == "vcclo" {
@@ -313,6 +329,22 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 			copy(value, insts.Uint32ToBytes(uint32(wf.vcc>>32)))
 		} else {
 			copy(value, insts.Uint64ToBytes(wf.vcc))
+		}
+	} else if reg.Name == "execz" {
+		exec := wf.exec
+		if wf.LaneCount() < 64 {
+			exec &= (uint64(1) << uint(wf.LaneCount())) - 1
+		}
+		if exec == 0 {
+			value[0] = 1
+		}
+	} else if reg.Name == "vccz" {
+		vcc := wf.vcc
+		if wf.LaneCount() < 64 {
+			vcc &= (uint64(1) << uint(wf.LaneCount())) - 1
+		}
+		if vcc == 0 {
+			value[0] = 1
 		}
 	} else {
 		log.Panicf("Register type %s not supported", reg.Name)
@@ -368,6 +400,8 @@ func (wf *Wavefront) WriteReg(
 		wf.exec |= uint64(insts.BytesToUint32(data)) << 32
 	} else if reg.RegType == insts.EXECLO && regCount >= 2 {
 		wf.exec = insts.BytesToUint64(data)
+	} else if reg.RegType == insts.EXECZ || reg.RegType == insts.VCCZ {
+		return
 	} else if reg.RegType == insts.M0 {
 		wf.M0 = insts.BytesToUint32(data)
 	} else if reg.Name == "vcclo" {

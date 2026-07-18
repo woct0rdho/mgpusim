@@ -79,9 +79,14 @@ func (u *SIMDUnit) IsIdle() bool {
 
 // AcceptWave moves one wavefront into the read buffer of the branch unit
 func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
-	cycleLeft := 64 / u.NumSinglePrecisionUnit
+	laneCount := u.cu.comp.Spec().WavefrontSize
+	if laneCount <= 0 {
+		laneCount = 64
+	}
+
+	cycleLeft := divideRoundUp(laneCount, u.NumSinglePrecisionUnit)
 	if strings.Contains(wave.Inst().InstName, "f64") {
-		cycleLeft = 64 / (u.NumSinglePrecisionUnit / 2)
+		cycleLeft = divideRoundUp(laneCount, max(1, u.NumSinglePrecisionUnit/2))
 	}
 
 	if u.scoreboardEnabled {
@@ -97,6 +102,14 @@ func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
 	u.toExec = wave
 	u.cycleLeft = cycleLeft
 	u.execTaskID = u.logPipelineTaskStart(u.toExec.DynamicInst())
+}
+
+func divideRoundUp(n, d int) int {
+	if d <= 0 {
+		return 0
+	}
+
+	return (n + d - 1) / d
 }
 
 // Run executes three pipeline stages that are controlled by the SIMDUnit

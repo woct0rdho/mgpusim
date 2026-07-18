@@ -112,6 +112,17 @@ var _ = Describe("Scoreboard", func() {
 
 			Expect(sb.SGPRBusyUntil[0]).To(Equal(4))
 		})
+
+		It("should mark implicit EXEC writes busy", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitScalar
+			inst.InstName = "s_and_saveexec_b32"
+
+			sb.MarkBusy(inst, 4)
+
+			Expect(sb.EXECBusyUntil).To(Equal(4))
+			Expect(sb.SCCBusyUntil).To(Equal(4))
+		})
 	})
 
 	Describe("HasHazard", func() {
@@ -200,6 +211,33 @@ var _ = Describe("Scoreboard", func() {
 
 			inst := insts.NewInst()
 			inst.Data = insts.NewVRegOperand(0, 20, 1)
+
+			Expect(sb.HasHazard(inst)).To(BeTrue())
+		})
+
+		It("should check implicit SCC reads", func() {
+			sb.SCCBusyUntil = 2
+
+			inst := insts.NewInst()
+			inst.InstName = "s_cbranch_scc0"
+
+			Expect(sb.HasHazard(inst)).To(BeTrue())
+		})
+
+		It("should check implicit VCC reads", func() {
+			sb.VCCBusyUntil = 2
+
+			inst := insts.NewInst()
+			inst.InstName = "s_cbranch_vccnz"
+
+			Expect(sb.HasHazard(inst)).To(BeTrue())
+		})
+
+		It("should check implicit EXEC reads", func() {
+			sb.EXECBusyUntil = 2
+
+			inst := insts.NewInst()
+			inst.InstName = "s_and_saveexec_b32"
 
 			Expect(sb.HasHazard(inst)).To(BeTrue())
 		})

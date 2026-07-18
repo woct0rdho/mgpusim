@@ -648,6 +648,25 @@ var _ = Describe("ALU", func() {
 		Expect(uint32(dst)).To(Equal(int32ToBits(240)))
 	})
 
+	It("should run S_AND_NOT1_B32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP2
+		state.inst.Opcode = 34
+		state.inst.InstName = "s_and_not1_b32"
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(0xFFFF00FF))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(0x00FF0F0F))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(dst)).To(Equal(uint32(0xFF0000F0)))
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
 	It("should run S_MUL_I32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2

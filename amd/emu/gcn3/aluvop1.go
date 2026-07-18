@@ -34,7 +34,11 @@ func (u *ALU) runVOP1(state emu.InstEmuState) {
 	case 17:
 		u.runVCVTF32UBYTE0(state)
 	case 28:
-		u.runTRUNKF32(state)
+		if inst.InstName == "v_mov_b16_e32" {
+			u.runVMOVB16E32(state)
+		} else {
+			u.runTRUNKF32(state)
+		}
 	case 30:
 		u.runRNDNEF32(state)
 	case 32:
@@ -71,6 +75,34 @@ func (u *ALU) runVMOVB32(state emu.InstEmuState) {
 
 		src0 := state.ReadOperand(inst.Src0, i)
 		state.WriteOperand(inst.Dst, i, src0)
+	}
+}
+
+func (u *ALU) runVMOVB16E32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	srcHi := inst.OpSel != 0
+	dstHi := inst.OpSelHi != 0
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src := uint32(state.ReadOperand(inst.Src0, i))
+		dst := uint32(state.ReadOperand(inst.Dst, i))
+		moved := src & 0xffff
+		if srcHi {
+			moved = src >> 16
+		}
+
+		if dstHi {
+			dst = (dst & 0x0000ffff) | (moved << 16)
+		} else {
+			dst = (dst & 0xffff0000) | moved
+		}
+
+		state.WriteOperand(inst.Dst, i, uint64(dst))
 	}
 }
 
@@ -374,31 +406,22 @@ func (u *ALU) runVCVTF32F64(state emu.InstEmuState) {
 func (u *ALU) runVCVTF16F32(state emu.InstEmuState) {
 	inst := state.Inst()
 	exec := state.EXEC()
+	dstHi := inst.OpSelHi != 0
 	for i := 0; i < 64; i++ {
 		if exec&(1<<uint(i)) == 0 {
 			continue
 		}
 
-		src0 := state.ReadOperand(inst.Src0, i)
-		sign := uint16((uint32(src0) >> 31) & 0x1)
-		exp := (uint32(src0) >> 23) & 0xff
-		exp16 := int16(exp) - 127 + 15
-		frac := uint16(i>>13) & 0x3ff
-		if exp == 0 {
-			exp16 = 0
-		} else if exp == 0xff {
-			exp16 = 0x1f
+		src := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
+		f16 := uint32(float32ToFloat16(src))
+		dst := uint32(state.ReadOperand(inst.Dst, i))
+		if dstHi {
+			dst = (dst & 0x0000ffff) | (f16 << 16)
 		} else {
-			if exp16 > 0x1e {
-				exp16 = 0x1f
-				frac = 0
-			} else if exp16 < 0x01 {
-				exp16 = 0
-				frac = 0
-			}
+			dst = (dst & 0xffff0000) | f16
 		}
-		f16 := (sign << 15) | uint16(exp16<<10) | frac
-		state.WriteOperand(inst.Dst, i, uint64(f16))
+
+		state.WriteOperand(inst.Dst, i, uint64(dst))
 	}
 }
 

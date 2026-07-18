@@ -238,17 +238,15 @@ func (c defaultCoalescer) readFlatAddr(
 ) uint64 {
 	inst := wf.Inst()
 
-	// Handle SAddr mode.
-	// Use inst.Addr.RegCount to determine the addressing mode. The disassembler
-	// already resolves the architecture-dependent SADDR/OFF rule at decode time
-	// (see amd/insts/disassembler.go decodeFLAT, keyed on IsCDNA3), so:
-	//   RegCount=1 -> SAddr mode (scalar base + 32-bit VGPR offset)
-	//   RegCount=2 -> OFF mode   (64-bit VGPR pair as the full address)
-	// This requires the timing CU to decode with the correct arch; the MI300X
-	// timing config wires a CDNA3 disassembler via WithDecoderBuilder.
-	hasSAddr := inst.Addr.RegCount == 1
+	// The disassembler resolves architecture-dependent SADDR/OFF rules into
+	// Addr.RegCount. RDNA3.5 also uses explicit OFF/null SAddr sentinels.
+	hasSAddr := inst.Addr.RegCount == 1 &&
+		inst.SAddr != nil &&
+		inst.SAddr.IntValue != 0x7F &&
+		inst.SAddr.IntValue != 124 &&
+		inst.SAddr.IntValue != 0
 	var scalarBase uint64
-	if hasSAddr && inst.SAddr != nil {
+	if hasSAddr {
 		sAddrReg := int(inst.SAddr.IntValue)
 		sAddrOperand := insts.NewSRegOperand(sAddrReg, sAddrReg, 2)
 		scalarBase = wf.ReadOperand(sAddrOperand, 0)
@@ -269,7 +267,6 @@ func (c defaultCoalescer) readFlatAddr(
 	}
 
 	finalAddr = uint64(int64(finalAddr) + signedOffset)
-
 	return finalAddr
 }
 
@@ -290,6 +287,10 @@ func (c defaultCoalescer) isLoadInst(inst *insts.Inst) bool {
 }
 
 func (c defaultCoalescer) instRegCount(inst *insts.Inst) int {
+	if inst.InstName == "flat_store_b128" || inst.InstName == "flat_load_b128" {
+		return 4
+	}
+
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20:
 		return 1

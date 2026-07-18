@@ -3,22 +3,42 @@ package cu
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/sarchlab/akita/v5/modeling"
+	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
+
+type simdTestALU struct {
+	wfExecuted emu.InstEmuState
+}
+
+func (alu *simdTestALU) SetLDS([]byte) {}
+
+func (alu *simdTestALU) LDS() []byte {
+	return nil
+}
+
+func (alu *simdTestALU) Run(wf emu.InstEmuState) {
+	alu.wfExecuted = wf
+}
+
+func (alu *simdTestALU) ArchName() string {
+	return "Mock"
+}
 
 var _ = Describe("SIMD Unit", func() {
 
 	var (
 		cu   *ComputeUnit
 		bu   *SIMDUnit
-		alu  *mockALU
+		alu  *simdTestALU
 		name string
 	)
 
 	BeforeEach(func() {
 		cu = newTestComputeUnit("CU", nil)
-		alu = new(mockALU)
+		alu = new(simdTestALU)
 		name = "simd"
 		bu = NewSIMDUnit(cu, name, alu)
 
@@ -42,6 +62,24 @@ var _ = Describe("SIMD Unit", func() {
 		bu.AcceptWave(wave)
 		Expect(bu.toExec).To(BeIdenticalTo(wave))
 		Expect(bu.cycleLeft).To(Equal(4))
+	})
+
+	It("should size execution latency for wave32", func() {
+		spec := cu.comp.Spec()
+		spec.WavefrontSize = 32
+		cu.comp = modeling.NewBuilder[Spec, State, Resources]().
+			WithEngine(cu.engine).
+			WithFreq(spec.Freq).
+			WithSpec(spec).
+			Build("CU-wave32")
+		wave := new(wavefront.Wavefront)
+		inst := wavefront.NewInst(insts.NewInst())
+		wave.SetDynamicInst(inst)
+
+		bu.AcceptWave(wave)
+
+		Expect(bu.toExec).To(BeIdenticalTo(wave))
+		Expect(bu.cycleLeft).To(Equal(2))
 	})
 
 	It("should run", func() {

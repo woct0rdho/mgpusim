@@ -68,6 +68,10 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	if inst.Format != nil && inst.FormatType == insts.VOPC {
 		s.VCCBusyUntil = max(s.VCCBusyUntil, latency)
 	}
+
+	if instWritesEXEC(inst) {
+		s.EXECBusyUntil = max(s.EXECBusyUntil, latency)
+	}
 }
 
 func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int) {
@@ -120,7 +124,87 @@ func (s *Scoreboard) HasHazard(inst *insts.Inst) bool {
 		}
 	}
 
+	if instReadsSCC(inst) && s.SCCBusyUntil > 0 {
+		return true
+	}
+
+	if instReadsVCC(inst) && s.VCCBusyUntil > 0 {
+		return true
+	}
+
+	if instReadsEXEC(inst) && s.EXECBusyUntil > 0 {
+		return true
+	}
+
 	return false
+}
+
+func instReadsSCC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+
+	switch inst.InstName {
+	case "s_cbranch_scc0", "s_cbranch_scc1", "s_cselect_b32":
+		return true
+	}
+
+	return false
+}
+
+func instReadsVCC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+
+	switch inst.InstName {
+	case "s_cbranch_vccz", "s_cbranch_vccnz":
+		return true
+	}
+
+	return false
+}
+
+func instReadsEXEC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+
+	switch inst.InstName {
+	case "s_cbranch_execz", "s_cbranch_execnz",
+		"s_and_saveexec_b32", "s_or_saveexec_b32",
+		"s_xor_saveexec_b32", "s_andn2_saveexec_b32",
+		"s_orn2_saveexec_b32", "s_nand_saveexec_b32",
+		"s_nor_saveexec_b32", "s_xnor_saveexec_b32":
+		return true
+	}
+
+	return false
+}
+
+func instWritesEXEC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+
+	if operandWritesEXEC(inst.Dst) || operandWritesEXEC(inst.SDst) {
+		return true
+	}
+
+	return instReadsEXEC(inst)
+}
+
+func operandWritesEXEC(op *insts.Operand) bool {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return false
+	}
+
+	switch op.Register.RegType {
+	case insts.EXEC, insts.EXECLO, insts.EXECHI:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Scoreboard) operandHasHazard(op *insts.Operand) bool {

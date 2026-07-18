@@ -351,6 +351,11 @@ func (b *Benchmark) exec() {
 	outPtr := b.allocateOutput(uint64(len(b.outData)))
 	gridX := uint32(*nFlag / b.config.blockN())
 	gridY := uint32(*mFlag / b.config.blockM())
+	globalSize := [3]uint32{
+		gridX * uint32(b.config.threadsPerBlock()),
+		gridY,
+		1,
+	}
 	fmt.Printf(
 		"scaled_mm_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
 			"b_dtype=%d scale=%t bias=%t a=%#x (%dB) b=%#x (%dB) out=%#x (%dB)\n",
@@ -375,7 +380,7 @@ func (b *Benchmark) exec() {
 	b.driver.LaunchKernel(
 		b.context,
 		b.hsaco,
-		[3]uint32{gridX, gridY, 1},
+		globalSize,
 		[3]uint16{b.config.threadsPerBlock(), 1, 1},
 		args,
 	)

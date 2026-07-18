@@ -175,6 +175,7 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 	curr := start
 	bytesLeft := uint64(byteSize)
 	regIndex := inst.Data.Register.RegIndex()
+	pending := numCacheline
 	for bytesLeft > 0 {
 		bytesLeftInCacheline := u.byteInCacheline(curr, bytesLeft)
 		bytesLeft -= bytesLeftInCacheline
@@ -199,6 +200,7 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 			Wavefront: u.toExec,
 			DstSGPR:   insts.SReg(regIndex + int((curr-start)/4)),
 			Inst:      inst,
+			pending:   &pending,
 		}
 		u.cu.InFlightScalarMemAccess = append(
 			u.cu.InFlightScalarMemAccess, info)
@@ -211,7 +213,6 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 	u.endIssueSubtask(inst)
 
 	u.toExec.OutstandingScalarMemAccess++
-	u.cu.UpdatePCAndSetReady(u.toExec)
 	u.toExec = nil
 
 	return true

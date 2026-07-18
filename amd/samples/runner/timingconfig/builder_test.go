@@ -53,3 +53,19 @@ func TestBuildR9NanoMultiGPUPlatform(t *testing.T) {
 func TestBuildMI300XPlatform(t *testing.T) {
 	buildPlatform(t, "mi300x", 1)
 }
+
+func TestCUSGPRCount(t *testing.T) {
+	t.Parallel()
+
+	if got, want := cuSGPRCount(106, 2, 16), 3392; got != want {
+		t.Fatalf("cuSGPRCount() = %d, want %d", got, want)
+	}
+}
+
+func TestRDNA35VGPRCountPerSIMD(t *testing.T) {
+	t.Parallel()
+
+	if got, want := rdna35VGPRCountPerSIMD(32), 49152; got != want {
+		t.Fatalf("rdna35VGPRCountPerSIMD() = %d, want %d", got, want)
+	}
+}

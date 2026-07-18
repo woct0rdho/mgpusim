@@ -538,9 +538,57 @@ func (cu *ComputeUnit) wrapWG(
 		wg.Wfs = append(wg.Wfs, wf)
 		wf.WG = wg
 		wf.SetPID(req.PID)
+		wf.Scratch = cu.initScratch(wf, req)
 	}
 
 	return wg
+}
+
+func (cu *ComputeUnit) initScratch(
+	wf *wavefront.Wavefront,
+	req protocol.MapWGReq,
+) []byte {
+	privateSegmentSize := req.WorkGroup.Packet.PrivateSegmentSize
+	if privateSegmentSize == 0 {
+		privateSegmentSize = wf.CodeObject.PrivateSegmentByteSize
+	}
+	privateSegmentSize = cu.requiredScratchBytesPerLane(wf.CodeObject, privateSegmentSize)
+	if privateSegmentSize == 0 {
+		return nil
+	}
+
+	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
+	return make([]byte, perLaneBytes*wf.LaneCount())
+}
+
+func (cu *ComputeUnit) requiredScratchBytesPerLane(
+	co *insts.KernelCodeObject,
+	base uint32,
+) uint32 {
+	if co == nil || cu.Decoder == nil {
+		return base
+	}
+
+	required := base
+	for offset := 0; offset < len(co.Data); {
+		inst, err := cu.Decoder.Decode(co.Data[offset:])
+		if err != nil {
+			break
+		}
+
+		if inst.FormatType == insts.FLAT && inst.Segment == 1 {
+			if byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode)); ok {
+				end := inst.Offset0 + uint32(byteSize)
+				if end > required {
+					required = end
+				}
+			}
+		}
+
+		offset += inst.ByteSize
+	}
+
+	return required
 }
 
 func (cu *ComputeUnit) processInputFromInstMem() bool {
@@ -647,7 +695,7 @@ func (cu *ComputeUnit) handleScalarDataLoadReturn(
 
 	tracing.TraceReqFinalize(cu.comp, req)
 
-	if cu.isLastRead(req) {
+	if cu.allTransactionsReturned(info.pending) {
 		wf.OutstandingScalarMemAccess--
 	}
 
@@ -658,11 +706,17 @@ func (cu *ComputeUnit) handleScalarDataLoadReturn(
 	if !cu.hasInFlightScalarMemFor(info.Inst) {
 		cu.markInstDataReturned(info.Inst, "smem")
 		cu.logInstTask(wf, info.Inst, true)
+		cu.UpdatePCAndSetReady(wf)
 	}
 }
 
-func (cu *ComputeUnit) isLastRead(req memprotocol.ReadReq) bool {
-	return !req.CanWaitForCoalesce
+func (cu *ComputeUnit) allTransactionsReturned(pending *int) bool {
+	if pending == nil {
+		return true
+	}
+
+	*pending = *pending - 1
+	return *pending == 0
 }
 
 // markInstDataReturned records a "data" milestone on a memory instruction's
@@ -769,24 +823,14 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 		access.Reg = laneInfo.reg
 		access.RegCount = laneInfo.regCount
 		access.LaneID = laneInfo.laneID
-		if inst.FormatType == insts.FLAT && inst.Opcode == 16 { // FLAT_LOAD_UBYTE
-			access.Data = insts.Uint32ToBytes(uint32(rsp.Data[offset]))
-		} else if inst.FormatType == insts.FLAT && inst.Opcode == 18 {
-			access.Data = insts.Uint32ToBytes(uint32(rsp.Data[offset]))
-		} else {
-			end := offset + uint64(4*laneInfo.regCount)
-			if end > uint64(len(rsp.Data)) {
-				end = uint64(len(rsp.Data))
-				if offset >= end {
-					continue
-				}
-			}
-			access.Data = rsp.Data[offset:end]
+		access.Data = vectorLoadData(inst, rsp.Data, offset, laneInfo.regCount)
+		if access.Data == nil {
+			continue
 		}
 		cu.VRegFile[wf.SIMDID].Write(access)
 	}
 
-	if !info.Read.CanWaitForCoalesce {
+	if cu.allTransactionsReturned(info.pending) {
 		wf.OutstandingVectorMemAccess--
 		if info.Inst.FormatType == insts.FLAT {
 			wf.OutstandingScalarMemAccess--
@@ -800,7 +844,41 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
 		cu.markInstDataReturned(info.Inst, "vmem")
 		cu.logInstTask(wf, info.Inst, true)
+		cu.UpdatePCAndSetReady(wf)
+		if cu.VectorMemUnit != nil {
+			cu.VectorMemUnit.(*VectorMemoryUnit).numInstInFlight--
+		}
 	}
+}
+
+func vectorLoadData(
+	inst *wavefront.Inst,
+	data []byte,
+	offset uint64,
+	regCount int,
+) []byte {
+	if inst.FormatType == insts.FLAT && inst.Opcode == 16 { // FLAT_LOAD_UBYTE
+		return insts.Uint32ToBytes(uint32(data[offset]))
+	}
+
+	if inst.FormatType == insts.FLAT && inst.Opcode == 18 { // FLAT_LOAD_USHORT
+		lo := uint32(data[offset])
+		hi := uint32(0)
+		if offset+1 < uint64(len(data)) {
+			hi = uint32(data[offset+1])
+		}
+		return insts.Uint32ToBytes(lo | hi<<8)
+	}
+
+	end := offset + uint64(4*regCount)
+	if end > uint64(len(data)) {
+		end = uint64(len(data))
+		if offset >= end {
+			return nil
+		}
+	}
+
+	return data[offset:end]
 }
 
 func (cu *ComputeUnit) handleVectorDataStoreRsp(
@@ -824,7 +902,7 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 	tracing.TraceReqFinalize(cu.comp, *info.Write)
 
 	wf := info.Wavefront
-	if !info.Write.CanWaitForCoalesce {
+	if cu.allTransactionsReturned(info.pending) {
 		wf.OutstandingVectorMemAccess--
 		if info.Inst.FormatType == insts.FLAT {
 			wf.OutstandingScalarMemAccess--
@@ -837,6 +915,10 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
 		cu.markInstDataReturned(info.Inst, "vmem")
 		cu.logInstTask(wf, info.Inst, true)
+		cu.UpdatePCAndSetReady(wf)
+		if cu.VectorMemUnit != nil {
+			cu.VectorMemUnit.(*VectorMemoryUnit).numInstInFlight--
+		}
 	}
 }
 

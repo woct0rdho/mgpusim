@@ -14,6 +14,21 @@ func (u *ALU) runVOP2(state emu.InstEmuState) {
 	inst := state.Inst()
 	if inst.InstName != "" {
 		switch inst.InstName {
+		case "v_add_f32_e32":
+			u.runVADDF32(state)
+			return
+		case "v_sub_f32_e32":
+			u.runVSUBF32(state)
+			return
+		case "v_subrev_f32_e32":
+			u.runVSUBREVF32(state)
+			return
+		case "v_mul_f32_e32":
+			u.runVMULF32(state)
+			return
+		case "v_mul_i32_i24_e32":
+			u.runVMULI32I24(state)
+			return
 		case "v_lshlrev_b32_e32":
 			u.runVLSHLREVB32(state)
 			return

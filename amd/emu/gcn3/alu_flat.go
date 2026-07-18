@@ -66,6 +66,11 @@ func (u *ALU) flatAddrWithScalar(
 //nolint:funlen
 func (u *ALU) runFlat(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName == "flat_store_b128" {
+		u.runFlatStoreDWordX4(state)
+		return
+	}
+
 	if inst.Segment == 1 {
 		byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode))
 		if !ok {
@@ -114,9 +119,16 @@ func scratchSTAddr(state emu.InstEmuState, laneID int, offset uint32) uint32 {
 		log.Panicf("scratch access requires wavefront state")
 	}
 
-	return ((offset / 4) * 4 * uint32(wf.LaneCount())) +
-		(offset % 4) +
-		uint32(laneID)*4
+	perLaneBytes := len(wf.Scratch) / wf.LaneCount()
+	if int(offset) >= perLaneBytes {
+		log.Panicf(
+			"scratch access out of range: lane=%d offset=%d per-lane=%d",
+			laneID,
+			offset,
+			perLaneBytes,
+		)
+	}
+	return uint32(laneID*perLaneBytes) + offset
 }
 
 func scratchOpcodeByteSize(opcode int) (int, bool) {

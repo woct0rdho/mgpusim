@@ -410,6 +410,30 @@ var _ = Describe("ComputeUnit", func() {
 				Expect(insts.BytesToUint32(access.Data)).To(Equal(uint32(i)))
 			}
 		})
+
+		It("should zero-extend FLAT ushort loads from two bytes", func() {
+			inst.Opcode = 18
+			info.laneInfo = []vectorMemAccessLaneInfo{{0, insts.VReg(0), 1, 2}}
+			read.CanWaitForCoalesce = false
+
+			dataReady := mem.DataReadyRspBuilder{}.
+				WithRspTo(read.ID).
+				WithData([]byte{0xaa, 0xbb, 0x00, 0x3f}).
+				Build()
+			toVectorMem.EXPECT().RetrieveIncoming().Return(dataReady)
+			toVectorMem.EXPECT().RetrieveIncoming().Return(nil)
+
+			cu.processInputFromVectorMem()
+
+			access := RegisterAccess{}
+			access.RegCount = 1
+			access.WaveOffset = 0
+			access.LaneID = 0
+			access.Reg = insts.VReg(0)
+			access.Data = make([]byte, 4)
+			cu.VRegFile[0].Read(access)
+			Expect(insts.BytesToUint32(access.Data)).To(Equal(uint32(0x3f00)))
+		})
 	})
 
 	Context("handle write done respond from ToVectorMem port", func() {

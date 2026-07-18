@@ -425,6 +425,29 @@ var _ = Describe("ALU", func() {
 		Expect(state.vcc).To(Equal(uint64(0x1)))
 	})
 
+	It("should run v_cmpx_eq_u32 and write EXEC only", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOPC
+		state.inst.Opcode = 0xCA
+		state.inst.InstName = "v_cmpx_eq_u32_e32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(1, 1, 1)
+		state.exec = 0x7
+		state.vcc = 0xA5
+
+		writeVRegU32(state, 0, 0, 1)
+		writeVRegU32(state, 0, 1, 1)
+		writeVRegU32(state, 1, 0, 1)
+		writeVRegU32(state, 1, 1, 2)
+		writeVRegU32(state, 2, 0, 1)
+		writeVRegU32(state, 2, 1, 0)
+
+		alu.Run(state)
+
+		Expect(state.exec).To(Equal(uint64(0x1)))
+		Expect(state.vcc).To(Equal(uint64(0xA5)))
+	})
+
 	It("should run v_cmp_le_u32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOPC

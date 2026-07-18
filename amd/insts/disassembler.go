@@ -183,23 +183,36 @@ func (d *Disassembler) decodeVOP1(inst *Inst, buf []byte) error {
 	bytes := binary.LittleEndian.Uint32(buf)
 
 	src0Value := extractBits(bytes, 0, 8)
-
-	inst.Src0, _ = d.getOperand(uint16(src0Value))
-	if inst.Src0.OperandType == LiteralConstant {
-		inst.ByteSize += 4
-		if len(buf) < 8 {
-			return errors.New("no enough bytes")
+	if inst.InstName == "v_mov_b16_e32" && src0Value&(1<<8) != 0 {
+		base := int(src0Value & 0x7f)
+		inst.Src0 = NewVRegOperand(base+256, base, 0)
+		inst.OpSel = int((src0Value >> 7) & 0x1)
+	} else {
+		inst.Src0, _ = d.getOperand(uint16(src0Value))
+		if inst.Src0.OperandType == LiteralConstant {
+			inst.ByteSize += 4
+			if len(buf) < 8 {
+				return errors.New("no enough bytes")
+			}
+			inst.Src0.LiteralConstant = BytesToUint32(buf[4:8])
 		}
-		inst.Src0.LiteralConstant = BytesToUint32(buf[4:8])
-	}
-	if inst.SRC0Width == 64 {
-		inst.Src0.RegCount = 2
+		if inst.SRC0Width == 64 {
+			inst.Src0.RegCount = 2
+		}
 	}
 
 	dstValue := extractBits(bytes, 17, 24)
-	switch inst.Opcode {
-	case 2: // v_readfirstlane_b32
+	switch inst.InstName {
+	case "v_readfirstlane_b32":
 		inst.Dst, _ = d.getOperand(uint16(dstValue))
+	case "v_cvt_f16_f32":
+		base := int(dstValue & 0x7f)
+		inst.Dst = NewVRegOperand(base+256, base, 0)
+		inst.OpSelHi = int(dstValue >> 7)
+	case "v_mov_b16_e32":
+		base := int(dstValue & 0x7f)
+		inst.Dst = NewVRegOperand(base+256, base, 0)
+		inst.OpSelHi = int(dstValue >> 7)
 	default:
 		inst.Dst, _ = d.getOperand(uint16(dstValue + 256))
 	}
@@ -770,7 +783,7 @@ func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 		return err
 	}
 
-	if inst.Opcode == 412 {
+	if inst.InstName == "v_mov_b16_e64" || inst.InstName == "v_cvt_f16_f32" {
 		inst.OpSel = int(extractBits(bytesLo, 11, 11))
 		inst.OpSelHi = int(extractBits(bytesLo, 14, 14))
 	}

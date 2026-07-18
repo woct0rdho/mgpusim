@@ -23,6 +23,11 @@ func (a *CURegFileAccessor) ReadReg(
 ) []byte {
 	// Handle special registers via the wavefront fields
 	switch reg.RegType {
+	case insts.Null:
+		if regCount >= 2 {
+			return make([]byte, reg.ByteSize*regCount)
+		}
+		return make([]byte, reg.ByteSize)
 	case insts.SCC:
 		return []byte{a.WF.SCC()}
 	case insts.VCC:
@@ -44,6 +49,21 @@ func (a *CURegFileAccessor) ReadReg(
 			return insts.Uint64ToBytes(a.WF.EXEC())
 		}
 		return insts.Uint32ToBytes(uint32(a.WF.EXEC()))
+	case insts.EXECZ:
+		if a.WF.EXEC() == 0 {
+			return []byte{1}
+		}
+		return []byte{0}
+	case insts.EXECHI:
+		if regCount >= 2 {
+			return insts.Uint64ToBytes(a.WF.EXEC())
+		}
+		return insts.Uint32ToBytes(uint32(a.WF.EXEC() >> 32))
+	case insts.VCCZ:
+		if a.WF.VCC() == 0 {
+			return []byte{1}
+		}
+		return []byte{0}
 	case insts.M0:
 		return insts.Uint32ToBytes(a.WF.M0)
 	}
@@ -96,6 +116,8 @@ func (a *CURegFileAccessor) WriteReg(
 ) {
 	// Handle special registers via the wavefront fields
 	switch reg.RegType {
+	case insts.Null:
+		return
 	case insts.SCC:
 		a.WF.SetSCC(data[0])
 		return
@@ -126,6 +148,17 @@ func (a *CURegFileAccessor) WriteReg(
 			hi := a.WF.EXEC() & 0xFFFFFFFF00000000
 			a.WF.SetEXEC(hi | lo)
 		}
+		return
+	case insts.EXECHI:
+		if regCount >= 2 || len(data) >= 8 {
+			a.WF.SetEXEC(insts.BytesToUint64(padTo8(data)))
+		} else {
+			hi := uint64(insts.BytesToUint32(data)) << 32
+			lo := a.WF.EXEC() & 0x00000000FFFFFFFF
+			a.WF.SetEXEC(hi | lo)
+		}
+		return
+	case insts.EXECZ, insts.VCCZ:
 		return
 	case insts.M0:
 		a.WF.M0 = insts.BytesToUint32(data)

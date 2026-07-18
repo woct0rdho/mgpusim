@@ -3,6 +3,8 @@ package shaderarray
 
 import (
 	"fmt"
+	"log"
+	"os"
 
 	"github.com/sarchlab/akita/v5/mem"
 	"github.com/sarchlab/akita/v5/mem/cache/writethroughcache"
@@ -14,6 +16,7 @@ import (
 	"github.com/sarchlab/akita/v5/noc/directconnection"
 	"github.com/sarchlab/akita/v5/simulation"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/akita/v5/tracing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/cu"
@@ -84,6 +87,7 @@ type Builder struct {
 	memPipelineBufferSize     int
 	maxCoalescingPenalty      int
 	registerScoreboard        bool
+	enableISADebugging        bool
 	l1AddressMapper           mem.AddressToPortMapper
 	l1TLBAddressMapper        mem.AddressToPortMapper
 	aluBuilder                func() emu.ALU
@@ -92,6 +96,12 @@ type Builder struct {
 	sa *ShaderArray
 
 	connectionCount int
+}
+
+// WithISADebugging enables ISA trace dumping for each compute unit.
+func (b Builder) WithISADebugging() Builder {
+	b.enableISADebugging = true
+	return b
 }
 
 // MakeBuilder creates a new builder.
@@ -523,6 +533,16 @@ func (b *Builder) buildCUs() {
 		b.buildPort(computeUnit, cu.InstMemPortName, cuInstMemBufSize)
 		b.buildPort(computeUnit, cu.ScalarMemPortName, cuScalarMemBufSize)
 		b.buildPort(computeUnit, cu.VectorMemPortName, cuVectorMemBufSize)
+
+		if b.enableISADebugging {
+			isaDebug, err := os.Create(fmt.Sprintf("isa_%s.debug", cuName))
+			if err != nil {
+				log.Fatal(err.Error())
+			}
+			isaDebugger := cu.NewISADebugger(
+				log.New(isaDebug, "", 0), cu.MiddlewareOf(computeUnit))
+			tracing.CollectTrace(computeUnit, isaDebugger)
+		}
 
 		b.sa.CUs = append(b.sa.CUs, computeUnit)
 	}
