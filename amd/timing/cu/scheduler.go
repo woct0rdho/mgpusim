@@ -180,6 +180,9 @@ func (s *SchedulerImpl) DoFetch() bool {
 		info.FetchTaskID = timing.GetIDGenerator().Generate()
 		s.cu.InFlightInstFetch = append(s.cu.InFlightInstFetch, info)
 		wf.IsFetching = true
+		if s.cu.FrontendStateTracker != nil {
+			s.cu.FrontendStateTracker.RecordFetchRequest()
+		}
 
 		madeProgress = true
 

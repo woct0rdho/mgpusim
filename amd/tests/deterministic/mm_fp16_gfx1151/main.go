@@ -301,12 +301,17 @@ func (b *Benchmark) exec() {
 	}
 	fmt.Printf(
 		"mm_fp16_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
+			"hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"a=%#x (%dB) b=%#x (%dB) bias=%#x (%dB) out=%#x (%dB)\n",
 		b.kernelName,
 		b.config,
 		gridX,
 		gridY,
 		b.config.threadsPerBlock(),
+		b.hsaco.WorkItemVgprCount(),
+		b.hsaco.WavefrontSgprCount(),
+		b.hsaco.GroupSegmentByteSize,
+		b.hsaco.KernargSegmentByteSize,
 		aPtr, len(b.aData),
 		bPtr, len(b.bPrepacked),
 		biasPtr, len(b.biasData),

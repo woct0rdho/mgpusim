@@ -62,6 +62,7 @@ func (r *Runner) Init() *Runner {
 
 func (r *Runner) initSimulation() {
 	builder := simulation.MakeBuilder()
+	builder = builder.WithOutputFileName(*filenameFlag)
 
 	if *parallelFlag {
 		builder = builder.WithParallelEngine()

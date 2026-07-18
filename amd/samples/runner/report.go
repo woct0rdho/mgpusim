@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -76,6 +77,22 @@ type cuCPIStackTracer struct {
 	tracer *cu.CPIStackTracer
 }
 
+type cuWavefrontStateTracker struct {
+	cu      tracing.NamedHookable
+	tracker *cu.WavefrontStateTracker
+}
+
+type cuFrontendStateTracker struct {
+	cu      tracing.NamedHookable
+	tracker *cu.FrontendStateTracker
+}
+
+type cuSchedulerPopulationTracker struct {
+	component *cu.Comp
+	cu        *cu.ComputeUnit
+	tracker   *cu.SchedulerPopulationTracker
+}
+
 type reporter struct {
 	dataRecorder datarecording.DataRecorder
 
@@ -89,6 +106,9 @@ type reporter struct {
 	rdmaTransactionCounters []*rdmaTransactionCountTracer
 	simdBusyTimeTracers     []*simdBusyTimeTracer
 	cuCPITraces             []*cuCPIStackTracer
+	cuFrontendStates        []*cuFrontendStateTracker
+	cuSchedulerPopulations  []*cuSchedulerPopulationTracker
+	cuWavefrontStates       []*cuWavefrontStateTracker
 
 	ReportInstCount            bool
 	ReportCacheLatency         bool
@@ -122,6 +142,9 @@ func (r *reporter) injectTracers(s *simulation.Simulation) {
 	r.injectRDMAEngineTracer(s)
 	r.injectDRAMTracer(s)
 	r.injectSIMDBusyTimeTracer(s)
+	r.injectFrontendStateTracker(s)
+	r.injectSchedulerPopulationTracker(s)
+	r.injectWavefrontStateTracker(s)
 }
 
 func (r *reporter) injectKernelTimeTracer(s *simulation.Simulation) {
@@ -374,16 +397,291 @@ func (r *reporter) injectSIMDBusyTimeTracer(s *simulation.Simulation) {
 	}
 }
 
+func (r *reporter) injectFrontendStateTracker(s *simulation.Simulation) {
+	if !*reportAll && !*reportFrontendStateFlag {
+		return
+	}
+
+	for _, comp := range s.Components() {
+		cuComp, ok := comp.(*cu.Comp)
+		if !ok {
+			continue
+		}
+
+		computeUnit := cu.MiddlewareOf(cuComp)
+		tracker := cu.NewFrontendStateTracker(computeUnit)
+		computeUnit.FrontendStateTracker = tracker
+		r.cuFrontendStates = append(r.cuFrontendStates,
+			&cuFrontendStateTracker{
+				cu:      cuComp,
+				tracker: tracker,
+			})
+	}
+}
+
+func (r *reporter) injectSchedulerPopulationTracker(s *simulation.Simulation) {
+	if !*reportAll && !*reportSchedulerPopulationFlag {
+		return
+	}
+
+	for _, comp := range s.Components() {
+		cuComp, ok := comp.(*cu.Comp)
+		if !ok {
+			continue
+		}
+
+		computeUnit := cu.MiddlewareOf(cuComp)
+		tracker := cu.NewSchedulerPopulationTracker(computeUnit)
+		computeUnit.SchedulerPopulationTracker = tracker
+		r.cuSchedulerPopulations = append(r.cuSchedulerPopulations,
+			&cuSchedulerPopulationTracker{
+				component: cuComp,
+				cu:        computeUnit,
+				tracker:   tracker,
+			})
+	}
+}
+
+func (r *reporter) injectWavefrontStateTracker(s *simulation.Simulation) {
+	if !*reportAll && !*reportWavefrontStateFlag {
+		return
+	}
+
+	for _, comp := range s.Components() {
+		cuComp, ok := comp.(*cu.Comp)
+		if !ok {
+			continue
+		}
+
+		computeUnit := cu.MiddlewareOf(cuComp)
+		tracker := cu.NewWavefrontStateTracker(computeUnit)
+		computeUnit.WavefrontStateTracker = tracker
+		r.cuWavefrontStates = append(r.cuWavefrontStates,
+			&cuWavefrontStateTracker{
+				cu:      cuComp,
+				tracker: tracker,
+			})
+	}
+}
+
 func (r *reporter) report() {
 	r.reportKernelTime()
 	r.reportInstCount()
 	r.reportCPIStack()
+	r.reportFrontendStates()
+	r.reportSchedulerPopulations()
+	r.reportWavefrontStates()
 	r.reportSIMDBusyTime()
 	r.reportCacheLatency()
 	r.reportCacheHitRate()
 	r.reportTLBHitRate()
 	r.reportRDMATransactionCount()
 	r.reportDRAMTransactionCount()
+}
+
+func (r *reporter) reportFrontendStates() {
+	for _, tracker := range r.cuFrontendStates {
+		total := tracker.tracker.TotalSamples()
+		if total == 0 && tracker.tracker.FetchRequests() == 0 && tracker.tracker.FetchedBytes() == 0 {
+			continue
+		}
+
+		if total > 0 {
+			r.reportFrontendStateCounts(tracker, total)
+		}
+
+		r.recordMetric(tracker.cu.Name(),
+			"FrontendActivity.fetch_requests",
+			float64(tracker.tracker.FetchRequests()),
+			"count")
+		r.recordMetric(tracker.cu.Name(),
+			"FrontendActivity.fetched_bytes",
+			float64(tracker.tracker.FetchedBytes()),
+			"byte")
+	}
+}
+
+func (r *reporter) reportSchedulerPopulations() {
+	for _, tracker := range r.cuSchedulerPopulations {
+		total := tracker.tracker.TotalSamples()
+		if total == 0 {
+			continue
+		}
+
+		r.reportCUSchedulerPopulation(tracker, total)
+		r.reportSIMDSchedulerPopulation(tracker, total)
+	}
+}
+
+func (r *reporter) reportCUSchedulerPopulation(
+	tracker *cuSchedulerPopulationTracker,
+	total uint64,
+) {
+	cuName := tracker.component.Name()
+	readyWaveCycles := tracker.tracker.CUReadyWaveCycles()
+	runningWaveCycles := tracker.tracker.CURunningWaveCycles()
+
+	r.recordMetric(cuName,
+		"SchedulerPopulation.sample_cycles",
+		float64(total),
+		"cycle")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.ready_wave_cycles",
+		float64(readyWaveCycles),
+		"wave-cycles")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.running_wave_cycles",
+		float64(runningWaveCycles),
+		"wave-cycles")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.avg_ready_waves",
+		float64(readyWaveCycles)/float64(total),
+		"waves/cycle")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.avg_running_waves",
+		float64(runningWaveCycles)/float64(total),
+		"waves/cycle")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.max_ready_waves",
+		float64(tracker.tracker.CUMaxReadyWaves()),
+		"waves")
+	r.recordMetric(cuName,
+		"SchedulerPopulation.max_running_waves",
+		float64(tracker.tracker.CUMaxRunningWaves()),
+		"waves")
+}
+
+func (r *reporter) reportSIMDSchedulerPopulation(
+	tracker *cuSchedulerPopulationTracker,
+	total uint64,
+) {
+	readyWaveCycles := tracker.tracker.SIMDReadyWaveCycles()
+	runningWaveCycles := tracker.tracker.SIMDRunningWaveCycles()
+	maxReadyWaves := tracker.tracker.SIMDMaxReadyWaves()
+	maxRunningWaves := tracker.tracker.SIMDMaxRunningWaves()
+
+	for simdID, simd := range tracker.cu.SIMDUnit {
+		_ = simd
+		location := fmt.Sprintf("%s.SIMD%d", tracker.component.Name(), simdID)
+		r.recordMetric(location,
+			"SchedulerPopulation.sample_cycles",
+			float64(total),
+			"cycle")
+		r.recordMetric(location,
+			"SchedulerPopulation.ready_wave_cycles",
+			float64(readyWaveCycles[simdID]),
+			"wave-cycles")
+		r.recordMetric(location,
+			"SchedulerPopulation.running_wave_cycles",
+			float64(runningWaveCycles[simdID]),
+			"wave-cycles")
+		r.recordMetric(location,
+			"SchedulerPopulation.avg_ready_waves",
+			float64(readyWaveCycles[simdID])/float64(total),
+			"waves/cycle")
+		r.recordMetric(location,
+			"SchedulerPopulation.avg_running_waves",
+			float64(runningWaveCycles[simdID])/float64(total),
+			"waves/cycle")
+		r.recordMetric(location,
+			"SchedulerPopulation.max_ready_waves",
+			float64(maxReadyWaves[simdID]),
+			"waves")
+		r.recordMetric(location,
+			"SchedulerPopulation.max_running_waves",
+			float64(maxRunningWaves[simdID]),
+			"waves")
+	}
+}
+
+func (r *reporter) reportFrontendStateCounts(
+	tracker *cuFrontendStateTracker,
+	total uint64,
+) {
+	r.recordMetric(tracker.cu.Name(),
+		"FrontendState.total_wave_cycles",
+		float64(total),
+		"wave-cycles")
+
+	counts := tracker.tracker.StateCounts()
+	keys := make([]string, 0, len(counts))
+	for state := range counts {
+		keys = append(keys, state)
+	}
+	sort.Strings(keys)
+
+	for _, state := range keys {
+		count := counts[state]
+		r.recordMetric(tracker.cu.Name(),
+			"FrontendState."+state,
+			float64(count),
+			"wave-cycles")
+		r.recordMetric(tracker.cu.Name(),
+			"FrontendStatePct."+state,
+			float64(count)/float64(total),
+			"ratio")
+	}
+}
+
+func (r *reporter) recordMetric(location, what string, value float64, unit string) {
+	r.dataRecorder.InsertData(
+		tableName,
+		metric{
+			Location: location,
+			What:     what,
+			Value:    value,
+			Unit:     unit,
+		},
+	)
+}
+
+func (r *reporter) reportWavefrontStates() {
+	for _, tracker := range r.cuWavefrontStates {
+		total := tracker.tracker.TotalSamples()
+		if total == 0 {
+			continue
+		}
+
+		r.dataRecorder.InsertData(
+			tableName,
+			metric{
+				Location: tracker.cu.Name(),
+				What:     "WavefrontState.total_wave_cycles",
+				Value:    float64(total),
+				Unit:     "wave-cycles",
+			},
+		)
+
+		counts := tracker.tracker.StateCounts()
+		keys := make([]string, 0, len(counts))
+		for state := range counts {
+			keys = append(keys, state)
+		}
+		sort.Strings(keys)
+
+		for _, state := range keys {
+			count := counts[state]
+			r.dataRecorder.InsertData(
+				tableName,
+				metric{
+					Location: tracker.cu.Name(),
+					What:     "WavefrontState." + state,
+					Value:    float64(count),
+					Unit:     "wave-cycles",
+				},
+			)
+
+			r.dataRecorder.InsertData(
+				tableName,
+				metric{
+					Location: tracker.cu.Name(),
+					What:     "WavefrontStatePct." + state,
+					Value:    float64(count) / float64(total),
+					Unit:     "ratio",
+				},
+			)
+		}
+	}
 }
 
 func (r *reporter) reportKernelTime() {

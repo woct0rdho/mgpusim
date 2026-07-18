@@ -359,7 +359,8 @@ func (b *Benchmark) exec() {
 	}
 	fmt.Printf(
 		"scaled_mm_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
-			"b_dtype=%d scale=%t bias=%t a=%#x (%dB) b=%#x (%dB) out=%#x (%dB)\n",
+			"b_dtype=%d scale=%t bias=%t hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
+			"a=%#x (%dB) b=%#x (%dB) out=%#x (%dB)\n",
 		b.kernelName,
 		b.config,
 		gridX,
@@ -368,6 +369,10 @@ func (b *Benchmark) exec() {
 		b.config.bDType(),
 		*hasScaleFlag,
 		*hasBiasFlag,
+		b.hsaco.WorkItemVgprCount(),
+		b.hsaco.WavefrontSgprCount(),
+		b.hsaco.GroupSegmentByteSize,
+		b.hsaco.KernargSegmentByteSize,
 		aPtr,
 		len(b.aData),
 		bPtr,

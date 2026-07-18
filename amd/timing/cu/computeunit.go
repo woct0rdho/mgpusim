@@ -70,6 +70,10 @@ type ComputeUnit struct {
 
 	// wftime records, for sampling, the time each wavefront was mapped.
 	wftime map[uint64]timing.VTimeInPicoSec
+
+	WavefrontStateTracker      *WavefrontStateTracker
+	FrontendStateTracker       *FrontendStateTracker
+	SchedulerPopulationTracker *SchedulerPopulationTracker
 }
 
 // Comp returns the component this middleware belongs to.
@@ -131,6 +135,18 @@ func (cu *ComputeUnit) Tick() bool {
 	madeProgress = cu.sendToCP() || madeProgress
 	madeProgress = cu.processInput() || madeProgress
 	madeProgress = cu.doFlush() || madeProgress
+
+	if cu.FrontendStateTracker != nil {
+		cu.FrontendStateTracker.Tick()
+	}
+
+	if cu.SchedulerPopulationTracker != nil {
+		cu.SchedulerPopulationTracker.Tick()
+	}
+
+	if cu.WavefrontStateTracker != nil {
+		cu.WavefrontStateTracker.Tick()
+	}
 
 	return madeProgress
 }
@@ -612,6 +628,9 @@ func (cu *ComputeUnit) handleFetchReturn(
 
 	wf.IsFetching = false
 	wf.LastFetchTime = cu.CurrentTime()
+	if cu.FrontendStateTracker != nil {
+		cu.FrontendStateTracker.RecordFetchedBytes(len(rsp.Data))
+	}
 
 	if wasWaitingForFetch {
 		// The fetched instruction bytes arrived while nothing was executing: the
