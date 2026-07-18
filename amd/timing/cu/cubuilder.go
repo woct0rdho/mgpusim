@@ -18,6 +18,7 @@ var defaultSpec = Spec{
 	VGPRCounts:                   []int{16384, 16384, 16384, 16384},
 	SGPRCount:                    3200,
 	LDSBytes:                     64 * 1024,
+	WavefrontSize:                64,
 	Log2CachelineSize:            6,
 	NumSinglePrecisionUnits:      16,
 	VecMemInstPipelineStages:     6,
@@ -109,7 +110,7 @@ func (b Builder) Build(name string) *Comp {
 	wfDispatcher.scoreboardEnabled = b.spec.RegisterScoreboard
 	cuMW.WfDispatcher = wfDispatcher
 
-	for i := 0; i < numWfPools; i++ {
+	for i := 0; i < b.spec.SIMDCount; i++ {
 		cuMW.WfPools = append(cuMW.WfPools, NewWavefrontPool(b.spec.WfPoolSize))
 	}
 

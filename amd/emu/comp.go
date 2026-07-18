@@ -81,6 +81,11 @@ func (v DispatcherView) VRegCounts() []int {
 	return []int{-1}
 }
 
+// WavefrontSize returns the number of lanes in an emulated wavefront.
+func (v DispatcherView) WavefrontSize() int {
+	return 64
+}
+
 // SRegCount returns the number of scalar registers in the Compute Unit.
 func (v DispatcherView) SRegCount() int {
 	return -1

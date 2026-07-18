@@ -129,9 +129,7 @@ func (u *VectorMemoryUnit) instToTransaction() bool {
 
 	madeProgress = u.insertTransactionToPipeline() || madeProgress
 
-	// Process up to 4 instructions per cycle (matching simdCount / inst
-	// pipeline width)
-	for i := 0; i < 4; i++ {
+	for i := 0; i < u.executionWidth(); i++ {
 		progress := u.execute()
 		madeProgress = progress || madeProgress
 		if !progress {
@@ -140,6 +138,14 @@ func (u *VectorMemoryUnit) instToTransaction() bool {
 	}
 
 	return madeProgress
+}
+
+func (u *VectorMemoryUnit) executionWidth() int {
+	if len(u.cu.SIMDUnit) == 0 {
+		return 4
+	}
+
+	return len(u.cu.SIMDUnit)
 }
 
 func (u *VectorMemoryUnit) insertTransactionToPipeline() bool {

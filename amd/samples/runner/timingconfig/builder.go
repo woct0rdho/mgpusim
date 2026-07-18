@@ -82,7 +82,7 @@ func (b Builder) WithMagicMemoryCopy() Builder {
 	return b
 }
 
-// WithGPUType sets the GPU type for timing simulation (r9nano or mi300x).
+// WithGPUType sets the GPU type for timing simulation.
 func (b Builder) WithGPUType(gpuType string) Builder {
 	b.gpuType = gpuType
 	return b
@@ -135,6 +135,12 @@ func (b *Builder) adjustConfigForGPUType() {
 		// page-walk latency the hardware never pays. This sets the page size
 		// for the MMU/page table and every TLB consistently.
 		b.log2PageSize = 21 // 2 MB huge pages
+	case "gfx1151", "rdna35":
+		b.numCUPerSA = 2
+		b.numSAPerGPU = 20
+		b.switchLatency = 15
+		b.d2hCycles = 150
+		b.h2dCycles = 250
 	default:
 		// Keep defaults for r9nano
 	}
@@ -221,6 +227,21 @@ func (b *Builder) createGPUBuilder(
 			WithLog2PageSize(b.log2PageSize).
 			WithGlobalStorage(b.globalStorage).
 			WithDriverPort(driverPort)
+	case "gfx1151", "rdna35":
+		return r9nano.MakeBuilder().
+			WithSimulation(b.simulation).
+			WithMMU(mmuComponent).
+			WithLog2PageSize(b.log2PageSize).
+			WithGlobalStorage(b.globalStorage).
+			WithNumCUPerShaderArray(2).
+			WithNumShaderArray(20).
+			WithShaderArraySIMDCount(2).
+			WithShaderArrayWfPoolSize(16).
+			WithShaderArrayVGPRCount([]int{1536, 1536}).
+			WithShaderArraySGPRCount(106).
+			WithShaderArrayLDSByteSize(int(64 * mem.KB)).
+			WithShaderArrayWavefrontSize(32).
+			WithDriverPort(driverPort)
 	default:
 		return r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
@@ -291,7 +312,7 @@ func (b *Builder) createGPU(
 		driver.DeviceProperties{
 			CUCount:       b.numCUPerSA * b.numSAPerGPU,
 			DRAMSize:      b.gpuMemSize,
-			WavefrontSize: 64,
+			WavefrontSize: b.wavefrontSizeForGPUType(),
 		},
 	)
 
@@ -302,6 +323,15 @@ func (b *Builder) createGPU(
 	}
 
 	return gpu
+}
+
+func (b *Builder) wavefrontSizeForGPUType() int {
+	switch b.gpuType {
+	case "gfx1151", "rdna35":
+		return 32
+	default:
+		return 64
+	}
 }
 
 func (b *Builder) configRDMAEngine(

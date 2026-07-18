@@ -26,10 +26,6 @@ Verification note:
 - Updated emulation wavefront state in `amd/emu/wavefront.go` so the VGPR file is sized by the native wavefront lane count rather than always allocating for 64 lanes.
 - Updated emulation register initialization in `amd/emu/computeunit.go` so per-lane initialization loops use the wavefront's actual lane count.
 
-Current limitation after this step:
-
-- This is groundwork only. The launch path still defaults to 64 unless the producer explicitly provides a wavefront size, and timing-side occupancy/resource logic is still largely 64-lane oriented.
-
 Verification note:
 
 - `gofmt` was run on the touched Go files.
@@ -44,10 +40,6 @@ Verification note:
 - Updated `amd/driver/driver.go` so launch requests inherit wavefront size from the target device.
 - Updated the dispatcher in `amd/timing/cp/internal/dispatching/dispatcher.go` so `KernelLaunchInfo` passes wavefront size into the grid builder.
 - Updated the emulation system builder so `rdna35` GPUs register with wave32 while existing timing configs continue to register wave64.
-
-Current limitation after this step:
-
-- The timing models and CU resource logic still assume wave64 in several places. This step only ensures the launch path can now request wave32 all the way into workgroup-to-wavefront formation.
 
 Verification note:
 
@@ -68,6 +60,64 @@ Verification note:
 
 - `gofmt` was run on the touched Go files.
 - `go build ./amd/emu ./amd/timing/cu` passed.
+
+### Completed: Timing CU Config Cleanup And Wave-Aware VGPR Allocation
+
+- Updated `amd/timing/cu/computeunit.go` so timing CUs expose stored configuration instead of hardcoded defaults for wavefront pools, VGPR counts, SGPR count, LDS size, and wavefront size.
+- Updated `amd/timing/cu/cubuilder.go` to carry explicit `wavefrontSize` and `ldsByteSize` builder fields, to populate CU configuration from the builder, and to size wavefront pools by `simdCount` instead of a hardcoded 4.
+- Extended `resource.DispatchableCU` with `WavefrontSize()` and updated timing-config CU wrappers in `r9nano` and `mi300a` builders to provide it.
+- Updated `amd/timing/cp/internal/resource/curesourcepool.go` so VGPR allocation masks are sized by `wavefrontSize` rather than assuming each allocation unit always spans 64 lanes.
+- Added `amd/timing/cp/internal/resource/curesourcepool_test.go` to verify that a wave32 CU gets twice as many VGPR allocation slots from the same physical VGPR count.
+
+Verification note:
+
+- `gofmt` was run on the touched Go files.
+- `go test ./amd/timing/cp/internal/resource ./amd/samples/runner/timingconfig/...` passed.
+- `go test ./amd/timing/cu` still fails because of pre-existing missing generated mocks in `computeunit_test.go` (`MockEngine`, `MockWfDispatcher`, `MockPort`, `MockSubComponent`), unrelated to this change.
+- `go build ./amd/emu ./amd/timing/cu ./amd/samples/runner/timingconfig/...` passed.
+
+### Completed: Vector Memory Unit SIMD-Count Cleanup
+
+- Updated `amd/timing/cu/vectormemoryunit.go` so the vector memory unit processes up to the configured number of SIMD-backed instruction slots per cycle instead of a hardcoded 4.
+- Kept a 4-wide fallback when a test CU has no SIMD units configured yet, so existing zero-config test scaffolding still behaves the same.
+
+Verification note:
+
+- `gofmt` was run on the touched Go files.
+- `go build ./amd/timing/cu` passed.
+
+### Completed: Shader Array Builder CU-Config Plumbing
+
+- Extended `amd/samples/runner/timingconfig/shaderarray/builder.go` so timing platforms can now pass `simdCount`, `sgprCount`, `ldsByteSize`, and `wavefrontSize` into timing CUs instead of only `wfPoolSize` and `vgprCount`.
+- This makes the shared timing builder capable of expressing a future RDNA3.5-shaped CU without copying more one-off builder logic into every GPU package first.
+
+Verification note:
+
+- `gofmt` was run on the touched Go files.
+- `go build ./amd/samples/runner/timingconfig/...` passed.
+
+### Completed: Initial GFX1151 Timing Skeleton
+
+- Extended runner parsing and timing configuration selection so `-gpu gfx1151` is now recognized.
+- Added a first `gfx1151` timing path in `amd/samples/runner/timingconfig/builder.go` using the existing `r9nano` GPU topology builder with RDNA3.5-shaped CU parameters.
+- Extended `amd/samples/runner/timingconfig/r9nano/builder.go` so it can override per-shader-array CU shape, including SIMD count, wavefront size, SGPR count, LDS size, and VGPR counts.
+- The initial `gfx1151` skeleton currently models:
+  - 40 CUs as `20` shader arrays with `2` CUs each
+  - `2` SIMDs per CU
+  - wave32
+  - `16` waves per SIMD
+  - `1536` VGPRs per SIMD
+  - `106` SGPRs per CU
+  - `64 KB` LDS per CU
+
+Current limitation after this step:
+
+- This is only a runnable skeleton. It still reuses the older `r9nano`-style GPU topology and memory hierarchy, and it does not yet model RDNA3.5-specific front-end, scheduler, cache, or APU memory behavior accurately.
+
+Verification note:
+
+- `gofmt` was run on the touched Go files.
+- `go build ./amd/samples/runner/... ./amd/samples/runner/timingconfig/...` passed.
 
 This plan is intentionally split into two phases:
 

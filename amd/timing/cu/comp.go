@@ -30,10 +30,6 @@ const (
 	VectorMemPortName = "VectorMem"
 )
 
-// numWfPools is the number of wavefront pools in a compute unit. The v4
-// implementation hard-coded 4 pools; this is preserved.
-const numWfPools = 4
-
 // Spec is the immutable configuration of a timing ComputeUnit.
 type Spec struct {
 	Freq timing.Freq `json:"freq"`
@@ -53,6 +49,9 @@ type Spec struct {
 
 	// LDSBytes is the size of the local data share in bytes.
 	LDSBytes int `json:"lds_bytes"`
+
+	// WavefrontSize is the number of lanes in a wavefront.
+	WavefrontSize int `json:"wavefront_size"`
 
 	// Log2CachelineSize is the cacheline size as a power of 2.
 	Log2CachelineSize uint64 `json:"log2_cacheline_size"`
@@ -180,7 +179,7 @@ func (v DispatcherView) ControlPort() messaging.RemotePort {
 // WfPoolSizes returns an array of the numbers of wavefronts that each SIMD
 // unit can execute.
 func (v DispatcherView) WfPoolSizes() []int {
-	sizes := make([]int, numWfPools)
+	sizes := make([]int, v.CU.Spec().SIMDCount)
 	for i := range sizes {
 		sizes[i] = v.CU.Spec().WfPoolSize
 	}
@@ -192,6 +191,11 @@ func (v DispatcherView) WfPoolSizes() []int {
 // SIMD unit.
 func (v DispatcherView) VRegCounts() []int {
 	return v.CU.Spec().VGPRCounts
+}
+
+// WavefrontSize returns the number of lanes in a wavefront.
+func (v DispatcherView) WavefrontSize() int {
+	return v.CU.Spec().WavefrontSize
 }
 
 // SRegCount returns the number of scalar registers in the Compute Unit.

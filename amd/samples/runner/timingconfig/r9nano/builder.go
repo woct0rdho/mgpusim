@@ -53,6 +53,13 @@ type Builder struct {
 	log2MemoryBankInterleavingSize uint64
 	memAddrOffset                  uint64
 	dramSize                       uint64
+	saSIMDCount                    int
+	saWfPoolSize                   int
+	saVGPRCount                    []int
+	saSGPRCount                    int
+	saLDSByteSize                  int
+	saWavefrontSize                int
+	saNumSinglePrecisionUnits      int
 	globalStorage                  *mem.Storage
 	mmu                            *mmu.Comp
 	rdmaAddressMapper              mem.AddressToPortMapper
@@ -159,6 +166,48 @@ func (b Builder) WithNumMemoryBank(numMemoryBank int) Builder {
 // WithDramSize sets the size of the DRAM.
 func (b Builder) WithDramSize(size uint64) Builder {
 	b.dramSize = size
+	return b
+}
+
+// WithShaderArraySIMDCount sets the SIMD count in each CU.
+func (b Builder) WithShaderArraySIMDCount(n int) Builder {
+	b.saSIMDCount = n
+	return b
+}
+
+// WithShaderArrayWfPoolSize sets the wavefront pool size in each SIMD.
+func (b Builder) WithShaderArrayWfPoolSize(n int) Builder {
+	b.saWfPoolSize = n
+	return b
+}
+
+// WithShaderArrayVGPRCount sets the VGPR counts for each SIMD.
+func (b Builder) WithShaderArrayVGPRCount(counts []int) Builder {
+	b.saVGPRCount = counts
+	return b
+}
+
+// WithShaderArraySGPRCount sets the SGPR count for each CU.
+func (b Builder) WithShaderArraySGPRCount(n int) Builder {
+	b.saSGPRCount = n
+	return b
+}
+
+// WithShaderArrayLDSByteSize sets the LDS size for each CU.
+func (b Builder) WithShaderArrayLDSByteSize(n int) Builder {
+	b.saLDSByteSize = n
+	return b
+}
+
+// WithShaderArrayWavefrontSize sets the wavefront size in each CU.
+func (b Builder) WithShaderArrayWavefrontSize(n int) Builder {
+	b.saWavefrontSize = n
+	return b
+}
+
+// WithShaderArrayNumSinglePrecisionUnits sets the single-precision units per SIMD.
+func (b Builder) WithShaderArrayNumSinglePrecisionUnits(n int) Builder {
+	b.saNumSinglePrecisionUnits = n
 	return b
 }
 
@@ -461,6 +510,29 @@ func (b *Builder) buildSAs() {
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
 		WithL1TLBAddressMapper(b.l1TLBAddressMapper)
+
+	if b.saSIMDCount > 0 {
+		saBuilder = saBuilder.WithSIMDCount(b.saSIMDCount)
+	}
+	if b.saWfPoolSize > 0 {
+		saBuilder = saBuilder.WithWfPoolSize(b.saWfPoolSize)
+	}
+	if b.saVGPRCount != nil {
+		saBuilder = saBuilder.WithVGPRCount(b.saVGPRCount)
+	}
+	if b.saSGPRCount > 0 {
+		saBuilder = saBuilder.WithSGPRCount(b.saSGPRCount)
+	}
+	if b.saLDSByteSize > 0 {
+		saBuilder = saBuilder.WithLDSByteSize(b.saLDSByteSize)
+	}
+	if b.saWavefrontSize > 0 {
+		saBuilder = saBuilder.WithWavefrontSize(b.saWavefrontSize)
+	}
+	if b.saNumSinglePrecisionUnits > 0 {
+		saBuilder = saBuilder.WithNumSinglePrecisionUnits(
+			b.saNumSinglePrecisionUnits)
+	}
 
 	for i := 0; i < b.numShaderArray; i++ {
 		saName := fmt.Sprintf("%s.SA[%d]", b.name, i)

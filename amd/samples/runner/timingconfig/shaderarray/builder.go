@@ -68,6 +68,10 @@ type Builder struct {
 	log2PageSize              uint64
 	wfPoolSize                int
 	vgprCount                 []int
+	simdCount                 int
+	sgprCount                 int
+	ldsByteSize               int
+	wavefrontSize             int
 	numSinglePrecisionUnits   int
 	vecMemInstPipelineStages  int
 	vecMemTransPipelineStages int
@@ -161,6 +165,30 @@ func (b Builder) WithWfPoolSize(n int) Builder {
 // WithVGPRCount sets the VGPR counts for the CU builder.
 func (b Builder) WithVGPRCount(counts []int) Builder {
 	b.vgprCount = counts
+	return b
+}
+
+// WithSIMDCount sets the SIMD count for the CU builder.
+func (b Builder) WithSIMDCount(n int) Builder {
+	b.simdCount = n
+	return b
+}
+
+// WithSGPRCount sets the SGPR count for the CU builder.
+func (b Builder) WithSGPRCount(n int) Builder {
+	b.sgprCount = n
+	return b
+}
+
+// WithLDSByteSize sets the LDS byte size for the CU builder.
+func (b Builder) WithLDSByteSize(n int) Builder {
+	b.ldsByteSize = n
+	return b
+}
+
+// WithWavefrontSize sets the wavefront size for the CU builder.
+func (b Builder) WithWavefrontSize(n int) Builder {
+	b.wavefrontSize = n
 	return b
 }
 
@@ -408,8 +436,24 @@ func (b *Builder) cuSpec() cu.Spec {
 		spec.WfPoolSize = b.wfPoolSize
 	}
 
+	if b.simdCount > 0 {
+		spec.SIMDCount = b.simdCount
+	}
+
 	if b.vgprCount != nil {
 		spec.VGPRCounts = b.vgprCount
+	}
+
+	if b.sgprCount > 0 {
+		spec.SGPRCount = b.sgprCount
+	}
+
+	if b.ldsByteSize > 0 {
+		spec.LDSBytes = b.ldsByteSize
+	}
+
+	if b.wavefrontSize > 0 {
+		spec.WavefrontSize = b.wavefrontSize
 	}
 
 	if b.numSinglePrecisionUnits > 0 {

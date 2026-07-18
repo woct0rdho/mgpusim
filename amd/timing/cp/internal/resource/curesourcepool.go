@@ -20,6 +20,9 @@ type DispatchableCU interface {
 	// must equal to the size from the WfPoolSizes. -1 is unlimited.
 	VRegCounts() []int
 
+	// WavefrontSize returns the number of lanes in a wavefront.
+	WavefrontSize() int
+
 	// SRegCount returns the number of scalar registers. -1 means unlimited.
 	SRegCount() int
 
@@ -100,6 +103,10 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 ) {
 	r.vregCounts = u.VRegCounts()
 	r.vregGranularity = 4
+	wavefrontSize := u.WavefrontSize()
+	if wavefrontSize <= 0 {
+		wavefrontSize = 64
+	}
 
 	for i := 0; i < len(r.vregCounts); i++ {
 		if r.vregCounts[i] < 0 {
@@ -108,9 +115,9 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 		}
 
 		p.countMustBeAMultipleOfGranularity(
-			r.vregCounts[i], r.vregGranularity*64)
+			r.vregCounts[i], r.vregGranularity*wavefrontSize)
 		r.vregMasks = append(r.vregMasks,
-			newResourceMask(r.vregCounts[i]/r.vregGranularity/64))
+			newResourceMask(r.vregCounts[i]/r.vregGranularity/wavefrontSize))
 	}
 }
 
