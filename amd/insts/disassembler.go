@@ -51,6 +51,7 @@ type Disassembler struct {
 
 	// Maps from the format to table
 	decodeTables map[FormatType]*decodeTable
+	rdna35Table  map[FormatType]map[Opcode]struct{}
 	nextInstID   int
 }
 
@@ -61,6 +62,36 @@ func (d *Disassembler) addInstType(info *InstType) {
 	d.decodeTables[info.Format.FormatType].insts[info.Opcode] = info
 	info.ID = d.nextInstID
 	d.nextInstID++
+}
+
+func (d *Disassembler) addRDNA35InstType(info *InstType) {
+	d.addInstType(info)
+	d.markRDNA35OpcodeExplicit(info.Format.FormatType, info.Opcode)
+}
+
+func (d *Disassembler) markRDNA35OpcodeExplicit(
+	formatType FormatType,
+	opcode Opcode,
+) {
+	if d.rdna35Table == nil {
+		d.rdna35Table = make(map[FormatType]map[Opcode]struct{})
+	}
+	if d.rdna35Table[formatType] == nil {
+		d.rdna35Table[formatType] = make(map[Opcode]struct{})
+	}
+	d.rdna35Table[formatType][opcode] = struct{}{}
+}
+
+func (d *Disassembler) rdna35OpcodeExplicit(
+	formatType FormatType,
+	opcode Opcode,
+) bool {
+	if d.rdna35Table == nil || d.rdna35Table[formatType] == nil {
+		return false
+	}
+
+	_, ok := d.rdna35Table[formatType][opcode]
+	return ok
 }
 
 // NewDisassembler creates a new disassembler
@@ -80,9 +111,11 @@ func (d *Disassembler) SetArchitecture(archType arch.Type) {
 	d.ArchType = archType
 	d.IsCDNA3 = archType == arch.CDNA3
 	d.nextInstID = 0
+	d.rdna35Table = nil
 	d.initializeDecodeTable()
 	if archType == arch.RDNA35 {
 		d.applyRDNA35DecodeTableOverrides()
+		d.allowRDNA35SharedInstructions()
 	}
 }
 
@@ -136,6 +169,16 @@ func (d *Disassembler) lookUp(
 	format *Format,
 	opcode Opcode,
 ) (*InstType, error) {
+	if d.ArchType == arch.RDNA35 &&
+		rdna35FormatFailsClosed(format.FormatType) &&
+		!d.rdna35OpcodeExplicit(format.FormatType, opcode) {
+		return nil, fmt.Errorf(
+			"rdna35 instruction format %s, opcode %d is not explicitly supported",
+			format.FormatName,
+			opcode,
+		)
+	}
+
 	if d.decodeTables[format.FormatType] != nil &&
 		d.decodeTables[format.FormatType].insts[opcode] != nil {
 		return d.decodeTables[format.FormatType].insts[opcode], nil
@@ -143,6 +186,34 @@ func (d *Disassembler) lookUp(
 
 	return nil, fmt.Errorf("instruction format %s, opcode %d not found",
 		format.FormatName, opcode)
+}
+
+func rdna35FormatFailsClosed(formatType FormatType) bool {
+	switch formatType {
+	case SOPP, SOPK, SMEM, MUBUF, DS, VOP2, VOPC, VOP3a, VOP3b, VOP3P, FLAT:
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *Disassembler) allowRDNA35SharedInstructions() {
+	// Feather kernels still use some VOPC compare encodings whose numbering
+	// matches the legacy table. Mark only the observed shared opcodes as valid.
+	d.markRDNA35OpcodeExplicit(VOPC, 76)
+
+	// The current Feather subset also uses the legacy-numbered scalar load opcodes
+	// for 32-bit and 64-bit SMEM fetches.
+	d.markRDNA35OpcodeExplicit(SMEM, 0)
+	d.markRDNA35OpcodeExplicit(SMEM, 1)
+
+	// The current Feather subset also relies on the shared FLAT load encodings for
+	// byte, short, dword, and dwordx2 accesses.
+	d.markRDNA35OpcodeExplicit(FLAT, 16)
+	d.markRDNA35OpcodeExplicit(FLAT, 17)
+	d.markRDNA35OpcodeExplicit(FLAT, 18)
+	d.markRDNA35OpcodeExplicit(FLAT, 20)
+	d.markRDNA35OpcodeExplicit(FLAT, 21)
 }
 
 func (d *Disassembler) decodeSOP2(inst *Inst, buf []byte) error {
@@ -742,6 +813,7 @@ func (d *Disassembler) decodeVOP3b(inst *Inst, buf []byte) error {
 	return nil
 }
 
+//nolint:funlen
 func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 	bytesLo := binary.LittleEndian.Uint32(buf)
 	bytesHi := binary.LittleEndian.Uint32(buf[4:])
@@ -767,9 +839,11 @@ func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 	if inst.SRC0Width == 64 {
 		inst.Src0.RegCount = 2
 	}
-	inst.Src1, _ = d.getOperand(uint16(extractBits(bytesHi, 9, 17)))
-	if inst.SRC1Width == 64 {
-		inst.Src1.RegCount = 2
+	if inst.SRC1Width != 0 {
+		inst.Src1, _ = d.getOperand(uint16(extractBits(bytesHi, 9, 17)))
+		if inst.SRC1Width == 64 {
+			inst.Src1.RegCount = 2
+		}
 	}
 
 	if inst.SRC2Width != 0 {
@@ -849,9 +923,9 @@ func (d *Disassembler) decodeVOP3P(inst *Inst, buf []byte) error {
 }
 
 func (d *Disassembler) decodeVOP3LiteralConstant(inst *Inst, buf []byte) error {
-	if inst.Src0.OperandType != LiteralConstant &&
-		inst.Src1.OperandType != LiteralConstant &&
-		(inst.Src2 == nil || inst.Src2.OperandType != LiteralConstant) {
+	if !operandIsLiteral(inst.Src0) &&
+		!operandIsLiteral(inst.Src1) &&
+		!operandIsLiteral(inst.Src2) {
 		return nil
 	}
 
@@ -861,17 +935,21 @@ func (d *Disassembler) decodeVOP3LiteralConstant(inst *Inst, buf []byte) error {
 
 	inst.ByteSize += 4
 	literal := BytesToUint32(buf[8:12])
-	if inst.Src0.OperandType == LiteralConstant {
+	if operandIsLiteral(inst.Src0) {
 		inst.Src0.LiteralConstant = literal
 	}
-	if inst.Src1.OperandType == LiteralConstant {
+	if operandIsLiteral(inst.Src1) {
 		inst.Src1.LiteralConstant = literal
 	}
-	if inst.Src2 != nil && inst.Src2.OperandType == LiteralConstant {
+	if operandIsLiteral(inst.Src2) {
 		inst.Src2.LiteralConstant = literal
 	}
 
 	return nil
+}
+
+func operandIsLiteral(operand *Operand) bool {
+	return operand != nil && operand.OperandType == LiteralConstant
 }
 
 func (d *Disassembler) parseNeg(inst *Inst, neg int) {

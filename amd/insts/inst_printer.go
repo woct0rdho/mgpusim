@@ -88,25 +88,29 @@ func (p *InstPrinter) flatString(i *Inst) string {
 	var s string
 	instName := i.InstName
 
-	// Check if SADDR is the OFF sentinel - indicates global addressing.
-	isGlobal := i.SAddr != nil &&
-		(i.SAddr.IntValue == 0x7F || i.SAddr.IntValue == 124)
-	if isGlobal {
+	if i.Segment == 1 {
+		instName = strings.Replace(instName, "flat_", "scratch_", 1)
+	} else if flatUsesGlobalAlias(i) {
 		instName = strings.Replace(instName, "flat_", "global_", 1)
 	}
 
 	if i.Opcode >= 16 && i.Opcode <= 23 {
 		s = instName + " " + i.Dst.String() + ", " + i.Addr.String()
-		if isGlobal {
+		if flatUsesGlobalAlias(i) {
 			s += ", off"
 		}
 	} else if i.Opcode >= 24 && i.Opcode <= 31 {
 		s = instName + " " + i.Addr.String() + ", " + i.Data.String()
-		if isGlobal {
+		if flatUsesGlobalAlias(i) {
 			s += ", off"
 		}
 	}
 	return s
+}
+
+func flatUsesGlobalAlias(i *Inst) bool {
+	return i.Segment != 1 && i.SAddr != nil &&
+		(i.SAddr.IntValue == 0x7F || i.SAddr.IntValue == 124)
 }
 
 func (p *InstPrinter) smemString(i *Inst) string {
@@ -295,6 +299,10 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 		i.Src0Neg,
 		i.Src0Abs)
 
+	if i.Src1 == nil {
+		return s
+	}
+
 	s += ", " + p.vop3aInputOperandString(i.Src1,
 		i.Src1Neg,
 		i.Src1Abs)
@@ -312,11 +320,10 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 
 func (p *InstPrinter) vop3aCvtF16F32String(i *Inst) string {
 	return fmt.Sprintf(
-		"%s %s, %s, %s",
+		"%s %s, %s",
 		i.InstName,
 		operandHalfString(i.Dst, i.OpSelHi != 0),
 		p.vop3aInputOperandString(i.Src0, i.Src0Neg, i.Src0Abs),
-		p.vop3aInputOperandString(i.Src1, i.Src1Neg, i.Src1Abs),
 	)
 }
 

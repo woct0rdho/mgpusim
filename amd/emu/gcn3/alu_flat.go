@@ -66,13 +66,9 @@ func (u *ALU) flatAddrWithScalar(
 //nolint:funlen
 func (u *ALU) runFlat(state emu.InstEmuState) {
 	inst := state.Inst()
-	if inst.InstName == "flat_store_b128" {
-		u.runFlatStoreDWordX4(state)
-		return
-	}
 
 	if inst.Segment == 1 {
-		byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode))
+		byteSize, ok := emu.ScratchOpcodeByteSize(int(inst.Opcode))
 		if !ok {
 			log.Panicf("Opcode %d for scratch FLAT format is not implemented", inst.Opcode)
 		}
@@ -85,32 +81,52 @@ func (u *ALU) runFlat(state emu.InstEmuState) {
 		return
 	}
 
-	switch inst.Opcode {
-	case 16:
+	switch flatInstName(inst) {
+	case "flat_load_ubyte":
 		u.runFlatLoadUByte(state)
-	case 17:
+	case "flat_load_sbyte":
 		u.runFlatLoadSByte(state)
-	case 18:
+	case "flat_load_ushort":
 		u.runFlatLoadUShort(state)
-	case 20:
+	case "flat_load_dword":
 		u.runFlatLoadDWord(state)
-	case 21:
+	case "flat_load_dwordx2":
 		u.runFlatLoadDWordX2(state)
-	case 23:
+	case "flat_load_dwordx4", "flat_load_b128":
 		u.runFlatLoadDWordX4(state)
-	case 26:
+	case "flat_store_b32", "flat_store_dword":
 		u.runFlatStoreDWord(state)
-	case 28:
-		u.runFlatStoreDWord(state)
-	case 29:
+	case "flat_store_b64", "flat_store_dwordx2":
 		u.runFlatStoreDWordX2(state)
-	case 30:
+	case "flat_store_dwordx3":
 		u.runFlatStoreDWordX3(state)
-	case 31:
+	case "flat_store_dwordx4", "flat_store_b128":
 		u.runFlatStoreDWordX4(state)
 	default:
 		log.Panicf("Opcode %d for FLAT format is not implemented", inst.Opcode)
 	}
+}
+
+var flatSemanticNames = map[insts.Opcode]string{
+	16: "flat_load_ubyte",
+	17: "flat_load_sbyte",
+	18: "flat_load_ushort",
+	20: "flat_load_dword",
+	21: "flat_load_dwordx2",
+	23: "flat_load_dwordx4",
+	26: "flat_store_b32",
+	28: "flat_store_dword",
+	29: "flat_store_dwordx2",
+	30: "flat_store_dwordx3",
+	31: "flat_store_dwordx4",
+}
+
+func flatInstName(inst *insts.Inst) string {
+	if inst.InstName != "" {
+		return inst.InstName
+	}
+
+	return flatSemanticNames[inst.Opcode]
 }
 
 func scratchSTAddr(state emu.InstEmuState, laneID int, offset uint32) uint32 {
@@ -129,25 +145,6 @@ func scratchSTAddr(state emu.InstEmuState, laneID int, offset uint32) uint32 {
 		)
 	}
 	return uint32(laneID*perLaneBytes) + offset
-}
-
-func scratchOpcodeByteSize(opcode int) (int, bool) {
-	switch opcode {
-	case 20, 26:
-		return 4, true
-	case 21, 27:
-		return 8, true
-	case 22, 28:
-		return 12, true
-	case 23, 29:
-		return 16, true
-	case 24:
-		return 1, true
-	case 25:
-		return 2, true
-	default:
-		return 0, false
-	}
 }
 
 func (u *ALU) runScratchStoreST(state emu.InstEmuState, byteSize int) {

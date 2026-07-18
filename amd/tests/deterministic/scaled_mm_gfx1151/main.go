@@ -1,26 +1,24 @@
 package main
 
 import (
-	"debug/elf"
 	"encoding/binary"
 	"flag"
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner"
+	"github.com/sarchlab/mgpusim/v5/amd/tests/deterministic/internal/harness"
 )
 
 var fatbinObjectFlag = flag.String(
 	"fatbin-object",
-	defaultComfyUIPath("kernel/hip/build/scaled_mm_hip_ext/hip_kernel.cuda.o"),
+	harness.DefaultFeatherPath("kernel/hip/build/scaled_mm_hip_ext/hip_kernel.cuda.o"),
 	"Path to the host object that contains the embedded gfx1151 HIP fatbin.",
 )
 
@@ -128,15 +126,10 @@ func (c kernelConfig) String() string {
 	)
 }
 
-type kernelSelection struct {
-	name   string
-	config kernelConfig
-}
+type kernelSelection = harness.KernelSelection[kernelConfig]
 
 type Benchmark struct {
-	driver  *driver.Driver
-	context *driver.Context
-	gpu     int
+	harness.SingleGPU
 
 	kernelName string
 	config     kernelConfig
@@ -149,31 +142,16 @@ type Benchmark struct {
 	biasData    []byte
 	outData     []byte
 	expectedOut []byte
-
-	useUnifiedMemory bool
 }
 
 var _ benchmarks.Benchmark = (*Benchmark)(nil)
 
 func NewBenchmark(driver *driver.Driver, selection kernelSelection) *Benchmark {
 	return &Benchmark{
-		driver:     driver,
-		context:    driver.Init(),
-		kernelName: selection.name,
-		config:     selection.config,
+		SingleGPU:  harness.NewSingleGPU(driver),
+		kernelName: selection.Name,
+		config:     selection.Config,
 	}
-}
-
-func (b *Benchmark) SelectGPU(gpus []int) {
-	if len(gpus) != 1 {
-		panic("scaled_mm_gfx1151 requires exactly one GPU")
-	}
-
-	b.gpu = gpus[0]
-}
-
-func (b *Benchmark) SetUnifiedMemory() {
-	b.useUnifiedMemory = true
 }
 
 func (b *Benchmark) Verify() {
@@ -196,30 +174,19 @@ func (b *Benchmark) Verify() {
 }
 
 func (b *Benchmark) Run() {
-	b.driver.SelectGPU(b.context, b.gpu)
+	b.Driver.SelectGPU(b.Context, b.GPU)
 	b.loadProgram()
 	b.initInputs()
 	b.exec()
 }
 
 func (b *Benchmark) loadProgram() {
-	if *hsacoPathFlag != "" {
-		b.hsaco = insts.LoadKernelCodeObjectFromFS(*hsacoPathFlag, b.kernelName)
-		return
-	}
-
-	elfBytes := extractEmbeddedELF(*fatbinObjectFlag)
-	b.hsaco = insts.LoadKernelCodeObjectFromBytes(elfBytes, b.kernelName)
-	if b.hsaco == nil {
-		panic(fmt.Sprintf("failed to load kernel code object %q", b.kernelName))
-	}
-	if b.hsaco.KernargSegmentByteSize != kernelArgSize {
-		panic(fmt.Sprintf(
-			"unexpected kernarg size: got %d want %d",
-			b.hsaco.KernargSegmentByteSize,
-			kernelArgSize,
-		))
-	}
+	b.hsaco = harness.LoadKernelCodeObject(
+		*hsacoPathFlag,
+		*fatbinObjectFlag,
+		b.kernelName,
+		kernelArgSize,
+	)
 }
 
 func (b *Benchmark) initInputs() {
@@ -344,11 +311,11 @@ func (b *Benchmark) packPrepackedB(bVals []byte, n, k int) {
 }
 
 func (b *Benchmark) exec() {
-	aPtr := b.allocateAndCopy(b.aData)
-	bPtr := b.allocateAndCopy(b.bData)
-	scalePtr := b.allocateAndCopy(b.scaleData)
-	biasPtr := b.allocateAndCopy(b.biasData)
-	outPtr := b.allocateOutput(uint64(len(b.outData)))
+	aPtr := b.AllocateAndCopy(b.aData)
+	bPtr := b.AllocateAndCopy(b.bData)
+	scalePtr := b.AllocateAndCopy(b.scaleData)
+	biasPtr := b.AllocateAndCopy(b.biasData)
+	outPtr := b.AllocateOutput(uint64(len(b.outData)))
 	gridX := uint32(*nFlag / b.config.blockN())
 	gridY := uint32(*mFlag / b.config.blockM())
 	globalSize := [3]uint32{
@@ -377,29 +344,15 @@ func (b *Benchmark) exec() {
 
 	args := makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr)
 
-	b.driver.LaunchKernel(
-		b.context,
+	b.Driver.LaunchKernel(
+		b.Context,
 		b.hsaco,
 		globalSize,
 		[3]uint16{b.config.threadsPerBlock(), 1, 1},
 		args,
 	)
 
-	b.driver.MemCopyD2H(b.context, b.outData, outPtr)
-}
-
-func (b *Benchmark) allocateAndCopy(data []byte) driver.Ptr {
-	ptr := b.allocateOutput(uint64(len(data)))
-	b.driver.MemCopyH2D(b.context, ptr, data)
-	return ptr
-}
-
-func (b *Benchmark) allocateOutput(size uint64) driver.Ptr {
-	if b.useUnifiedMemory {
-		return b.driver.AllocateUnifiedMemory(b.context, size)
-	}
-
-	return b.driver.AllocateMemory(b.context, size)
+	b.Driver.MemCopyD2H(b.Context, b.outData, outPtr)
 }
 
 func makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr driver.Ptr) []byte {
@@ -415,41 +368,6 @@ func makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr driver.Ptr) []byte {
 	binary.LittleEndian.PutUint32(args[64:68], boolToInt(*hasScaleFlag))
 	binary.LittleEndian.PutUint32(args[68:72], boolToInt(*hasBiasFlag))
 	return args
-}
-
-func extractEmbeddedELF(filePath string) []byte {
-	file, err := elf.Open(filePath)
-	if err != nil {
-		panic(err)
-	}
-	defer file.Close()
-
-	section := file.Section(".hip_fatbin")
-	if section == nil {
-		panic(".hip_fatbin section not found")
-	}
-
-	data, err := section.Data()
-	if err != nil {
-		panic(err)
-	}
-
-	for i := 0; i+4 <= len(data); i++ {
-		if data[i] == 0x7f && data[i+1] == 'E' && data[i+2] == 'L' && data[i+3] == 'F' {
-			return data[i:]
-		}
-	}
-
-	panic("embedded ELF not found in .hip_fatbin")
-}
-
-func defaultComfyUIPath(relativePath string) string {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		panic(err)
-	}
-
-	return filepath.Join(homeDir, "ComfyUI-FeatherOps", relativePath)
 }
 
 func setBFloat16Value(buf []byte, elem int, value float32) {
@@ -507,64 +425,33 @@ func float32ToHalfBits(f float32) uint16 {
 }
 
 func mustResolveKernelSelection() kernelSelection {
-	if *kernelConfigFlag != "" {
-		config, err := parseKernelConfigCSV(*kernelConfigFlag)
-		if err != nil {
-			panic(err)
-		}
-		if err := validateKernelConfig(config); err != nil {
-			panic(err)
-		}
-
-		return kernelSelection{
-			name:   config.kernelSymbol(),
-			config: config,
-		}
-	}
-
-	config, err := parseKernelConfigFromSymbol(*kernelNameFlag)
+	selection, err := harness.ResolveKernelSelection(
+		*kernelConfigFlag,
+		*kernelNameFlag,
+		parseKernelConfigCSV,
+		parseKernelConfigFromSymbol,
+		validateKernelConfig,
+		func(config kernelConfig) string { return config.kernelSymbol() },
+	)
 	if err != nil {
 		panic(err)
 	}
-	if err := validateKernelConfig(config); err != nil {
-		panic(err)
-	}
 
-	return kernelSelection{
-		name:   *kernelNameFlag,
-		config: config,
-	}
+	return selection
 }
 
 func parseKernelConfigCSV(raw string) (kernelConfig, error) {
-	parts := strings.Split(raw, ",")
-	if len(parts) != 7 {
-		return kernelConfig{}, fmt.Errorf(
-			"invalid -kernel-config %q: want 7 comma-separated fields",
-			raw,
-		)
+	ints, fields, err := harness.ParseIntFields(raw, 5, 7)
+	if err != nil {
+		return kernelConfig{}, err
 	}
 
-	ints := make([]int, 5)
-	for i := range 5 {
-		value, err := strconv.Atoi(strings.TrimSpace(parts[i]))
-		if err != nil {
-			return kernelConfig{}, fmt.Errorf(
-				"invalid -kernel-config %q: field %d is not an integer: %w",
-				raw,
-				i,
-				err,
-			)
-		}
-		ints[i] = value
-	}
-
-	enableAWSGR, err := parseConfigBool(parts[5])
+	enableAWSGR, err := harness.ParseBool(fields[0])
 	if err != nil {
 		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
 	}
 
-	useFP8E5M2, err := parseConfigBool(parts[6])
+	useFP8E5M2, err := harness.ParseBool(fields[1])
 	if err != nil {
 		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
 	}
@@ -623,17 +510,6 @@ func validateKernelConfig(config kernelConfig) error {
 	return nil
 }
 
-func parseConfigBool(raw string) (bool, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "0", "false":
-		return false, nil
-	case "1", "true":
-		return true, nil
-	default:
-		return false, fmt.Errorf("boolean field %q must be one of 0, 1, false, true", raw)
-	}
-}
-
 func boolToInt(value bool) uint32 {
 	if value {
 		return 1
@@ -645,24 +521,17 @@ func boolToInt(value bool) uint32 {
 func main() {
 	flag.Parse()
 	selection := mustResolveKernelSelection()
-	blockM := selection.config.blockM()
-	blockN := selection.config.blockN()
-	chunkK := selection.config.chunkK()
-
-	if selection.config.threadsPerBlock() > 1024 {
-		fmt.Fprintf(os.Stderr, "kernel config %s exceeds 1024 threads per block\n", selection.config)
-		os.Exit(2)
-	}
-
-	if *mFlag%blockM != 0 || *nFlag%blockN != 0 || *kFlag%chunkK != 0 {
-		fmt.Fprintf(
-			os.Stderr,
-			"M must be a multiple of %d, N of %d, and K of %d for kernel config %s\n",
-			blockM,
-			blockN,
-			chunkK,
-			selection.config,
-		)
+	if err := harness.ValidateLaunchDimensions(
+		selection.Config,
+		selection.Config.threadsPerBlock(),
+		selection.Config.blockM(),
+		selection.Config.blockN(),
+		selection.Config.chunkK(),
+		*mFlag,
+		*nFlag,
+		*kFlag,
+	); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
 

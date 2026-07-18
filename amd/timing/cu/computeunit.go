@@ -565,30 +565,7 @@ func (cu *ComputeUnit) requiredScratchBytesPerLane(
 	co *insts.KernelCodeObject,
 	base uint32,
 ) uint32 {
-	if co == nil || cu.Decoder == nil {
-		return base
-	}
-
-	required := base
-	for offset := 0; offset < len(co.Data); {
-		inst, err := cu.Decoder.Decode(co.Data[offset:])
-		if err != nil {
-			break
-		}
-
-		if inst.FormatType == insts.FLAT && inst.Segment == 1 {
-			if byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode)); ok {
-				end := inst.Offset0 + uint32(byteSize)
-				if end > required {
-					required = end
-				}
-			}
-		}
-
-		offset += inst.ByteSize
-	}
-
-	return required
+	return emu.RequiredScratchBytesPerLane(cu.Decoder, co, base)
 }
 
 func (cu *ComputeUnit) processInputFromInstMem() bool {

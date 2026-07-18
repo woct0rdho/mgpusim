@@ -5,64 +5,96 @@ import (
 	"math"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 //nolint:gocyclo,funlen
 func (u *ALU) runVOP1(state emu.InstEmuState) {
-	inst := state.Inst()
-	switch inst.Opcode {
-	case 1:
+	switch vop1InstName(state.Inst()) {
+	case "v_mov_b32_e32":
 		u.runVMOVB32(state)
-	case 2:
+	case "v_readfirstlane_b32":
 		u.runVREADFIRSTLANEB32(state)
-	case 4:
+	case "v_cvt_f64_i32_e32":
 		u.runVCVTF64I32(state)
-	case 5:
+	case "v_cvt_f32_i32":
 		u.runVCVTF32I32(state)
-	case 6:
+	case "v_cvt_f32_u32_e32":
 		u.runVCVTF32U32(state)
-	case 7:
+	case "v_cvt_u32_f32_e32":
 		u.runVCVTU32F32(state)
-	case 8:
+	case "v_cvt_i32_f32_e32":
 		u.runVCVTI32F32(state)
-	case 10:
+	case "v_cvt_f16_f32":
 		u.runVCVTF16F32(state)
-	case 15:
+	case "v_cvt_f32_f64_e32":
 		u.runVCVTF32F64(state)
-	case 16:
+	case "v_cvt_f64_f32_e32":
 		u.runVCVTF64F32(state)
-	case 17:
+	case "v_cvt_f32_ubyte0":
 		u.runVCVTF32UBYTE0(state)
-	case 28:
-		if inst.InstName == "v_mov_b16_e32" {
-			u.runVMOVB16E32(state)
-		} else {
-			u.runTRUNKF32(state)
-		}
-	case 30:
+	case "v_trunc_f32_e32":
+		u.runTRUNKF32(state)
+	case "v_mov_b16_e32":
+		u.runVMOVB16E32(state)
+	case "v_rndne_f32_e32":
 		u.runRNDNEF32(state)
-	case 32:
+	case "v_exp_f32_e32":
 		u.runEXPF32(state)
-	case 33:
+	case "v_log_f32":
 		u.runLOGF32(state)
-	case 34, 35:
+	case "v_rcp_f32_e32", "v_rcp_iflag_f32_e32":
 		u.runVRCPIFLAGF32(state)
-	case 36:
+	case "v_rsq_f32_e32":
 		u.runVRSQF32(state)
-	case 37:
+	case "v_rcp_f64_e32":
 		u.runVRCPF64(state)
-	case 39:
+	case "v_sqrt_f32_e32":
 		u.runVSQRTF32(state)
-	case 43:
+	case "v_not_b32_e32":
 		u.runVNOTB32(state)
-	case 44:
+	case "v_bfrev_b32_e32":
 		u.runBFREVB32(state)
-	case 76:
+	case "v_log_legacy_f32":
 		u.runLogLegacyF32(state)
-
 	default:
+		inst := state.Inst()
 		log.Panicf("Opcode %d for VOP1 format is not implemented", inst.Opcode)
 	}
+}
+
+var vop1SemanticNames = map[insts.Opcode]string{
+	1:  "v_mov_b32_e32",
+	2:  "v_readfirstlane_b32",
+	4:  "v_cvt_f64_i32_e32",
+	5:  "v_cvt_f32_i32",
+	6:  "v_cvt_f32_u32_e32",
+	7:  "v_cvt_u32_f32_e32",
+	8:  "v_cvt_i32_f32_e32",
+	10: "v_cvt_f16_f32",
+	15: "v_cvt_f32_f64_e32",
+	16: "v_cvt_f64_f32_e32",
+	17: "v_cvt_f32_ubyte0",
+	28: "v_trunc_f32_e32",
+	30: "v_rndne_f32_e32",
+	32: "v_exp_f32_e32",
+	33: "v_log_f32",
+	34: "v_rcp_f32_e32",
+	35: "v_rcp_iflag_f32_e32",
+	36: "v_rsq_f32_e32",
+	37: "v_rcp_f64_e32",
+	39: "v_sqrt_f32_e32",
+	43: "v_not_b32_e32",
+	44: "v_bfrev_b32_e32",
+	76: "v_log_legacy_f32",
+}
+
+func vop1InstName(inst *insts.Inst) string {
+	if inst.InstName != "" {
+		return inst.InstName
+	}
+
+	return vop1SemanticNames[inst.Opcode]
 }
 
 func (u *ALU) runVMOVB32(state emu.InstEmuState) {
@@ -405,13 +437,8 @@ func (u *ALU) runVCVTF32F64(state emu.InstEmuState) {
 
 func (u *ALU) runVCVTF16F32(state emu.InstEmuState) {
 	inst := state.Inst()
-	exec := state.EXEC()
 	dstHi := inst.OpSelHi != 0
-	for i := 0; i < 64; i++ {
-		if exec&(1<<uint(i)) == 0 {
-			continue
-		}
-
+	forEachExecLane(state, func(i int) {
 		src := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
 		f16 := uint32(float32ToFloat16(src))
 		dst := uint32(state.ReadOperand(inst.Dst, i))
@@ -422,7 +449,7 @@ func (u *ALU) runVCVTF16F32(state emu.InstEmuState) {
 		}
 
 		state.WriteOperand(inst.Dst, i, uint64(dst))
-	}
+	})
 }
 
 func (u *ALU) runLogLegacyF32(state emu.InstEmuState) {

@@ -37,6 +37,35 @@ func (u *ALU) LDS() []byte {
 	return u.lds
 }
 
+type laneCountState interface {
+	LaneCount() int
+}
+
+func execLaneCount(state emu.InstEmuState) int {
+	laneState, ok := state.(laneCountState)
+	if !ok {
+		return 64
+	}
+
+	laneCount := laneState.LaneCount()
+	if laneCount <= 0 || laneCount > 64 {
+		return 64
+	}
+
+	return laneCount
+}
+
+func forEachExecLane(state emu.InstEmuState, fn func(lane int)) {
+	exec := state.EXEC()
+	for lane := 0; lane < execLaneCount(state); lane++ {
+		if exec&(1<<uint(lane)) == 0 {
+			continue
+		}
+
+		fn(lane)
+	}
+}
+
 // Run executes the instruction in the scatchpad of the InstEmuState
 //
 //nolint:gocyclo

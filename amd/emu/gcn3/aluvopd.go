@@ -17,14 +17,9 @@ type vopdLaneState struct {
 
 func (u *ALU) runVOPD(state emu.InstEmuState) {
 	inst := state.Inst()
-	exec := state.EXEC()
-	laneStates := make([]vopdLaneState, 64)
+	laneStates := make([]vopdLaneState, execLaneCount(state))
 
-	for i := 0; i < 64; i++ {
-		if exec&(1<<uint(i)) == 0 {
-			continue
-		}
-
+	forEachExecLane(state, func(i int) {
 		laneStates[i] = vopdLaneState{
 			xSrc0:  state.ReadOperand(inst.VOPDSrc0X, i),
 			xSrc1:  state.ReadOperand(inst.VOPDSrc1X, i),
@@ -32,7 +27,7 @@ func (u *ALU) runVOPD(state emu.InstEmuState) {
 			ySrc1:  state.ReadOperand(inst.VOPDSrc1Y, i),
 			active: true,
 		}
-	}
+	})
 
 	for i, lane := range laneStates {
 		if !lane.active {

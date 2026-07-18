@@ -33,13 +33,8 @@ func (u *ALU) runVOP3P(state emu.InstEmuState) {
 
 func (u *ALU) runVPKAddF16(state emu.InstEmuState) {
 	inst := state.Inst()
-	exec := state.EXEC()
 
-	for lane := 0; lane < 64; lane++ {
-		if exec&(1<<uint(lane)) == 0 {
-			continue
-		}
-
+	forEachExecLane(state, func(lane int) {
 		src0 := uint32(state.ReadOperand(inst.Src0, lane))
 		src1 := uint32(state.ReadOperand(inst.Src1, lane))
 
@@ -49,7 +44,7 @@ func (u *ALU) runVPKAddF16(state emu.InstEmuState) {
 		dst := uint32(float32ToFloat16(lo)) |
 			(uint32(float32ToFloat16(hi)) << 16)
 		state.WriteOperand(inst.Dst, lane, uint64(dst))
-	}
+	})
 }
 
 func (u *ALU) runVWMMAF32_16x16x16F16W32(state emu.InstEmuState) {

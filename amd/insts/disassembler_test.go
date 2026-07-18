@@ -375,6 +375,15 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(endpgmInst.InstName).To(Equal("s_endpgm"))
 	})
 
+	It("should reject legacy SOPP opcode aliases on RDNA35", func() {
+		buf := []byte{0x00, 0x00, 0x81, 0xbf}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(MatchError("rdna35 instruction format sopp, opcode 1 is not explicitly supported"))
+		Expect(inst).To(BeNil())
+	})
+
 	It("should decode RDNA35 buffer_gl0_inv", func() {
 		buf := []byte{0x00, 0x00, 0xac, 0xe0, 0x00, 0x00, 0x00, 0x00}
 
@@ -739,7 +748,21 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		inst, err := disassembler.Decode(buf)
 
 		Expect(err).To(BeNil())
-		Expect(printer.Print(inst)).To(Equal("v_cvt_f16_f32 v134.h, v122, 0"))
+		Expect(inst.Src1).To(BeNil())
+		Expect(printer.Print(inst)).To(Equal("v_cvt_f16_f32 v134.h, v122"))
+	})
+
+	It("should print scratch segment loads without global alias", func() {
+		inst := insts.NewInst()
+		inst.FormatType = insts.FLAT
+		inst.InstName = "flat_load_b32"
+		inst.Segment = 1
+		inst.Opcode = 20
+		inst.Dst = insts.NewVRegOperand(257, 1, 1)
+		inst.Addr = insts.NewVRegOperand(256, 0, 2)
+		inst.SAddr = insts.NewIntOperand(0, 124)
+
+		Expect(printer.Print(inst)).To(Equal("scratch_load_b32 v1, v[0:1]"))
 	})
 
 	It("should decode RDNA35 v_mov_b16_e32 with high destination", func() {

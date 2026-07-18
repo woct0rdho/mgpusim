@@ -11,6 +11,7 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner"
+	"github.com/sarchlab/mgpusim/v5/amd/tests/deterministic/internal/harness"
 )
 
 var hsacoPathFlag = flag.String("hsaco", "", "Path to the HSACO file to run.")
@@ -26,14 +27,10 @@ var wgZFlag = flag.Uint("wg-z", 1, "Work-group size Z.")
 
 // Benchmark launches an external HSACO kernel.
 type Benchmark struct {
-	driver  *driver.Driver
-	context *driver.Context
-	gpu     int
+	harness.SingleGPU
 
 	hsaco    *insts.KernelCodeObject
 	kernargs []byte
-
-	useUnifiedMemory bool
 }
 
 var _ benchmarks.Benchmark = (*Benchmark)(nil)
@@ -41,23 +38,8 @@ var _ benchmarks.Benchmark = (*Benchmark)(nil)
 // NewBenchmark creates a benchmark that can launch an external HSACO.
 func NewBenchmark(driver *driver.Driver) *Benchmark {
 	return &Benchmark{
-		driver:  driver,
-		context: driver.Init(),
+		SingleGPU: harness.NewSingleGPU(driver),
 	}
-}
-
-// SelectGPU selects the GPU to use.
-func (b *Benchmark) SelectGPU(gpus []int) {
-	if len(gpus) != 1 {
-		panic("hsaco runner requires exactly one GPU")
-	}
-
-	b.gpu = gpus[0]
-}
-
-// SetUnifiedMemory records unified-memory selection.
-func (b *Benchmark) SetUnifiedMemory() {
-	b.useUnifiedMemory = true
 }
 
 // Verify is a no-op for the generic HSACO runner.
@@ -65,11 +47,11 @@ func (b *Benchmark) Verify() {}
 
 // Run loads and launches the requested kernel.
 func (b *Benchmark) Run() {
-	b.driver.SelectGPU(b.context, b.gpu)
+	b.Driver.SelectGPU(b.Context, b.GPU)
 	b.loadProgram()
 	b.kernargs = loadKernelArgs(b.hsaco)
-	b.driver.LaunchKernel(
-		b.context,
+	b.Driver.LaunchKernel(
+		b.Context,
 		b.hsaco,
 		[3]uint32{uint32(*gridXFlag), uint32(*gridYFlag), uint32(*gridZFlag)},
 		[3]uint16{uint16(*wgXFlag), uint16(*wgYFlag), uint16(*wgZFlag)},
@@ -82,10 +64,7 @@ func (b *Benchmark) loadProgram() {
 		panic("-hsaco is required")
 	}
 
-	b.hsaco = insts.LoadKernelCodeObjectFromFS(*hsacoPathFlag, *kernelNameFlag)
-	if b.hsaco == nil {
-		panic("failed to load HSACO kernel")
-	}
+	b.hsaco = harness.LoadKernelCodeObject(*hsacoPathFlag, "", *kernelNameFlag, 0)
 }
 
 func loadKernelArgs(hsaco *insts.KernelCodeObject) []byte {

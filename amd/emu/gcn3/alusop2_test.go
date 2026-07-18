@@ -91,10 +91,11 @@ var _ = Describe("ALU", func() {
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
 
-	It("should run RDNA35 S_AND_B32 opcode alias", func() {
+	It("should run RDNA35 S_AND_B32 by semantic name", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2
 		state.inst.Opcode = 22
+		state.inst.InstName = "s_and_b32"
 		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
 		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
@@ -451,10 +452,11 @@ var _ = Describe("ALU", func() {
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
 
-	It("should run RDNA35 S_XOR_B32 opcode alias", func() {
+	It("should run RDNA35 S_XOR_B32 by semantic name", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2
 		state.inst.Opcode = 26
+		state.inst.InstName = "s_xor_b32"
 		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
 		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)

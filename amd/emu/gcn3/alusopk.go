@@ -4,33 +4,43 @@ import (
 	"log"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 func (u *ALU) runSOPK(state emu.InstEmuState) {
-	inst := state.Inst()
-	if inst.InstName != "" {
-		switch inst.InstName {
-		case "s_waitcnt_vscnt", "s_waitcnt_vmcnt", "s_waitcnt_expcnt", "s_waitcnt_lgkmcnt":
-			return
-		}
-	}
-
-	switch inst.Opcode {
-	case 0:
+	switch sopkInstName(state.Inst()) {
+	case "s_movk_i32":
 		u.runSMOVKI32(state)
-	case 1:
+	case "s_cmovk_i32":
 		u.runSCMOVKI32(state)
-	case 2:
+	case "s_cmpk_eq_i32":
 		u.runSCMPKEQI32(state)
-	case 3:
+	case "s_cmpk_lg_i32":
 		u.runSCMPKLGI32(state)
-	case 15:
+	case "s_mulk_i32":
 		u.runSMULKI32(state)
-	case 24, 25, 26, 27:
+	case "s_waitcnt_vscnt", "s_waitcnt_vmcnt", "s_waitcnt_expcnt", "s_waitcnt_lgkmcnt":
 		return
 	default:
+		inst := state.Inst()
 		log.Panicf("Opcode %d for SOPK format is not implemented", inst.Opcode)
 	}
+}
+
+var sopkSemanticNames = map[insts.Opcode]string{
+	0:  "s_movk_i32",
+	1:  "s_cmovk_i32",
+	2:  "s_cmpk_eq_i32",
+	3:  "s_cmpk_lg_i32",
+	15: "s_mulk_i32",
+}
+
+func sopkInstName(inst *insts.Inst) string {
+	if inst.InstName != "" {
+		return inst.InstName
+	}
+
+	return sopkSemanticNames[inst.Opcode]
 }
 
 func (u *ALU) runSMOVKI32(state emu.InstEmuState) {

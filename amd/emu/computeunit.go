@@ -186,49 +186,7 @@ func (p *cuProcessor) requiredScratchBytesPerLane(
 	co *insts.KernelCodeObject,
 	base uint32,
 ) uint32 {
-	if co == nil || decoder == nil {
-		return base
-	}
-
-	required := base
-	for offset := 0; offset < len(co.Data); {
-		inst, err := decoder.Decode(co.Data[offset:])
-		if err != nil {
-			break
-		}
-
-		if inst.FormatType == insts.FLAT && inst.Segment == 1 {
-			if byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode)); ok {
-				end := inst.Offset0 + uint32(byteSize)
-				if end > required {
-					required = end
-				}
-			}
-		}
-
-		offset += inst.ByteSize
-	}
-
-	return required
-}
-
-func scratchOpcodeByteSize(opcode int) (int, bool) {
-	switch opcode {
-	case 20, 26:
-		return 4, true
-	case 21, 27:
-		return 8, true
-	case 22, 28:
-		return 12, true
-	case 23, 29:
-		return 16, true
-	case 24:
-		return 1, true
-	case 25:
-		return 2, true
-	default:
-		return 0, false
-	}
+	return RequiredScratchBytesPerLane(decoder, co, base)
 }
 
 //nolint:funlen,gocyclo
@@ -398,15 +356,13 @@ func (p *cuProcessor) runWfUntilBarrier(comp *Comp, wf *Wavefront) {
 
 		wf.SetPC(wf.PC() + uint64(inst.ByteSize))
 
-		if inst.FormatType == insts.SOPP &&
-			(inst.InstName == "s_barrier" || inst.Opcode == 10) {
+		if inst.FormatType == insts.SOPP && soppInstName(inst) == "s_barrier" {
 			wf.AtBarrier = true
 			p.logInst(comp, wf, inst)
 			break
 		}
 
-		if inst.FormatType == insts.SOPP &&
-			(inst.InstName == "s_endpgm" || inst.Opcode == 1) {
+		if inst.FormatType == insts.SOPP && soppInstName(inst) == "s_endpgm" {
 			wf.Completed = true
 			p.logInst(comp, wf, inst)
 			break
