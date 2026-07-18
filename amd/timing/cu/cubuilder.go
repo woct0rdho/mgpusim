@@ -14,6 +14,7 @@ import (
 
 var defaultSpec = Spec{
 	Freq:                         1 * timing.GHz,
+	ArchitectureType:             arch.GCN3,
 	SIMDCount:                    4,
 	WfPoolSize:                   10,
 	VGPRCounts:                   []int{16384, 16384, 16384, 16384},
@@ -48,6 +49,7 @@ func DefaultSpec() Spec {
 func SpecForArchitecture(archType arch.Type) Spec {
 	spec := DefaultSpec()
 	cfg := arch.ConfigForType(archType)
+	spec.ArchitectureType = archType
 	spec.SIMDCount = cfg.TimingSIMDCountPerCU
 	spec.WfPoolSize = cfg.TimingWfPoolSize
 	spec.VGPRCounts = cfg.TimingVRegCounts()
@@ -100,6 +102,7 @@ func (b Builder) WithSpec(spec Spec) Builder {
 // WithArchitecture sets the architecture used by the CU disassembler.
 func (b Builder) WithArchitecture(archType arch.Type) Builder {
 	b.archType = archType
+	b.spec.ArchitectureType = archType
 	return b
 }
 

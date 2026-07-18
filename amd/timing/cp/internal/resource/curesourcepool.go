@@ -2,6 +2,7 @@ package resource
 
 import (
 	"github.com/sarchlab/akita/v5/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 )
 
@@ -47,6 +48,9 @@ type DispatchableCU interface {
 
 	// SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
 	SingleWaveWGBypassBarrier() bool
+
+	// ArchitectureType returns the target architecture associated with the CU.
+	ArchitectureType() arch.Type
 }
 
 // CUResourcePool centralized all the CU resources.
@@ -91,6 +95,7 @@ func (p *CUResourcePoolImpl) RegisterCU(cu DispatchableCU) {
 	}
 
 	r.port = cu.DispatchingPort()
+	r.simdAllocationOrder = simdAllocationOrder(cu.ArchitectureType(), len(cu.WfPoolSizes()))
 	r.wfPoolFreeCount = cu.WfPoolSizes()
 	r.maxBarrierWorkGroups = cu.MaxBarrierWorkGroups()
 	r.singleWaveWGBypassBarrier = cu.SingleWaveWGBypassBarrier()
@@ -187,4 +192,17 @@ func (p *CUResourcePoolImpl) unitsForCount(
 	}
 
 	return count/granularity + 1
+}
+
+func simdAllocationOrder(archType arch.Type, simdCount int) []int {
+	order := make([]int, simdCount)
+	for i := range order {
+		order[i] = i
+	}
+
+	if archType == arch.RDNA35 && simdCount == 4 {
+		return []int{0, 2, 1, 3}
+	}
+
+	return order
 }

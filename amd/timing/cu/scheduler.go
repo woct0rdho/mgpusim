@@ -314,6 +314,8 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 			}
 		case instName == "s_waitcnt" || executing.Inst().Opcode == 12:
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
+		case instName == "s_waitcnt_depctr":
+			instProgress, instCompleted = s.evalSWaitCntDepCtr(executing)
 		case instName == "s_clause":
 			instProgress, instCompleted = s.evalSClause(executing)
 		case instName == "s_delay_alu":
@@ -617,6 +619,20 @@ func (s *SchedulerImpl) markMemDrained(wf *wavefront.Wavefront, what string) {
 		Kind:   tracing.MilestoneKindData,
 		What:   what,
 	})
+}
+
+func (s *SchedulerImpl) evalSWaitCntDepCtr(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	if wf.ScoreboardData != nil {
+		sb := wf.ScoreboardData.(*Scoreboard)
+		if sb.AnyVGPRBusy() {
+			return false, false
+		}
+	}
+
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
 }
 
 func (s *SchedulerImpl) evalSClause(

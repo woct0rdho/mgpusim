@@ -2,11 +2,12 @@ package gcn3
 
 import (
 	"log"
+	"math/bits"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 )
 
-//nolint:gocyclo
+//nolint:gocyclo,funlen
 func (u *ALU) runSOP1(state emu.InstEmuState) {
 	inst := state.Inst()
 	if inst.InstName == "s_and_not1_saveexec_b32" {
@@ -19,6 +20,14 @@ func (u *ALU) runSOP1(state emu.InstEmuState) {
 		u.runSMOVB32(state)
 	case 1:
 		u.runSMOVB64(state)
+	case 10, 22:
+		u.runSBCNT0I32B32(state)
+	case 11, 23:
+		u.runSBCNT0I32B64(state)
+	case 12, 24:
+		u.runSBCNT1I32B32(state)
+	case 13, 25:
+		u.runSBCNT1I32B64(state)
 	case 4:
 		u.runSNOTU32(state)
 	case 8:
@@ -88,6 +97,54 @@ func (u *ALU) runSGETPCB64(state emu.InstEmuState) {
 	inst := state.Inst()
 	pc := state.PC()
 	state.WriteOperand(inst.Dst, 0, pc+4)
+}
+
+func (u *ALU) runSBCNT0I32B32(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := uint32(state.ReadOperand(inst.Src0, 0))
+	result := uint32(bits.OnesCount32(^src0))
+	state.WriteOperand(inst.Dst, 0, uint64(result))
+	if result != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
+func (u *ALU) runSBCNT0I32B64(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := state.ReadOperand(inst.Src0, 0)
+	result := uint32(bits.OnesCount64(^src0))
+	state.WriteOperand(inst.Dst, 0, uint64(result))
+	if result != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
+func (u *ALU) runSBCNT1I32B32(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := uint32(state.ReadOperand(inst.Src0, 0))
+	result := uint32(bits.OnesCount32(src0))
+	state.WriteOperand(inst.Dst, 0, uint64(result))
+	if result != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
+func (u *ALU) runSBCNT1I32B64(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := state.ReadOperand(inst.Src0, 0)
+	result := uint32(bits.OnesCount64(src0))
+	state.WriteOperand(inst.Dst, 0, uint64(result))
+	if result != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
 }
 
 func (u *ALU) runSANDSAVEEXECB64(state emu.InstEmuState) {

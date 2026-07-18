@@ -20,6 +20,16 @@ func TestSimulator(t *testing.T) {
 	RunSpecs(t, "GCN3 Timing Simulator")
 }
 
+func setTestCUWavefrontSize(cu *ComputeUnit, size int) {
+	spec := cu.comp.Spec()
+	spec.WavefrontSize = size
+	cu.comp = modeling.NewBuilder[Spec, State, Resources]().
+		WithEngine(cu.engine).
+		WithFreq(spec.Freq).
+		WithSpec(spec).
+		Build("CUTestWavefrontSize")
+}
+
 func prepareGrid(co *insts.KernelCodeObject) *kernels.Grid {
 	// Prepare a mock grid that is expanded
 	grid := kernels.NewGrid()

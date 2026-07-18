@@ -18,12 +18,13 @@ type vectorMemAccessLaneInfo struct {
 // request value so the coalescer and the vector memory unit can fill in the
 // routing fields in place; exactly one of them is non-nil.
 type VectorMemAccessInfo struct {
-	Read      *memprotocol.ReadReq
-	Write     *memprotocol.WriteReq
-	Wavefront *wavefront.Wavefront
-	Inst      *wavefront.Inst
-	pending   *int
-	laneInfo  []vectorMemAccessLaneInfo
+	Read         *memprotocol.ReadReq
+	Write        *memprotocol.WriteReq
+	Wavefront    *wavefront.Wavefront
+	Inst         *wavefront.Inst
+	ApplyPenalty bool
+	pending      *int
+	laneInfo     []vectorMemAccessLaneInfo
 }
 
 // InstFetchReqInfo defines request info

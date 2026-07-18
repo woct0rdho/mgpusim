@@ -67,3 +67,5 @@ _akita_local/
 
 # hipcc linker intermediate
 *.resolution.txt
+
+.rocprofv3/

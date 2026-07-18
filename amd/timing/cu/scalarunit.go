@@ -12,6 +12,8 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
+const shaderCycleCounterMask = (1 << 20) - 1
+
 // A ScalarUnit performs Scalar operations
 type ScalarUnit struct {
 	cu *ComputeUnit
@@ -132,6 +134,11 @@ func (u *ScalarUnit) runExecStage() bool {
 			return true
 		}
 
+		if u.toExec.Inst().InstName == "s_getreg_b32" {
+			u.executeSGetRegB32()
+			return true
+		}
+
 		u.alu.Run(u.toExec)
 
 		u.toWrite = u.toExec
@@ -140,6 +147,14 @@ func (u *ScalarUnit) runExecStage() bool {
 		return true
 	}
 	return false
+}
+
+func (u *ScalarUnit) executeSGetRegB32() {
+	inst := u.toExec.DynamicInst()
+	value := u.cu.comp.Spec().Freq.Cycle(u.cu.CurrentTime()) & shaderCycleCounterMask
+	u.toExec.WriteOperand(inst.Dst, 0, value)
+	u.toWrite = u.toExec
+	u.toExec = nil
 }
 
 func (u *ScalarUnit) executeSMEMInst() bool {

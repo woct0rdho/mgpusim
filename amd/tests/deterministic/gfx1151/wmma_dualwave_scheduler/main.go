@@ -21,6 +21,7 @@ const (
 	// also carries launch-shape metadata such as block counts, workgroup sizes,
 	// remainders, and global offsets.
 	kernelArgSize         = 272
+	hiddenArgOffset       = 16
 	float32ByteSize       = 4
 	waveSize              = 32
 	wmmaOpsPerRepeatGroup = 8
@@ -138,8 +139,7 @@ func (b *Benchmark) initOutput() {
 
 func (b *Benchmark) exec() {
 	outPtr := b.AllocateOutput(uint64(len(b.outData)))
-	globalSize := [3]uint32{uint32(*gridXFlag * *wgXFlag), 1, 1}
-	wgSize := [3]uint16{uint16(*wgXFlag), 1, 1}
+	launch := harness.NewLaunchDims(uint32(*gridXFlag), 1, 1, uint16(*wgXFlag), 1, 1)
 
 	fmt.Printf(
 		"wmma_dualwave_scheduler: kernel=%s grid=(%d,1,1) block=(%d,1,1) "+
@@ -159,28 +159,19 @@ func (b *Benchmark) exec() {
 	b.Driver.LaunchKernel(
 		b.Context,
 		b.hsaco,
-		globalSize,
-		wgSize,
-		makeKernelArgs(outPtr),
+		launch.GlobalSize(),
+		launch.WorkgroupSize(),
+		makeKernelArgs(outPtr, launch),
 	)
 
 	b.Driver.MemCopyD2H(b.Context, b.outData, outPtr)
 }
 
-func makeKernelArgs(outPtr driver.Ptr) []byte {
+func makeKernelArgs(outPtr driver.Ptr, launch harness.LaunchDims) []byte {
 	args := make([]byte, kernelArgSize)
 	binary.LittleEndian.PutUint64(args[0:8], uint64(outPtr))
 	binary.LittleEndian.PutUint32(args[8:12], uint32(*repeatGroupsFlag))
-	binary.LittleEndian.PutUint32(args[16:20], uint32(*gridXFlag))
-	binary.LittleEndian.PutUint32(args[20:24], 1)
-	binary.LittleEndian.PutUint32(args[24:28], 1)
-	binary.LittleEndian.PutUint16(args[28:30], uint16(*wgXFlag))
-	binary.LittleEndian.PutUint16(args[30:32], 1)
-	binary.LittleEndian.PutUint16(args[32:34], 1)
-	binary.LittleEndian.PutUint16(args[34:36], 0)
-	binary.LittleEndian.PutUint16(args[36:38], 0)
-	binary.LittleEndian.PutUint16(args[38:40], 0)
-	binary.LittleEndian.PutUint16(args[80:82], 1)
+	harness.WriteDispatchHiddenArgs(args, hiddenArgOffset, launch)
 	return args
 }
 

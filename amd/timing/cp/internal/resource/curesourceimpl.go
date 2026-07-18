@@ -32,8 +32,9 @@ type CUResourceImpl struct {
 	reservedBarrierWorkGroups int
 	singleWaveWGBypassBarrier bool
 
-	nextSIMD    int
-	reservedWGs map[*kernels.WorkGroup][]WfLocation
+	nextSIMD            int
+	simdAllocationOrder []int
+	reservedWGs         map[*kernels.WorkGroup][]WfLocation
 }
 
 // DispatchingPort returns the port that the dispatcher send message to.
@@ -157,16 +158,17 @@ func (r *CUResourceImpl) matchWfWithSIMDs(
 
 		for firstTry || r.nextSIMD != firstSIMDTested {
 			firstTry = false
-			offset, ok := r.vregMasks[r.nextSIMD].
+			simdID := r.simdIDAtAllocationIndex(r.nextSIMD)
+			offset, ok := r.vregMasks[simdID].
 				nextRegion(required, allocStatusFree)
 
-			if ok && r.wfPoolFreeCount[r.nextSIMD]-wfPoolEntryUsed[r.nextSIMD] > 0 {
+			if ok && r.wfPoolFreeCount[simdID]-wfPoolEntryUsed[simdID] > 0 {
 				found = true
-				vgprToUse[r.nextSIMD] += required
-				wfPoolEntryUsed[r.nextSIMD]++
-				location.SIMDID = r.nextSIMD
+				vgprToUse[simdID] += required
+				wfPoolEntryUsed[simdID]++
+				location.SIMDID = simdID
 				location.VGPROffset = offset * r.vregGranularity * 4 //  4 bytes per register
-				r.vregMasks[r.nextSIMD].setStatus(offset, required,
+				r.vregMasks[simdID].setStatus(offset, required,
 					allocStatusToReserve)
 			}
 
@@ -186,6 +188,18 @@ func (r *CUResourceImpl) matchWfWithSIMDs(
 	}
 
 	return true
+}
+
+func (r *CUResourceImpl) simdIDAtAllocationIndex(index int) int {
+	if len(r.simdAllocationOrder) != len(r.wfPoolFreeCount) || len(r.simdAllocationOrder) == 0 {
+		return index
+	}
+
+	if index < 0 || index >= len(r.simdAllocationOrder) {
+		return index
+	}
+
+	return r.simdAllocationOrder[index]
 }
 
 func (r *CUResourceImpl) unitsOccupy(amount, granularity int) int {

@@ -5,6 +5,7 @@ import (
 	"github.com/sarchlab/akita/v5/messaging"
 	"github.com/sarchlab/akita/v5/modeling"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 )
 
@@ -33,6 +34,9 @@ const (
 // Spec is the immutable configuration of a timing ComputeUnit.
 type Spec struct {
 	Freq timing.Freq `json:"freq"`
+
+	// ArchitectureType is the target ISA and timing architecture.
+	ArchitectureType arch.Type `json:"architecture_type"`
 
 	// SIMDCount is the number of SIMD units in the compute unit.
 	SIMDCount int `json:"simd_count"`
@@ -256,4 +260,9 @@ func (v DispatcherView) MaxBarrierWorkGroups() int {
 // SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
 func (v DispatcherView) SingleWaveWGBypassBarrier() bool {
 	return v.CU.Spec().SingleWaveWGBypassBarrier
+}
+
+// ArchitectureType returns the target architecture associated with the CU.
+func (v DispatcherView) ArchitectureType() arch.Type {
+	return v.CU.Spec().ArchitectureType
 }

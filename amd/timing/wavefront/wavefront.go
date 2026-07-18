@@ -65,6 +65,7 @@ type Wavefront struct {
 
 	OutstandingScalarMemAccess int
 	OutstandingVectorMemAccess int
+	HasIssuedGlobalLoadB128    bool
 
 	// InFlightInsts counts this wavefront's instruction tasks currently in
 	// flight (issued but not yet completed). When it is zero the wavefront has

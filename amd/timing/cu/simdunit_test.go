@@ -102,6 +102,32 @@ var _ = Describe("SIMD Unit", func() {
 		Expect(bu.cycleLeft).To(Equal(32))
 	})
 
+	It("should add WMMA peer load latency for wave32", func() {
+		setTestCUWavefrontSize(cu, 32)
+		wave := new(wavefront.Wavefront)
+		wave.SIMDID = 0
+		inst := wavefront.NewInst(insts.NewInst())
+		inst.InstName = "v_wmma_f32_16x16x16_f16"
+		inst.ExeUnit = insts.ExeUnitVALU
+		wave.SetDynamicInst(inst)
+
+		peer := new(wavefront.Wavefront)
+		peer.SIMDID = 0
+		peer.State = wavefront.WfReady
+		peer.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		peer.DynamicInst().InstName = "flat_load_b128"
+		peer.DynamicInst().FormatType = insts.FLAT
+		peer.DynamicInst().Opcode = 23
+		peer.DynamicInst().ExeUnit = insts.ExeUnitVMem
+		cu.WfPools = []*WavefrontPool{NewWavefrontPool(10)}
+		cu.WfPools[0].AddWf(wave)
+		cu.WfPools[0].AddWf(peer)
+
+		bu.AcceptWave(wave)
+
+		Expect(bu.cycleLeft).To(Equal(32 + wave32WMMAPeerLoadLatency))
+	})
+
 	It("should run", func() {
 		wave := new(wavefront.Wavefront)
 		inst := wavefront.NewInst(insts.NewInst())

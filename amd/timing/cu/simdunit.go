@@ -78,6 +78,7 @@ func (u *SIMDUnit) IsIdle() bool {
 // AcceptWave moves one wavefront into the read buffer of the branch unit
 func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
 	cycleLeft := valuExecLatency(u.cu, wave.Inst(), u.NumSinglePrecisionUnit)
+	cycleLeft += u.additionalSameSIMDWMMAExecLatency(wave)
 
 	if u.scoreboardEnabled {
 		slot := &simdPipelineSlot{
@@ -92,6 +93,31 @@ func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
 	u.toExec = wave
 	u.cycleLeft = cycleLeft
 	u.execTaskID = u.logPipelineTaskStart(u.toExec.DynamicInst())
+}
+
+func (u *SIMDUnit) additionalSameSIMDWMMAExecLatency(wf *wavefront.Wavefront) int {
+	if wf == nil || !isWMMAInst(wf.Inst()) || u.cu == nil ||
+		u.cu.comp.Spec().WavefrontSize != 32 {
+		return 0
+	}
+
+	if wf.SIMDID < 0 || wf.SIMDID >= len(u.cu.WfPools) {
+		return 0
+	}
+
+	for _, other := range u.cu.WfPools[wf.SIMDID].wfs {
+		if other == wf || other.State == wavefront.WfCompleted {
+			continue
+		}
+
+		if isGlobalLoadB128Inst(other.Inst()) ||
+			(other.InstToIssue != nil && isGlobalLoadB128Inst(other.InstToIssue.Inst)) ||
+			(other.OutstandingVectorMemAccess > 0 && isGlobalLoadB128Inst(other.Inst())) {
+			return wave32WMMAPeerLoadLatency
+		}
+	}
+
+	return 0
 }
 
 func divideRoundUp(n, d int) int {

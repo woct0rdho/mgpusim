@@ -4,6 +4,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/sarchlab/akita/v5/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 )
 
 type fakeDispatchableCU struct {
@@ -19,6 +22,7 @@ type fakeDispatchableCU struct {
 	maxLDSPerWorkGroup      int
 	maxBarrierWorkGroups    int
 	singleWaveBypassBarrier bool
+	archType                arch.Type
 }
 
 func (cu fakeDispatchableCU) DispatchingPort() messaging.RemotePort { return cu.port }
@@ -35,6 +39,7 @@ func (cu fakeDispatchableCU) MaxBarrierWorkGroups() int             { return cu.
 func (cu fakeDispatchableCU) SingleWaveWGBypassBarrier() bool {
 	return cu.singleWaveBypassBarrier
 }
+func (cu fakeDispatchableCU) ArchitectureType() arch.Type { return cu.archType }
 
 var _ = Describe("CUResourcePool", func() {
 	It("should size VGPR allocation masks by wavefront size", func() {
@@ -78,6 +83,7 @@ var _ = Describe("CUResourcePool", func() {
 	It("should cap LDS allocation to 64KB per work-group", func() {
 		pool := NewCUResourcePool()
 		pool.RegisterCU(fakeDispatchableCU{
+			archType:                arch.RDNA35,
 			wfPoolSizes:             []int{16, 16, 16, 16},
 			vregCounts:              []int{49152, 49152, 49152, 49152},
 			wavefrontSize:           32,
@@ -101,5 +107,52 @@ var _ = Describe("CUResourcePool", func() {
 		Expect(cu.maxBarrierWorkGroups).To(Equal(32))
 		Expect(cu.singleWaveWGBypassBarrier).To(BeTrue())
 		Expect(cu.ldsMask.statusCount(allocStatusFree)).To(Equal(128))
+		Expect(cu.simdAllocationOrder).To(Equal([]int{0, 2, 1, 3}))
+	})
+
+	It("should use measured RDNA35 SIMD allocation order", func() {
+		pool := NewCUResourcePool()
+		pool.RegisterCU(fakeDispatchableCU{
+			archType:      arch.RDNA35,
+			wfPoolSizes:   []int{16, 16, 16, 16},
+			vregCounts:    []int{49152, 49152, 49152, 49152},
+			wavefrontSize: 32,
+			sregCount:     6784,
+			ldsBytes:      128 * 1024,
+		})
+
+		cu, ok := pool.cus[0].(*CUResourceImpl)
+		Expect(ok).To(BeTrue())
+
+		wg := kernels.NewWorkGroup()
+		for i := 0; i < 8; i++ {
+			wg.Wavefronts = append(wg.Wavefronts, kernels.NewWavefront())
+		}
+		wg.CodeObject = &insts.KernelCodeObject{KernelCodeObjectMeta: &insts.KernelCodeObjectMeta{}}
+
+		locations, reserved := cu.ReserveResourceForWG(wg)
+		Expect(reserved).To(BeTrue())
+		Expect(locations).To(HaveLen(8))
+
+		want := []int{0, 2, 1, 3, 0, 2, 1, 3}
+		for i, location := range locations {
+			Expect(location.SIMDID).To(Equal(want[i]))
+		}
+	})
+
+	It("should keep default SIMD allocation order for non-RDNA35", func() {
+		pool := NewCUResourcePool()
+		pool.RegisterCU(fakeDispatchableCU{
+			archType:      arch.GCN3,
+			wfPoolSizes:   []int{10, 10, 10, 10},
+			vregCounts:    []int{256, 256, 256, 256},
+			wavefrontSize: 64,
+			sregCount:     3200,
+			ldsBytes:      64 * 1024,
+		})
+
+		cu, ok := pool.cus[0].(*CUResourceImpl)
+		Expect(ok).To(BeTrue())
+		Expect(cu.simdAllocationOrder).To(Equal([]int{0, 1, 2, 3}))
 	})
 })

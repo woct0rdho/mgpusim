@@ -11,6 +11,8 @@ func (u *ALU) runSOPK(state emu.InstEmuState) {
 	switch sopkInstName(state.Inst()) {
 	case "s_movk_i32":
 		u.runSMOVKI32(state)
+	case "s_getreg_b32":
+		u.runSGETREGB32(state)
 	case "s_cmovk_i32":
 		u.runSCMOVKI32(state)
 	case "s_cmpk_eq_i32":
@@ -47,6 +49,12 @@ func (u *ALU) runSMOVKI32(state emu.InstEmuState) {
 	inst := state.Inst()
 	imm := asInt16(uint16(state.ReadOperand(inst.SImm16, 0) & 0xffff))
 	state.WriteOperand(inst.Dst, 0, uint64(imm))
+}
+
+func (u *ALU) runSGETREGB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	// The functional emulator has no architectural cycle register source.
+	state.WriteOperand(inst.Dst, 0, 0)
 }
 
 func (u *ALU) runSCMOVKI32(state emu.InstEmuState) {

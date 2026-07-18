@@ -261,6 +261,17 @@ func (s *Scoreboard) AnyBusy() bool {
 	return s.SCCBusyUntil > 0 || s.VCCBusyUntil > 0 || s.EXECBusyUntil > 0
 }
 
+// AnyVGPRBusy returns true if any VGPR destination is still busy.
+func (s *Scoreboard) AnyVGPRBusy() bool {
+	for _, v := range s.VGPRBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Clear resets all counters to 0.
 func (s *Scoreboard) Clear() {
 	s.VGPRBusyUntil = [256]int{}

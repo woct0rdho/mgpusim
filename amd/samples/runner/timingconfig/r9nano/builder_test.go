@@ -50,3 +50,15 @@ func TestBuilderUsesArchitectureTopologyDefaults(t *testing.T) {
 		t.Fatalf("CP single-wave barrier bypass = %t, want %t", got, want)
 	}
 }
+
+func TestRDNA35EnablesRegisterScoreboard(t *testing.T) {
+	t.Parallel()
+
+	if !MakeBuilder().WithArchitecture(arch.RDNA35).shouldEnableRegisterScoreboard() {
+		t.Fatal("RDNA35 timing builder should enable register scoreboarding")
+	}
+
+	if MakeBuilder().WithArchitecture(arch.GCN3).shouldEnableRegisterScoreboard() {
+		t.Fatal("GCN3 timing builder should not enable register scoreboarding by default")
+	}
+}

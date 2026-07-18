@@ -177,16 +177,17 @@ var _ = Describe("Vector Memory Unit", func() {
 				Address: 0x100,
 			}
 			transactions[i].Write = write
+			transactions[i].ApplyPenalty = i == 3
 		}
 		vecMemUnit.transactionsWaiting = transactions
 
-		// The explicit VMEM penalty model stalls after the first accepted
-		// transaction, even though the pipeline has width 2.
+		// The penalty applies only after the last transaction in the group, so
+		// this cycle fills both entries of the width-2 pipeline.
 		madeProgress := vecMemUnit.instToTransaction()
 
 		Expect(madeProgress).To(BeTrue())
-		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(3))
-		Expect(vecMemUnit.transactionPipeline.Stages()).To(HaveLen(1))
+		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(2))
+		Expect(vecMemUnit.transactionPipeline.Stages()).To(HaveLen(2))
 	})
 
 	It("should send memory access requests", func() {

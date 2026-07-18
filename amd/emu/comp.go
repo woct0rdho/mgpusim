@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/messaging"
 	"github.com/sarchlab/akita/v5/modeling"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 )
 
 // DispatchPortName is the name of the port that connects the emulation
@@ -124,4 +125,9 @@ func (v DispatcherView) MaxBarrierWorkGroups() int {
 // SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
 func (v DispatcherView) SingleWaveWGBypassBarrier() bool {
 	return false
+}
+
+// ArchitectureType returns the default emulation architecture identifier.
+func (v DispatcherView) ArchitectureType() arch.Type {
+	return arch.GCN3
 }

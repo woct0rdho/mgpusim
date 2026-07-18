@@ -6,7 +6,10 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
-const rdna35WMMALatency = 32
+const (
+	rdna35WMMALatency         = 32
+	wave32WMMAPeerLoadLatency = 112
+)
 
 func valuExecLatency(cu *ComputeUnit, inst *insts.Inst, numSinglePrecisionUnit int) int {
 	laneCount := 64

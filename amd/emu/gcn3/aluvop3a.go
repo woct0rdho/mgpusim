@@ -50,6 +50,41 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 
 	u.vop3aPreprocess(state)
 
+	switch inst.InstName {
+	case "v_cmp_lt_u32_e64":
+		u.runVCmpLtU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_lt_i64_e64":
+		u.runVCmpLtI64VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_eq_u32_e64":
+		u.runVCmpEqU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_le_u32_e64":
+		u.runVCmpLeU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_gt_u32_e64":
+		u.runVCmpGtU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_gt_i64_e64":
+		u.runVCmpGtI64VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ne_u32_e64":
+		u.runVCmpLgU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ge_u32_e64":
+		u.runVCmpGeU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	}
+
 	switch inst.Opcode {
 	case 65: // 0x41
 		u.runVCmpLtF32VOP3a(state)
@@ -89,6 +124,20 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVCNDMASKB32VOP3a(state)
 	case 258:
 		u.runVSUBF32VOP3a(state)
+	case 280:
+		u.runVLSHLREVB32(state)
+	case 281:
+		u.runVLSHRREVB32(state)
+	case 282:
+		u.runVASHRREVI32(state)
+	case 283:
+		u.runVANDB32(state)
+	case 284:
+		u.runVORB32(state)
+	case 285:
+		u.runVXORB32(state)
+	case 293:
+		u.runVADDNCU32(state)
 	case 394:
 		u.runVCVTF16F32(state)
 	case 412:
@@ -439,6 +488,40 @@ func (u *ALU) runVCmpLtU64VOP3a(state emu.InstEmuState) {
 		src0 := state.ReadOperand(inst.Src0, i)
 		src1 := state.ReadOperand(inst.Src1, i)
 		if src0 < src1 {
+			dst |= 1 << uint(i)
+		}
+	}
+	state.WriteOperand(inst.Dst, 0, dst)
+}
+
+func (u *ALU) runVCmpLtI64VOP3a(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var dst uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := asInt64(state.ReadOperand(inst.Src0, i))
+		src1 := asInt64(state.ReadOperand(inst.Src1, i))
+		if src0 < src1 {
+			dst |= 1 << uint(i)
+		}
+	}
+	state.WriteOperand(inst.Dst, 0, dst)
+}
+
+func (u *ALU) runVCmpGtI64VOP3a(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var dst uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := asInt64(state.ReadOperand(inst.Src0, i))
+		src1 := asInt64(state.ReadOperand(inst.Src1, i))
+		if src0 > src1 {
 			dst |= 1 << uint(i)
 		}
 	}

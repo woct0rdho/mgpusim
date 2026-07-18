@@ -5,6 +5,7 @@ import (
 
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
@@ -61,7 +62,9 @@ func TestComputeVMemTransactionPenalty(t *testing.T) {
 			Address:        0x1000,
 			AccessByteSize: vmemCacheLineBytes,
 		},
-		Inst: wavefront.NewInst(newVMemTimingInst("flat_load_b128", 23)),
+		Inst:         wavefront.NewInst(newVMemTimingInst("flat_load_b128", 23)),
+		Wavefront:    wavefront.NewWavefront(kernels.NewWavefront(32)),
+		ApplyPenalty: true,
 		laneInfo: []vectorMemAccessLaneInfo{
 			{byteSize: 16},
 			{byteSize: 16},
@@ -70,7 +73,7 @@ func TestComputeVMemTransactionPenalty(t *testing.T) {
 		},
 	}
 
-	if got, want := computeVMemTransactionPenalty(loadTxn, 0), globalLoadB128Penalty; got != want {
+	if got, want := computeVMemTransactionPenalty(loadTxn, 0), wave32GlobalLoadB128Penalty; got != want {
 		t.Fatalf("computeVMemTransactionPenalty(load) = %d, want %d", got, want)
 	}
 
@@ -84,12 +87,32 @@ func TestComputeVMemTransactionPenalty(t *testing.T) {
 	}
 
 	storeTxn := VectorMemAccessInfo{
-		Write: storeReq,
-		Inst:  wavefront.NewInst(newVMemTimingInst("flat_store_b128", 29)),
+		Write:        storeReq,
+		Inst:         wavefront.NewInst(newVMemTimingInst("flat_store_b128", 29)),
+		ApplyPenalty: true,
 	}
 
 	if got, want := computeVMemTransactionPenalty(storeTxn, 0), 5; got != want {
 		t.Fatalf("computeVMemTransactionPenalty(store) = %d, want %d", got, want)
+	}
+}
+
+func TestVMemResultReadyLatency(t *testing.T) {
+	t.Parallel()
+
+	if got, want := vmemResultReadyLatency(
+		32,
+		newVMemTimingInst("flat_load_b128", 23),
+	), wave32GlobalLoadB128ResultReadyLatency; got != want {
+		t.Fatalf("vmemResultReadyLatency(load_b128) = %d, want %d", got, want)
+	}
+
+	if got := vmemResultReadyLatency(64, newVMemTimingInst("flat_load_b128", 23)); got != 0 {
+		t.Fatalf("vmemResultReadyLatency(wave64 load_b128) = %d, want 0", got)
+	}
+
+	if got := vmemResultReadyLatency(32, newVMemTimingInst("flat_store_b128", 29)); got != 0 {
+		t.Fatalf("vmemResultReadyLatency(store_b128) = %d, want 0", got)
 	}
 }
 

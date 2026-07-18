@@ -418,6 +418,300 @@ var _ = Describe("ComputeUnit", func() {
 			}
 		})
 
+		It("should mark load results busy in the scoreboard on the last return", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRBusyUntil[1]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRBusyUntil[2]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRBusyUntil[3]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+		})
+
+		It("should add peer-wave latency for non-load peers below the WGP overload threshold", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+			peer := wavefront.NewWavefront(kernels.NewWavefront())
+			peer.SIMDID = 0
+			peer.State = wavefront.WfReady
+			peerInst := insts.NewInst()
+			peerInst.InstName = "v_add_f32"
+			peerInst.ExeUnit = insts.ExeUnitVALU
+			peer.SetDynamicInst(wavefront.NewInst(peerInst))
+			cu.WfPools[0].AddWf(wf)
+			cu.WfPools[0].AddWf(peer)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency +
+				wave32GlobalLoadB128PeerWaveLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should not add same-SIMD load-peer latency below the WGP overload threshold", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+			peer := wavefront.NewWavefront(kernels.NewWavefront())
+			peer.SIMDID = 0
+			peer.State = wavefront.WfReady
+			peer.SetDynamicInst(wavefront.NewInst(newVMemTimingInst("flat_load_b128", 23)))
+			cu.WfPools[0].AddWf(wf)
+			cu.WfPools[0].AddWf(peer)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should treat prior global-load waves as load peers below the WGP overload threshold", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+			peer := wavefront.NewWavefront(kernels.NewWavefront())
+			peer.SIMDID = 0
+			peer.State = wavefront.WfReady
+			peer.HasIssuedGlobalLoadB128 = true
+			peerInst := insts.NewInst()
+			peerInst.InstName = "s_branch"
+			peerInst.ExeUnit = insts.ExeUnitBranch
+			peer.SetDynamicInst(wavefront.NewInst(peerInst))
+			cu.WfPools[0].AddWf(wf)
+			cu.WfPools[0].AddWf(peer)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should reduce sparse paired 4-load latency by one idle load SIMD", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+
+			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
+			wf.WG = wg
+			wg.Wfs = append(wg.Wfs, wf)
+			cu.WfPools[0].AddWf(wf)
+
+			addLoadPeer := func(simdID int) {
+				peer := wavefront.NewWavefront(kernels.NewWavefront())
+				peer.SIMDID = simdID
+				peer.State = wavefront.WfReady
+				peer.WG = wg
+				peer.HasIssuedGlobalLoadB128 = true
+				peerInst := insts.NewInst()
+				peerInst.InstName = "s_branch"
+				peerInst.ExeUnit = insts.ExeUnitBranch
+				peer.SetDynamicInst(wavefront.NewInst(peerInst))
+				wg.Wfs = append(wg.Wfs, peer)
+				cu.WfPools[simdID].AddWf(peer)
+			}
+
+			addLoadPeer(0)
+			addLoadPeer(1)
+			addLoadPeer(2)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := max(0, wave32GlobalLoadB128ResultReadyLatency-
+				wave32GlobalLoadB128SparsePairOneIdleSIMDBonus)
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should reduce sparse paired 4-load latency by two idle load SIMDs", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+
+			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
+			wf.WG = wg
+			wg.Wfs = append(wg.Wfs, wf)
+			cu.WfPools[0].AddWf(wf)
+
+			addLoadPeer := func(simdID int) {
+				peer := wavefront.NewWavefront(kernels.NewWavefront())
+				peer.SIMDID = simdID
+				peer.State = wavefront.WfReady
+				peer.WG = wg
+				peer.HasIssuedGlobalLoadB128 = true
+				peerInst := insts.NewInst()
+				peerInst.InstName = "s_branch"
+				peerInst.ExeUnit = insts.ExeUnitBranch
+				peer.SetDynamicInst(wavefront.NewInst(peerInst))
+				wg.Wfs = append(wg.Wfs, peer)
+				cu.WfPools[simdID].AddWf(peer)
+			}
+
+			addLoadPeer(0)
+			addLoadPeer(1)
+			addLoadPeer(1)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := max(0, wave32GlobalLoadB128ResultReadyLatency-
+				wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus)
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should add WGP overload latency when active load waves exceed four", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+			cu.WfPools[0].AddWf(wf)
+			for simdID := 0; simdID < len(cu.WfPools); simdID++ {
+				peer := wavefront.NewWavefront(kernels.NewWavefront())
+				peer.SIMDID = simdID
+				peer.State = wavefront.WfReady
+				peer.SetDynamicInst(wavefront.NewInst(newVMemTimingInst("flat_load_b128", 23)))
+				cu.WfPools[simdID].AddWf(peer)
+			}
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency +
+				wave32GlobalLoadB128PeerLoadLatency +
+				wave32GlobalLoadB128WGPOverloadLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should keep WGP overload latency after the peak resident load-role wave count exceeds four", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+
+			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
+			wf.WG = wg
+			wg.Wfs = append(wg.Wfs, wf)
+			cu.WfPools[0].AddWf(wf)
+
+			for simdID := 0; simdID < len(cu.WfPools); simdID++ {
+				peer := wavefront.NewWavefront(kernels.NewWavefront())
+				peer.SIMDID = simdID
+				peer.State = wavefront.WfReady
+				peer.WG = wg
+				peer.SetDynamicInst(wavefront.NewInst(newVMemTimingInst("flat_load_b128", 23)))
+				wg.Wfs = append(wg.Wfs, peer)
+				cu.WfPools[simdID].AddWf(peer)
+			}
+
+			cu.observeGlobalLoadB128Activity(wf)
+
+			for _, peer := range wg.Wfs[1:] {
+				peer.State = wavefront.WfCompleted
+			}
+
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency +
+				wave32GlobalLoadB128WGPOverloadLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
+		It("should treat resident load-role waves as overloaded between loads", func() {
+			inst.InstName = "flat_load_b128"
+			inst.Opcode = 23
+			inst.ExeUnit = insts.ExeUnitVMem
+			inst.Segment = 0
+			inst.Dst = insts.NewVRegOperand(0, 0, 4)
+			setTestCUWavefrontSize(cu, 32)
+			wf.ScoreboardData = NewScoreboard()
+
+			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
+			wf.WG = wg
+			wg.Wfs = append(wg.Wfs, wf)
+			cu.WfPools[0].AddWf(wf)
+
+			for simdID := 0; simdID < len(cu.WfPools); simdID++ {
+				peer := wavefront.NewWavefront(kernels.NewWavefront())
+				peer.SIMDID = simdID
+				peer.State = wavefront.WfReady
+				peer.WG = wg
+				peer.HasIssuedGlobalLoadB128 = true
+				peerInst := insts.NewInst()
+				peerInst.InstName = "s_branch"
+				peerInst.ExeUnit = insts.ExeUnitBranch
+				peer.SetDynamicInst(wavefront.NewInst(peerInst))
+				wg.Wfs = append(wg.Wfs, peer)
+				cu.WfPools[simdID].AddWf(peer)
+			}
+
+			cu.observeGlobalLoadB128Activity(wf)
+			*cu.InFlightVectorMemAccess[0].pending = 1
+			read.CanWaitForCoalesce = false
+
+			cu.processInputFromVectorMem()
+
+			sb := wf.ScoreboardData.(*Scoreboard)
+			want := wave32GlobalLoadB128ResultReadyLatency +
+				wave32GlobalLoadB128PeerLoadLatency +
+				wave32GlobalLoadB128WGPOverloadLatency
+			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+		})
+
 		It("should zero-extend FLAT ushort loads from two bytes", func() {
 			inst.Opcode = 18
 			cu.InFlightVectorMemAccess[0].laneInfo = []vectorMemAccessLaneInfo{{

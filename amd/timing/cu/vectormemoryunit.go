@@ -366,6 +366,7 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 
 	wave.OutstandingVectorMemAccess++
 	wave.OutstandingScalarMemAccess++
+	u.cu.observeGlobalLoadB128Activity(wave)
 	pending := len(transactions)
 
 	for i, t := range transactions {

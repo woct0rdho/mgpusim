@@ -519,6 +519,10 @@ func (b *Builder) connectL1TLBToL2TLB() {
 	}
 }
 
+func (b Builder) shouldEnableRegisterScoreboard() bool {
+	return b.archType == arch.RDNA35
+}
+
 func (b *Builder) buildSAs() {
 	saBuilder := shaderarray.MakeBuilder().
 		WithSimulation(b.simulation).
@@ -530,6 +534,10 @@ func (b *Builder) buildSAs() {
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
 		WithL1TLBAddressMapper(b.l1TLBAddressMapper)
+
+	if b.shouldEnableRegisterScoreboard() {
+		saBuilder = saBuilder.WithRegisterScoreboard(true)
+	}
 
 	if b.saSIMDCount > 0 {
 		saBuilder = saBuilder.WithSIMDCount(b.saSIMDCount)

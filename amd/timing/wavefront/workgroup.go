@@ -12,6 +12,8 @@ type WorkGroup struct {
 	Wfs    []*Wavefront
 	MapReq protocol.MapWGReq
 	LDS    []byte
+
+	SawGlobalLoadB128Overload bool
 }
 
 // NewWorkGroup returns a newly constructed WorkGroup

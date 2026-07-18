@@ -1,0 +1,427 @@
+package main
+
+import (
+	"encoding/binary"
+	"flag"
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
+	"github.com/sarchlab/mgpusim/v5/amd/driver"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/samples/runner"
+	"github.com/sarchlab/mgpusim/v5/amd/tests/deterministic/internal/harness"
+)
+
+const (
+	uint32ByteSize        = 4
+	uint64ByteSize        = 8
+	loadElementsPerVector = 4
+	hiddenArgOffset       = 76
+	hiddenArgEnableOffset = hiddenArgOffset + 64
+	waveSize              = 32
+	defaultWGX            = 256
+	wavesPerWG            = defaultWGX / waveSize
+)
+
+type consumerMode int
+
+const (
+	consumerDependent consumerMode = iota
+	consumerIndependent
+)
+
+var hsacoPathFlag = flag.String(
+	"hsaco",
+	"",
+	"Optional path to an extracted HSACO file. If empty, extract from -fatbin-object.",
+)
+
+var fatbinObjectFlag = flag.String(
+	"fatbin-object",
+	defaultFatbinObjectPath(),
+	"Path to the host object that contains the embedded load-use probe fatbin.",
+)
+
+var kernelNameFlag = flag.String(
+	"kernel",
+	"",
+	"Optional explicit kernel symbol name.",
+)
+
+var consumerFlag = flag.String(
+	"consumer",
+	"dependent",
+	"Probe consumer mode: dependent or independent.",
+)
+
+var repeatGroupsFlag = flag.Uint(
+	"repeat-groups",
+	256,
+	"Number of timed repeat groups per active load wave.",
+)
+
+var loadsPerGroupFlag = flag.Uint(
+	"loads-per-group",
+	1,
+	"Number of vector loads each active load wave executes per repeat group.",
+)
+
+var preUseFillerOpsFlag = flag.Uint(
+	"pre-use-filler-ops",
+	0,
+	"Number of independent VALU filler ops inserted before the explicit waits and first consumer.",
+)
+
+var postUseFillerOpsFlag = flag.Uint(
+	"post-use-filler-ops",
+	64,
+	"Number of independent VALU filler ops inserted between the first consumer and the mandatory late consume.",
+)
+
+var loadMaskFlag = flag.String(
+	"load-mask",
+	"0x1",
+	"Bitmask of active load waves within the workgroup.",
+)
+
+var valuMaskFlag = flag.String(
+	"valu-mask",
+	"0x0",
+	"Bitmask of active VALU peer waves within the workgroup.",
+)
+
+type Benchmark struct {
+	harness.SingleGPU
+
+	hsaco             *insts.KernelCodeObject
+	inputData         []byte
+	waveCycles        []byte
+	waveVMCntWaits    []byte
+	waveVDSTWaits     []byte
+	waveChecksums     []byte
+	waveSinks         []byte
+	consumer          consumerMode
+	verification      bool
+	parsedLoadMask    uint32
+	parsedValuMask    uint32
+	expectedChecksums [wavesPerWG]uint32
+	expectedLoadWaves [wavesPerWG]bool
+	loadWaveCount     int
+	encodedLoadRanks  uint32
+}
+
+var _ benchmarks.Benchmark = (*Benchmark)(nil)
+
+func sourceDir() string {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		panic("failed to resolve source path")
+	}
+
+	return filepath.Dir(file)
+}
+
+func defaultFatbinObjectPath() string {
+	return filepath.Join(sourceDir(), "hip", "build", "load_use_delay_probe.cuda.o")
+}
+
+func parseConsumerMode(raw string) consumerMode {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "dependent":
+		return consumerDependent
+	case "independent":
+		return consumerIndependent
+	default:
+		panic(fmt.Sprintf("invalid -consumer %q: want dependent or independent", raw))
+	}
+}
+
+func kernelNameForConsumer(mode consumerMode) string {
+	switch mode {
+	case consumerDependent:
+		return "load_use_delay_probe_dependent_kernel"
+	case consumerIndependent:
+		return "load_use_delay_probe_independent_kernel"
+	default:
+		panic("unsupported consumer mode")
+	}
+}
+
+func NewBenchmark(driver *driver.Driver, consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
+	b := &Benchmark{
+		SingleGPU:      harness.NewSingleGPU(driver),
+		consumer:       consumer,
+		parsedLoadMask: loadMask,
+		parsedValuMask: valuMask,
+	}
+	b.loadWaveCount = countMaskBits(loadMask)
+	b.encodedLoadRanks = encodeLoadWaveRanks(loadMask)
+	for wave := 0; wave < wavesPerWG; wave++ {
+		b.expectedLoadWaves[wave] = waveRunsLoad(wave, loadMask)
+		if b.expectedLoadWaves[wave] {
+			b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * uint32(*loadsPerGroupFlag) * 5
+		}
+	}
+	return b
+}
+
+func (b *Benchmark) EnableVerification() {
+	b.verification = true
+}
+
+func (b *Benchmark) Verify() {
+	if !b.verification {
+		return
+	}
+
+	for wave := 0; wave < wavesPerWG; wave++ {
+		checksumOffset := wave * uint32ByteSize
+		gotChecksum := binary.LittleEndian.Uint32(b.waveChecksums[checksumOffset : checksumOffset+uint32ByteSize])
+		if gotChecksum != b.expectedChecksums[wave] {
+			panic(fmt.Sprintf(
+				"unexpected checksum for wave %d: got %d want %d",
+				wave,
+				gotChecksum,
+				b.expectedChecksums[wave],
+			))
+		}
+
+		cycleOffset := wave * uint64ByteSize
+		gotCycles := binary.LittleEndian.Uint64(b.waveCycles[cycleOffset : cycleOffset+uint64ByteSize])
+		if b.expectedLoadWaves[wave] && gotCycles == 0 {
+			panic(fmt.Sprintf("timed load wave %d reported zero cycles", wave))
+		}
+	}
+}
+
+func (b *Benchmark) Run() {
+	b.Driver.SelectGPU(b.Context, b.GPU)
+	b.loadProgram()
+	b.initInput()
+	b.initOutputs()
+	b.exec()
+	b.dumpResults()
+}
+
+func (b *Benchmark) loadProgram() {
+	kernelName := *kernelNameFlag
+	if kernelName == "" {
+		kernelName = kernelNameForConsumer(b.consumer)
+	}
+	b.hsaco = harness.LoadKernelCodeObject(*hsacoPathFlag, *fatbinObjectFlag, kernelName, 0)
+}
+
+func (b *Benchmark) initInput() {
+	elements := inputElementCount(b.parsedLoadMask)
+	b.inputData = make([]byte, elements*uint32ByteSize)
+	for offset := 0; offset < len(b.inputData); offset += uint32ByteSize {
+		binary.LittleEndian.PutUint32(b.inputData[offset:offset+uint32ByteSize], 1)
+	}
+}
+
+func (b *Benchmark) initOutputs() {
+	b.waveCycles = make([]byte, wavesPerWG*uint64ByteSize)
+	b.waveVMCntWaits = make([]byte, wavesPerWG*uint32ByteSize)
+	b.waveVDSTWaits = make([]byte, wavesPerWG*uint32ByteSize)
+	b.waveChecksums = make([]byte, wavesPerWG*uint32ByteSize)
+	b.waveSinks = make([]byte, wavesPerWG*uint32ByteSize)
+}
+
+func (b *Benchmark) exec() {
+	inPtr := b.AllocateAndCopy(b.inputData)
+	cyclesPtr := b.AllocateOutput(uint64(len(b.waveCycles)))
+	vmcntPtr := b.AllocateOutput(uint64(len(b.waveVMCntWaits)))
+	vdstPtr := b.AllocateOutput(uint64(len(b.waveVDSTWaits)))
+	checksumsPtr := b.AllocateOutput(uint64(len(b.waveChecksums)))
+	sinksPtr := b.AllocateOutput(uint64(len(b.waveSinks)))
+	launch := harness.NewLaunchDims(1, 1, 1, defaultWGX, 1, 1)
+
+	fmt.Printf(
+		"load_use_delay_probe: consumer=%s kernel=%s grid=(1,1,1) block=(%d,1,1) "+
+			"repeat_groups=%d loads_per_group=%d pre_use_filler_ops=%d post_use_filler_ops=%d load_mask=%#x valu_mask=%#x "+
+			"input=%#x (%dB) hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
+			"cycles=%#x vmcnt=%#x vdst=%#x checksums=%#x sinks=%#x\n",
+		consumerModeName(b.consumer),
+		b.hsaco.Symbol.Name,
+		defaultWGX,
+		*repeatGroupsFlag,
+		*loadsPerGroupFlag,
+		*preUseFillerOpsFlag,
+		*postUseFillerOpsFlag,
+		b.parsedLoadMask,
+		b.parsedValuMask,
+		inPtr,
+		len(b.inputData),
+		b.hsaco.WIVgprCount,
+		b.hsaco.WFSgprCount,
+		b.hsaco.GroupSegmentByteSize,
+		b.hsaco.KernargSegmentByteSize,
+		cyclesPtr,
+		vmcntPtr,
+		vdstPtr,
+		checksumsPtr,
+		sinksPtr,
+	)
+
+	b.Driver.LaunchKernel(
+		b.Context,
+		b.hsaco,
+		launch.GlobalSize(),
+		launch.WorkgroupSize(),
+		makeKernelArgs(
+			b.hsaco.KernargSegmentByteSize,
+			cyclesPtr,
+			vmcntPtr,
+			vdstPtr,
+			checksumsPtr,
+			sinksPtr,
+			inPtr,
+			b,
+			launch,
+		),
+	)
+
+	b.Driver.MemCopyD2H(b.Context, b.waveCycles, cyclesPtr)
+	b.Driver.MemCopyD2H(b.Context, b.waveVMCntWaits, vmcntPtr)
+	b.Driver.MemCopyD2H(b.Context, b.waveVDSTWaits, vdstPtr)
+	b.Driver.MemCopyD2H(b.Context, b.waveChecksums, checksumsPtr)
+	b.Driver.MemCopyD2H(b.Context, b.waveSinks, sinksPtr)
+}
+
+func (b *Benchmark) dumpResults() {
+	loadsPerWave := float64(*repeatGroupsFlag) * float64(*loadsPerGroupFlag)
+	for wave := 0; wave < wavesPerWG; wave++ {
+		cycleOffset := wave * uint64ByteSize
+		cycles := binary.LittleEndian.Uint64(b.waveCycles[cycleOffset : cycleOffset+uint64ByteSize])
+		waitOffset := wave * uint32ByteSize
+		vmcnt := binary.LittleEndian.Uint32(b.waveVMCntWaits[waitOffset : waitOffset+uint32ByteSize])
+		vdst := binary.LittleEndian.Uint32(b.waveVDSTWaits[waitOffset : waitOffset+uint32ByteSize])
+		checksum := binary.LittleEndian.Uint32(b.waveChecksums[waitOffset : waitOffset+uint32ByteSize])
+
+		fmt.Printf(
+			"  wave%d: cycles=%d cycles_per_load=%.2f vmcnt_wait_per_load=%.2f vdst_wait_per_load=%.2f checksum=%d\n",
+			wave,
+			cycles,
+			float64(cycles)/loadsPerWave,
+			float64(vmcnt)/loadsPerWave,
+			float64(vdst)/loadsPerWave,
+			checksum,
+		)
+	}
+}
+
+func makeKernelArgs(
+	expectedSize uint64,
+	cyclesPtr, vmcntPtr, vdstPtr, checksumsPtr, sinksPtr, inPtr driver.Ptr,
+	b *Benchmark,
+	launch harness.LaunchDims,
+) []byte {
+	args := make([]byte, expectedSize)
+	binary.LittleEndian.PutUint64(args[0:8], uint64(cyclesPtr))
+	binary.LittleEndian.PutUint64(args[8:16], uint64(vmcntPtr))
+	binary.LittleEndian.PutUint64(args[16:24], uint64(vdstPtr))
+	binary.LittleEndian.PutUint64(args[24:32], uint64(checksumsPtr))
+	binary.LittleEndian.PutUint64(args[32:40], uint64(sinksPtr))
+	binary.LittleEndian.PutUint64(args[40:48], uint64(inPtr))
+	binary.LittleEndian.PutUint32(args[48:52], uint32(*repeatGroupsFlag))
+	binary.LittleEndian.PutUint32(args[52:56], uint32(*loadsPerGroupFlag))
+	binary.LittleEndian.PutUint32(args[56:60], uint32(*preUseFillerOpsFlag))
+	binary.LittleEndian.PutUint32(args[60:64], uint32(*postUseFillerOpsFlag))
+	binary.LittleEndian.PutUint32(args[64:68], b.parsedLoadMask)
+	binary.LittleEndian.PutUint32(args[68:72], b.parsedValuMask)
+	binary.LittleEndian.PutUint32(args[72:76], b.encodedLoadRanks)
+	if hiddenArgEnableOffset+2 <= expectedSize {
+		harness.WriteDispatchHiddenArgs(args, hiddenArgOffset, launch)
+	}
+	return args
+}
+
+func waveRunsLoad(wave int, loadMask uint32) bool {
+	return loadMask&(uint32(1)<<wave) != 0
+}
+
+func countMaskBits(mask uint32) int {
+	count := 0
+	for wave := 0; wave < wavesPerWG; wave++ {
+		if waveRunsLoad(wave, mask) {
+			count++
+		}
+	}
+	return count
+}
+
+func encodeLoadWaveRanks(mask uint32) uint32 {
+	encoded := uint32(0)
+	nextRank := uint32(0)
+	for wave := 0; wave < wavesPerWG; wave++ {
+		if !waveRunsLoad(wave, mask) {
+			continue
+		}
+		encoded |= (nextRank & 0xf) << (wave * 4)
+		nextRank++
+	}
+	return encoded
+}
+
+func inputElementCount(loadMask uint32) int {
+	count := countMaskBits(loadMask) * int(*repeatGroupsFlag) * int(*loadsPerGroupFlag) * waveSize
+	if count == 0 {
+		return loadElementsPerVector
+	}
+	return count * loadElementsPerVector
+}
+
+func consumerModeName(mode consumerMode) string {
+	switch mode {
+	case consumerDependent:
+		return "dependent"
+	case consumerIndependent:
+		return "independent"
+	default:
+		return "unknown"
+	}
+}
+
+func parseMask(raw string, name string) uint32 {
+	value, err := strconv.ParseUint(raw, 0, 32)
+	if err != nil {
+		panic(fmt.Sprintf("invalid %s %q: %v", name, raw, err))
+	}
+	mask := uint32(value)
+	if mask >= (uint32(1) << wavesPerWG) {
+		panic(fmt.Sprintf("%s must use only the low 8 bits", name))
+	}
+	return mask
+}
+
+func validateFlags() (consumerMode, uint32, uint32) {
+	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
+		panic("-repeat-groups and -loads-per-group must be positive")
+	}
+
+	loadMask := parseMask(*loadMaskFlag, "-load-mask")
+	valuMask := parseMask(*valuMaskFlag, "-valu-mask")
+	if loadMask == 0 {
+		panic("-load-mask must select at least one load wave")
+	}
+	if loadMask&valuMask != 0 {
+		panic("-load-mask and -valu-mask must be disjoint")
+	}
+
+	return parseConsumerMode(*consumerFlag), loadMask, valuMask
+}
+
+func main() {
+	flag.Parse()
+	consumer, loadMask, valuMask := validateFlags()
+
+	r := new(runner.Runner).Init()
+	b := NewBenchmark(r.Driver(), consumer, loadMask, valuMask)
+	b.EnableVerification()
+	r.AddBenchmark(b)
+	r.Run()
+}

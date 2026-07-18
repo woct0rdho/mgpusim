@@ -294,11 +294,7 @@ func (b *Benchmark) exec() {
 	outPtr := b.AllocateOutput(uint64(len(b.outData)))
 	gridX := uint32(*nFlag / b.config.blockN())
 	gridY := uint32(*mFlag / b.config.blockM())
-	globalSize := [3]uint32{
-		gridX * uint32(b.config.threadsPerBlock()),
-		gridY,
-		1,
-	}
+	launch := harness.NewLaunchDims(gridX, gridY, 1, b.config.threadsPerBlock(), 1, 1)
 	fmt.Printf(
 		"mm_fp16_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
 			"hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
@@ -323,8 +319,8 @@ func (b *Benchmark) exec() {
 	b.Driver.LaunchKernel(
 		b.Context,
 		b.hsaco,
-		globalSize,
-		[3]uint16{b.config.threadsPerBlock(), 1, 1},
+		launch.GlobalSize(),
+		launch.WorkgroupSize(),
 		args,
 	)
 

@@ -3,12 +3,21 @@ package cu
 import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
 const (
-	vmemCacheLineBytes                 = 64
-	defaultVMemUnderutilizationPenalty = 4
-	globalLoadB128Penalty              = 2
-	globalStoreB128Penalty             = 2
-	globalLoadU16Penalty               = 1
-	genericGlobalVMemPenalty           = 1
+	vmemCacheLineBytes                             = 64
+	defaultVMemUnderutilizationPenalty             = 4
+	defaultGlobalLoadB128Penalty                   = 2
+	wave32GlobalLoadB128Penalty                    = 12
+	globalStoreB128Penalty                         = 2
+	globalLoadU16Penalty                           = 1
+	wave32GlobalLoadB128ResultReadyLatency         = 8
+	wave32GlobalLoadB128PeerWaveLatency            = 48
+	wave32GlobalLoadB128PeerVMemLatency            = 16
+	wave32GlobalLoadB128PeerLoadLatency            = 16
+	wave32GlobalLoadB128PeerLoadInflightLatency    = 8
+	wave32GlobalLoadB128WGPOverloadLatency         = 192
+	wave32GlobalLoadB128SparsePairOneIdleSIMDBonus = 32
+	wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus = 13
+	genericGlobalVMemPenalty                       = 1
 )
 
 func vmemMetricName(inst *insts.Inst) string {
@@ -41,12 +50,11 @@ func computeVMemTransactionPenalty(
 	txn VectorMemAccessInfo,
 	configuredMaxPenalty int,
 ) int {
-	var rawInst *insts.Inst
-	if txn.Inst != nil {
-		rawInst = txn.Inst.Inst
+	if !txn.ApplyPenalty {
+		return 0
 	}
 
-	basePenalty := vmemBasePenalty(rawInst)
+	basePenalty := vmemBasePenalty(txn)
 	usefulBytes := min(vmemCacheLineBytes, vmemUsefulByteCount(txn))
 	if usefulBytes >= vmemCacheLineBytes {
 		return basePenalty
@@ -63,16 +71,34 @@ func computeVMemTransactionPenalty(
 	return basePenalty + int(wastedFraction*float64(maxPenalty))
 }
 
-func vmemBasePenalty(inst *insts.Inst) int {
+func vmemBasePenalty(txn VectorMemAccessInfo) int {
+	var inst *insts.Inst
+	if txn.Inst != nil {
+		inst = txn.Inst.Inst
+	}
+
 	switch {
 	case isGlobalLoadB128Inst(inst):
-		return globalLoadB128Penalty
+		if txn.Wavefront != nil && txn.Wavefront.LaneCount() == 32 {
+			return wave32GlobalLoadB128Penalty
+		}
+
+		return defaultGlobalLoadB128Penalty
 	case isGlobalStoreB128Inst(inst):
 		return globalStoreB128Penalty
 	case isGlobalLoadU16Inst(inst):
 		return globalLoadU16Penalty
 	case isGlobalVMemInst(inst):
 		return genericGlobalVMemPenalty
+	default:
+		return 0
+	}
+}
+
+func vmemResultReadyLatency(wavefrontSize int, inst *insts.Inst) int {
+	switch {
+	case isGlobalLoadB128Inst(inst) && wavefrontSize == 32:
+		return wave32GlobalLoadB128ResultReadyLatency
 	default:
 		return 0
 	}

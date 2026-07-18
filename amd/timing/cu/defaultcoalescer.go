@@ -95,11 +95,12 @@ func (c defaultCoalescer) generateReadTransactions(
 	reqs []*memprotocol.ReadReq,
 ) []VectorMemAccessInfo {
 	transactions := []VectorMemAccessInfo{}
-	for _, req := range reqs {
+	for i, req := range reqs {
 		transaction := VectorMemAccessInfo{
-			Read:      req,
-			Wavefront: wf,
-			Inst:      wf.DynamicInst(),
+			Read:         req,
+			Wavefront:    wf,
+			Inst:         wf.DynamicInst(),
+			ApplyPenalty: i == len(reqs)-1,
 		}
 
 		c.addLaneInfo(&transaction, wf)
@@ -114,11 +115,12 @@ func (c defaultCoalescer) generateWriteTransactions(
 	reqs []*memprotocol.WriteReq,
 ) []VectorMemAccessInfo {
 	transactions := []VectorMemAccessInfo{}
-	for _, req := range reqs {
+	for i, req := range reqs {
 		transaction := VectorMemAccessInfo{
-			Write:     req,
-			Wavefront: wf,
-			Inst:      wf.DynamicInst(),
+			Write:        req,
+			Wavefront:    wf,
+			Inst:         wf.DynamicInst(),
+			ApplyPenalty: i == len(reqs)-1,
 		}
 
 		transactions = append(transactions, transaction)
