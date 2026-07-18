@@ -91,13 +91,13 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVSUBF32VOP3a(state)
 	case 449:
 		u.runVMADF32(state)
-	case 450:
+	case 450, 522:
 		u.runVMADI32I24(state)
 	case 451, 488:
 		u.runVMADU64U32(state)
-	case 456:
+	case 456, 528:
 		u.runVBFEU32(state)
-	case 457:
+	case 457, 529:
 		u.runVBFEI32(state)
 	case 460:
 		u.runVFMAF64(state)
@@ -123,6 +123,12 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVDIVFIXUPF64(state)
 	case 483:
 		u.runVDIVFMASF64(state)
+	case 509, 582:
+		u.runVLSHLADDU32(state)
+	case 510, 583:
+		u.runVADDLSHLU32(state)
+	case 493, 580:
+		u.runVPERMB32(state)
 	case 640:
 		u.runVADDF64(state)
 	case 641:
@@ -559,6 +565,94 @@ func (u *ALU) runVLSHLORB32(state emu.InstEmuState) {
 		src2 := uint32(state.ReadOperand(inst.Src2, i))
 		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)|src2))
 	}
+}
+
+func (u *ALU) runVADDLSHLU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		shift := uint32(state.ReadOperand(inst.Src2, i)) & 0x1F
+		state.WriteOperand(inst.Dst, i, uint64((src0+src1)<<shift))
+	}
+}
+
+func (u *ALU) runVLSHLADDU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		shift := uint32(state.ReadOperand(inst.Src1, i)) & 0x1F
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)+src2))
+	}
+}
+
+func (u *ALU) runVPERMB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		sel := uint32(state.ReadOperand(inst.Src2, i))
+
+		result := uint32(permByte(src0, src1, byte(sel))) |
+			(uint32(permByte(src0, src1, byte(sel>>8))) << 8) |
+			(uint32(permByte(src0, src1, byte(sel>>16))) << 16) |
+			(uint32(permByte(src0, src1, byte(sel>>24))) << 24)
+		state.WriteOperand(inst.Dst, i, uint64(result))
+	}
+}
+
+func permByte(src0, src1 uint32, selector byte) byte {
+	inputBytes := [8]byte{
+		byte(src1),
+		byte(src1 >> 8),
+		byte(src1 >> 16),
+		byte(src1 >> 24),
+		byte(src0),
+		byte(src0 >> 8),
+		byte(src0 >> 16),
+		byte(src0 >> 24),
+	}
+
+	switch {
+	case selector >= 13:
+		return 0xff
+	case selector == 12:
+		return 0x00
+	case selector == 11:
+		return signFillByte(inputBytes[7])
+	case selector == 10:
+		return signFillByte(inputBytes[5])
+	case selector == 9:
+		return signFillByte(inputBytes[3])
+	case selector == 8:
+		return signFillByte(inputBytes[1])
+	default:
+		return inputBytes[selector]
+	}
+}
+
+func signFillByte(value byte) byte {
+	if value&0x80 != 0 {
+		return 0xff
+	}
+
+	return 0x00
 }
 
 func (u *ALU) runVANDORB32(state emu.InstEmuState) {

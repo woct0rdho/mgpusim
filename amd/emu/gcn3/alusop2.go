@@ -37,6 +37,9 @@ func (u *ALU) runSOP2(state emu.InstEmuState) {
 		case "s_mul_i32":
 			u.runSMULI32(state)
 			return
+		case "s_mul_hi_u32":
+			u.runSMULHIU32(state)
+			return
 		}
 	}
 

@@ -52,6 +52,8 @@ func (u *ALU) runVOP2(state emu.InstEmuState) {
 		u.runVMULI32I24(state)
 	case 8:
 		u.runVMULU32U24(state)
+	case 9:
+		u.runVMULHIU32U24(state)
 	case 10:
 		u.runVMINF32(state)
 	case 11:
@@ -241,6 +243,22 @@ func (u *ALU) runVMULU32U24(state emu.InstEmuState) {
 		src1 := (uint32(state.ReadOperand(inst.Src1, i)) << 8) >> 8
 		dst := src0 * src1
 		state.WriteOperand(inst.Dst, i, uint64(dst))
+	}
+}
+
+func (u *ALU) runVMULHIU32U24(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint64(uint32(state.ReadOperand(inst.Src0, i)) & 0x00ff_ffff)
+		src1 := uint64(uint32(state.ReadOperand(inst.Src1, i)) & 0x00ff_ffff)
+		dst := (src0 * src1) >> 32
+		state.WriteOperand(inst.Dst, i, dst)
 	}
 }
 

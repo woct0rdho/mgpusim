@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 
 var fatbinObjectFlag = flag.String(
 	"fatbin-object",
-	"/home/wd/ComfyUI-FeatherOps/kernel/hip/build/mm_hip_fp16_ext/hip_kernel_fp16.cuda.o",
+	defaultComfyUIPath("kernel/hip/build/mm_hip_fp16_ext/hip_kernel_fp16.cuda.o"),
 	"Path to the host object that contains the embedded gfx1151 HIP fatbin.",
 )
 
@@ -372,6 +373,15 @@ func extractEmbeddedELF(filePath string) []byte {
 	}
 
 	panic("embedded ELF not found in .hip_fatbin")
+}
+
+func defaultComfyUIPath(relativePath string) string {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		panic(err)
+	}
+
+	return filepath.Join(homeDir, "ComfyUI-FeatherOps", relativePath)
 }
 
 func setHalfValue(buf []byte, elem int, value float32) {

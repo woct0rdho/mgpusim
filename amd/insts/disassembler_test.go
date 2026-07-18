@@ -499,6 +499,15 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal("v_or3_b32 v10, v19, v18, v23"))
 	})
 
+	It("should decode RDNA35 vop3a mad_i32_i24", func() {
+		buf := []byte{0x18, 0x00, 0x0a, 0xd6, 0x00, 0x9d, 0x59, 0x04}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("v_mad_i32_i24"))
+	})
+
 	It("should decode RDNA35 ds_store_b128", func() {
 		buf := []byte{0x00, 0x00, 0x7c, 0xdb, 0x1a, 0x01, 0x00, 0x00}
 

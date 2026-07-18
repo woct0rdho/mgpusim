@@ -3,120 +3,101 @@
 ## Goal
 
 - Run real `gfx1151` HIP kernels functionally in MGPUSim.
-- Prove FP16 first, then mixed precision.
-- After functional coverage is stable, build a timing model that is useful for bottleneck analysis.
+- Stabilize FP16 first, then mixed precision.
+- After functional coverage is trustworthy, build a timing model useful for bottleneck analysis.
 
 ## Target
 
 - GPU target: Radeon 8060S
 - ISA target: `gfx1151` / RDNA3.5
 - Execution mode: wave32
-- First kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
-- Next kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel.cu`
+- FP16 kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
+- Mixed kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel.cu`
 
-## Current Baseline
+## Current Status
 
-- Main bring-up harness: `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35`
-- The default `gfx1151` FP16 specialization now runs end to end in emulation.
-- The harness no longer only checks a zero-output smoke case; it now performs exact half-bit output verification.
-- The harness no longer hardcodes the default specialization's launch geometry; it now derives block size, grid shape, and chunking from the selected kernel specialization.
-- A repeatable FP16 regression matrix now exists at `amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`.
-- Immediate focus is now the next remaining FP16 widening blocker in the `repeat_m=2` family, then mixed precision.
+- The FP16 deterministic path is stable enough to run as a regression matrix.
+- The default mixed-precision configuration now runs end to end with deterministic validation.
+- The active primary frontier is broader mixed coverage beyond the default `fp8e4m3` path.
+- The remaining secondary FP16 expansion item is the first taller `repeat_m=2` family.
 
-## Verified Coverage
+## Verified FP16 Baseline
 
 - Default FP16 case with `-input-pattern zero` passes.
 - Default FP16 case with `-input-pattern checker` passes.
 - Default FP16 case with `-input-pattern checker -bias` passes.
 - Larger `32x64x32` multi-workgroup checker case passes.
-- Non-default `1,2,2,1,2,false,false` wide-N specialization passes with exact checker-pattern validation at `M=16, N=64, K=32`.
-- Non-default `1,1,4,1,2,false,false` specialization passes with exact checker-pattern validation at `M=16, N=32, K=64`.
-- The named FP16 regression matrix passes end to end.
-- The harness now pre-packs `B` into the kernel's expected layout and computes exact CPU-side expected outputs for comparison.
+- Non-default wide-N specialization `1,2,2,1,2,false,false` passes at `M=16, N=64, K=32`.
+- Non-default unroll-4 specialization `1,1,4,1,2,false,false` passes at `M=16, N=32, K=64`.
+- The repeatable FP16 regression matrix passes via `amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`.
 
-## Implemented Support Proven By The Current FP16 Path
+## Active Harnesses
 
-- RDNA3.5 live decode and printing for `VOP3P` needed by the FP16 kernel.
-- Emulation support for the live `VOP3P` subset currently exercised:
-  - `v_wmma_f32_16x16x16_f16`
-  - `v_pk_add_f16`
-- Additional live instruction gaps closed on this path:
-  - RDNA3.5 `v_cndmask_b32_e64`
-  - `v_and_or_b32`
-  - `v_or3_b32`
-  - RDNA3.5 `s_cselect_b32`
-- RDNA3.5 literal-bearing `VOP3a` decode now handles the emitted `v_and_or_b32` form used in widened FP16 kernels.
-- The verified FP16 path now covers the kernel launch path, global/LDS staging used by the baseline kernel, the live `VOPD` subset already exercised by that kernel, the WMMA loop body, and the packed FP16 epilogue used by the checked cases.
+- FP16 harness: `amd/tests/deterministic/mm_fp16_gfx1151`
+- FP16 regression matrix: `amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`
+- Mixed bring-up harness: `amd/tests/deterministic/scaled_mm_gfx1151`
+- The mixed harness now generates deterministic checker-pattern inputs and exact bf16 reference outputs.
 
-## Verification
+## Recently Closed Gaps
 
-- `go test ./amd/insts`
-- `go build ./amd/emu`
-- `go build ./amd/tests/deterministic/mm_fp16_gfx1151`
-- `golangci-lint run ./amd/insts --tests=false --timeout=10m`
-- `golangci-lint run ./amd/emu --tests=false --timeout=10m`
-- `golangci-lint run ./amd/tests/deterministic/mm_fp16_gfx1151 --timeout=10m`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker -bias`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker -m 32 -n 64 -k 32`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -kernel-config 1,2,2,1,2,false,false -m 16 -n 64 -k 32 -input-pattern checker`
-- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -kernel-config 1,1,4,1,2,false,false -m 16 -n 32 -k 64 -input-pattern checker`
-- `./amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`
+- `VOP3P` decode and execution for `v_wmma_f32_16x16x16_f16` and `v_pk_add_f16`
+- RDNA3.5 emitted control and ALU gaps now covered: `v_cndmask_b32_e64`, `v_bfe_u32`, `v_bfe_i32`, `v_perm_b32`, `v_lshl_add_u32`, `v_add_lshl_u32`, `v_and_or_b32`, `v_or3_b32`, `v_mul_hi_u32_u24`, `s_cselect_b32`, and `s_mul_hi_u32`
+- RDNA3.5 `v_mad_i32_i24` decode / execution alias at `VOP3a` opcode `522`
+- RDNA3.5 literal-bearing `VOP3a` decode now handles the emitted literal form used by widened kernels.
+- FP16 launch geometry is derived from the selected specialization rather than hardcoded.
+- The mixed harness validates the default config with deterministic checker inputs both with and without scale+bias.
 
-Known unrelated limitation:
+## Current Frontiers
 
-- `go test ./amd/emu` is still blocked by missing generated `MockPageTable` definitions in existing test files.
+### Mixed Precision
 
-## Known Gaps
+- Validated config: `1,1,2,1,2,false,false`
+- Verified run: checker pattern, no scale, no bias
+- Verified run: checker pattern with `-scale -bias`
+- Next mixed target: the same default shape with `use_fp8_e5m2=true`, then wider specialization coverage.
 
-- FP16 coverage now includes multiple non-default specializations, but taller `repeat_m=2` families are not yet promoted into the verified set.
-- `1,1,2,2,2,false,false` currently reaches an unimplemented `SOP2` opcode `22` after the `VOP3a` widening blockers were cleared.
-- Mixed-precision `gfx1151` kernels have not been run through the same end-to-end deterministic validation flow yet.
-- The current `gfx1151` timing model remains scaffolding, not a trustworthy RDNA3.5 performance model.
+### FP16 Follow-On
+
+- First taller FP16 family still blocked: `1,1,2,2,2,false,false`
+- Current blocker there: unimplemented `SOP2` opcode `22`
+- This is now secondary to broader mixed coverage, but still the next FP16 coverage expansion item.
 
 ## Next Concrete Steps
 
-### 1. Close the next FP16 widening blockers from real runs
+### 1. Broaden mixed coverage
 
 Work:
 
-- Map the new `SOP2` opcode `22` surfaced by `1,1,2,2,2,false,false` to the compiler-emitted instruction.
-- Implement the smallest scalar decode and emulation subset needed to advance the first `repeat_m=2` FP16 family.
-- Promote that family into the verified regression matrix if it validates.
+- Validate the same default specialization with `use_fp8_e5m2=true`.
+- If it fails, record the first live blocker with exact opcode, bytes, and PC.
+- If it passes, widen mixed coverage to the next emitted specialization family.
+
+Success criteria:
+
+- Mixed validation extends beyond the default `fp8e4m3` case and either exposes the next real blocker or validates another live specialization.
+
+### 2. Turn mixed bring-up into one validated case
+
+Work:
+
+- Keep `amd/tests/deterministic/scaled_mm_gfx1151` as the main mixed harness.
+- Preserve the validated default `fp8e4m3` case as a regression anchor while adding more coverage.
+
+Success criteria:
+
+- The validated default mixed case stays green while broader mixed coverage expands.
+
+### 3. Return to taller FP16 coverage
+
+Work:
+
+- Resume the `1,1,2,2,2,false,false` FP16 family after the mixed default path is less volatile.
+- Map `SOP2` opcode `22` to the emitted instruction and implement the minimum required support.
+- Add the first validated `repeat_m=2` case to the FP16 regression matrix.
 
 Success criteria:
 
 - At least one `repeat_m=2` FP16 family moves from blocker discovery into exact-checker validation.
-
-### 2. Start mixed-precision blocker discovery from a real kernel run
-
-Work:
-
-- Run the mixed-precision kernel family through the deterministic or external-HSACO path.
-- Record the first failing instruction or semantic gap with the opcode bytes and PC, rather than guessing from source.
-- Use that first real blocker to define the next bring-up slice.
-
-Likely early candidates:
-
-- `v_perm_b32`
-- `global_load_u16`
-- FP8 unpack path support
-
-Success criteria:
-
-- The first mixed-precision blocker is reproduced and documented in this plan.
-
-### 3. Bring up one fixed mixed-precision case
-
-Work:
-
-- Implement the smallest missing instruction and data-path subset needed for the first mixed-precision kernel slice.
-- Add deterministic validation for that fixed case, following the FP16 harness pattern.
-
-Success criteria:
-
-- One mixed-precision configuration runs end to end with deterministic validation.
 
 ## Longer-Term Milestones
 
@@ -133,6 +114,22 @@ Success criteria:
 3. Expose blocked reasons and utilization for bottleneck analysis.
 4. Calibrate against microkernels, then FP16, then mixed precision.
 
+## Verification
+
+- `go test ./amd/insts`
+- `go build ./amd/emu`
+- `golangci-lint run ./amd/insts --tests=false --timeout=10m`
+- `golangci-lint run ./amd/emu --tests=false --timeout=10m`
+- `golangci-lint run ./amd/tests/deterministic/mm_fp16_gfx1151 ./amd/tests/deterministic/scaled_mm_gfx1151 --timeout=10m`
+- `./amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`
+- `go run ./amd/tests/deterministic/scaled_mm_gfx1151 -arch rdna35`
+- `go run ./amd/tests/deterministic/scaled_mm_gfx1151 -arch rdna35 -scale -bias`
+
+## Constraints
+
+- `go test ./amd/emu` is still blocked by missing generated `MockPageTable` definitions in existing test files.
+- The current `gfx1151` timing model is scaffolding only and is not yet a trustworthy RDNA3.5 performance model.
+
 ## References
 
 - `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
@@ -144,4 +141,4 @@ Success criteria:
 
 - RDNA3.5 should not be implemented as "more CDNA3".
 - The compiler-emitted ISA matters more than source-level builtin lists.
-- Targeted builds and focused validation are currently more reliable than broad `go test` sweeps because some repository tests still depend on missing generated mocks.
+- Targeted builds and focused validation are more reliable than broad `go test` sweeps while unrelated mock-generation gaps remain.

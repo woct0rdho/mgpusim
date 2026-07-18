@@ -401,6 +401,25 @@ var _ = Describe("ALU", func() {
 		Expect(state.ReadOperand(state.inst.Dst, 0) & 0xffffffff).To(Equal(uint64(150)))
 	})
 
+	It("should run RDNA35 V_MAD_I32_I24 opcode alias", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.Opcode = 522
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Src2 = insts.NewVRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 3, 1)
+		state.exec = 1
+
+		writeVRegU32(state, 0, 0, int32ToBits(-10))
+		writeVRegU32(state, 0, 1, int32ToBits(-20))
+		writeVRegU32(state, 0, 2, int32ToBits(-50))
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0) & 0xffffffff).To(Equal(uint64(150)))
+	})
+
 	It("should run V_MAD_U32_U24", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP3a

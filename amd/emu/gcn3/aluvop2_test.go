@@ -152,6 +152,23 @@ var _ = Describe("ALU", func() {
 		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(2)))
 	})
 
+	It("should run V_MUL_HI_U32_U24", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP2
+		state.inst.Opcode = 9
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(1, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(2, 2, 1)
+		state.exec = 0x1
+
+		copy(state.vRegFile[0*256*4+0*4:], insts.Uint32ToBytes(0x00ffffff))
+		copy(state.vRegFile[0*256*4+1*4:], insts.Uint32ToBytes(0x00ffffff))
+
+		alu.Run(state)
+
+		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(Equal(uint32(0x0000fffe)))
+	})
+
 	It("should run V_MIN_F32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP2

@@ -1,0 +1,668 @@
+package main
+
+import (
+	"debug/elf"
+	"encoding/binary"
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
+	"github.com/sarchlab/mgpusim/v5/amd/driver"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/samples/runner"
+)
+
+var fatbinObjectFlag = flag.String(
+	"fatbin-object",
+	defaultComfyUIPath("kernel/hip/build/scaled_mm_hip_ext/hip_kernel.cuda.o"),
+	"Path to the host object that contains the embedded gfx1151 HIP fatbin.",
+)
+
+var hsacoPathFlag = flag.String(
+	"hsaco",
+	"",
+	"Optional path to an extracted HSACO file. If empty, extract from -fatbin-object.",
+)
+
+var kernelNameFlag = flag.String(
+	"kernel",
+	"_ZN12_GLOBAL__N_116scaled_mm_kernelILi1ELi1ELi2ELi1ELi2ELb0ELb0EEEvPK6__halfPKhPKNS_10bfloat16_tES8_PS6_lllii",
+	"Kernel symbol to launch.",
+)
+
+var kernelConfigFlag = flag.String(
+	"kernel-config",
+	"",
+	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,repeat_m,repeat_n,enable_a_wsgr,use_fp8_e5m2.",
+)
+
+var mFlag = flag.Int64("m", 16, "Matrix M dimension.")
+var nFlag = flag.Int64("n", 32, "Matrix N dimension.")
+var kFlag = flag.Int64("k", 32, "Matrix K dimension.")
+var hasScaleFlag = flag.Bool("scale", false, "Enable scale multiplication.")
+var hasBiasFlag = flag.Bool("bias", false, "Enable bias addition.")
+var inputPatternFlag = flag.String(
+	"input-pattern",
+	"checker",
+	"Input pattern: zero or checker.",
+)
+
+const (
+	kernelArgSize = 72
+	kWaveSize     = 32
+	kWmmaM        = 16
+	kWmmaN        = 16
+	kWmmaK        = 16
+	halfByteSize  = 2
+	bf16ByteSize  = 2
+)
+
+var kernelConfigPattern = regexp.MustCompile(
+	`scaled_mm_kernelILi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELb([01])ELb([01])E`,
+)
+
+type kernelConfig struct {
+	blockWarpsM int
+	blockWarpsN int
+	unrollK     int
+	repeatM     int
+	repeatN     int
+	enableAWSGR bool
+	useFP8E5M2  bool
+}
+
+func (c kernelConfig) blockM() int64 {
+	return int64(kWmmaM * c.blockWarpsM * c.repeatM)
+}
+
+func (c kernelConfig) blockN() int64 {
+	return int64(kWmmaN * c.blockWarpsN * c.repeatN)
+}
+
+func (c kernelConfig) chunkK() int64 {
+	return int64(kWmmaK * c.unrollK)
+}
+
+func (c kernelConfig) threadsPerBlock() uint16 {
+	return uint16(kWaveSize * c.blockWarpsM * c.blockWarpsN)
+}
+
+func (c kernelConfig) bDType() uint32 {
+	if c.useFP8E5M2 {
+		return 1
+	}
+
+	return 0
+}
+
+func (c kernelConfig) kernelSymbol() string {
+	return fmt.Sprintf(
+		"_ZN12_GLOBAL__N_116scaled_mm_kernelILi%dELi%dELi%dELi%dELi%dELb%dELb%dEEEv"+
+			"PK6__halfPKhPKNS_10bfloat16_tES8_PS6_lllii",
+		c.blockWarpsM,
+		c.blockWarpsN,
+		c.unrollK,
+		c.repeatM,
+		c.repeatN,
+		boolToInt(c.enableAWSGR),
+		boolToInt(c.useFP8E5M2),
+	)
+}
+
+func (c kernelConfig) String() string {
+	return fmt.Sprintf(
+		"%d,%d,%d,%d,%d,%t,%t",
+		c.blockWarpsM,
+		c.blockWarpsN,
+		c.unrollK,
+		c.repeatM,
+		c.repeatN,
+		c.enableAWSGR,
+		c.useFP8E5M2,
+	)
+}
+
+type kernelSelection struct {
+	name   string
+	config kernelConfig
+}
+
+type Benchmark struct {
+	driver  *driver.Driver
+	context *driver.Context
+	gpu     int
+
+	kernelName string
+	config     kernelConfig
+
+	hsaco *insts.KernelCodeObject
+
+	aData       []byte
+	bData       []byte
+	scaleData   []byte
+	biasData    []byte
+	outData     []byte
+	expectedOut []byte
+
+	useUnifiedMemory bool
+}
+
+var _ benchmarks.Benchmark = (*Benchmark)(nil)
+
+func NewBenchmark(driver *driver.Driver, selection kernelSelection) *Benchmark {
+	return &Benchmark{
+		driver:     driver,
+		context:    driver.Init(),
+		kernelName: selection.name,
+		config:     selection.config,
+	}
+}
+
+func (b *Benchmark) SelectGPU(gpus []int) {
+	if len(gpus) != 1 {
+		panic("scaled_mm_gfx1151 requires exactly one GPU")
+	}
+
+	b.gpu = gpus[0]
+}
+
+func (b *Benchmark) SetUnifiedMemory() {
+	b.useUnifiedMemory = true
+}
+
+func (b *Benchmark) Verify() {
+	for i := 0; i < len(b.outData); i += bf16ByteSize {
+		got := binary.LittleEndian.Uint16(b.outData[i : i+bf16ByteSize])
+		want := binary.LittleEndian.Uint16(b.expectedOut[i : i+bf16ByteSize])
+		if got == want {
+			continue
+		}
+
+		panic(fmt.Sprintf(
+			"unexpected output at bf16 %d: got %#04x (%g), want %#04x (%g)",
+			i/bf16ByteSize,
+			got,
+			bfloat16BitsToFloat32(got),
+			want,
+			bfloat16BitsToFloat32(want),
+		))
+	}
+}
+
+func (b *Benchmark) Run() {
+	b.driver.SelectGPU(b.context, b.gpu)
+	b.loadProgram()
+	b.initInputs()
+	b.exec()
+}
+
+func (b *Benchmark) loadProgram() {
+	if *hsacoPathFlag != "" {
+		b.hsaco = insts.LoadKernelCodeObjectFromFS(*hsacoPathFlag, b.kernelName)
+		return
+	}
+
+	elfBytes := extractEmbeddedELF(*fatbinObjectFlag)
+	b.hsaco = insts.LoadKernelCodeObjectFromBytes(elfBytes, b.kernelName)
+	if b.hsaco == nil {
+		panic(fmt.Sprintf("failed to load kernel code object %q", b.kernelName))
+	}
+	if b.hsaco.KernargSegmentByteSize != kernelArgSize {
+		panic(fmt.Sprintf(
+			"unexpected kernarg size: got %d want %d",
+			b.hsaco.KernargSegmentByteSize,
+			kernelArgSize,
+		))
+	}
+}
+
+func (b *Benchmark) initInputs() {
+	aElems := int(*mFlag * *kFlag)
+	bElems := int(*kFlag * *nFlag)
+	biasElems := int(*nFlag)
+	outElems := int(*mFlag * *nFlag)
+
+	b.aData = make([]byte, aElems*halfByteSize)
+	b.bData = make([]byte, bElems)
+	b.scaleData = make([]byte, bf16ByteSize)
+	b.biasData = make([]byte, biasElems*bf16ByteSize)
+	b.outData = make([]byte, outElems*bf16ByteSize)
+	b.expectedOut = make([]byte, outElems*bf16ByteSize)
+
+	switch *inputPatternFlag {
+	case "zero":
+		if *hasScaleFlag {
+			setBFloat16Value(b.scaleData, 0, 1.0)
+		}
+		return
+	case "checker":
+		b.initCheckerInputs(int(*mFlag), int(*nFlag), int(*kFlag))
+		return
+	default:
+		panic(fmt.Sprintf("unsupported input pattern %q", *inputPatternFlag))
+	}
+}
+
+type fp8Value struct {
+	bits  byte
+	value float32
+}
+
+var fp8E4M3Values = []fp8Value{
+	{bits: 0x38, value: 1.0},
+	{bits: 0xb8, value: -1.0},
+	{bits: 0x30, value: 0.5},
+	{bits: 0xb0, value: -0.5},
+	{bits: 0x3c, value: 1.5},
+	{bits: 0xbc, value: -1.5},
+}
+
+var fp8E5M2Values = []fp8Value{
+	{bits: 0x3c, value: 1.0},
+	{bits: 0xbc, value: -1.0},
+	{bits: 0x38, value: 0.5},
+	{bits: 0xb8, value: -0.5},
+	{bits: 0x3e, value: 1.5},
+	{bits: 0xbe, value: -1.5},
+}
+
+func (b *Benchmark) initCheckerInputs(m, n, k int) {
+	aVals := make([]float32, m*k)
+	bVals := make([]float32, k*n)
+	bBits := make([]byte, k*n)
+	biasVals := make([]float32, n)
+	scaleVal := float32(1.0)
+	if *hasScaleFlag {
+		scaleVal = 0.5
+		setBFloat16Value(b.scaleData, 0, scaleVal)
+	}
+
+	aPattern := []float32{1.0, -0.5, 0.75, -1.25}
+	for row := 0; row < m; row++ {
+		for kk := 0; kk < k; kk++ {
+			value := aPattern[(row+kk)%len(aPattern)]
+			aVals[row*k+kk] = value
+			setHalfValue(b.aData, row*k+kk, value)
+		}
+	}
+
+	fp8Pattern := fp8E4M3Values
+	if b.config.useFP8E5M2 {
+		fp8Pattern = fp8E5M2Values
+	}
+	for kk := 0; kk < k; kk++ {
+		for col := 0; col < n; col++ {
+			entry := fp8Pattern[(kk*3+col)%len(fp8Pattern)]
+			bVals[kk*n+col] = entry.value
+			bBits[kk*n+col] = entry.bits
+		}
+	}
+	b.packPrepackedB(bBits, n, k)
+
+	if *hasBiasFlag {
+		biasPattern := []float32{-0.25, 0.0, 0.25, 0.5}
+		for col := 0; col < n; col++ {
+			value := biasPattern[col%len(biasPattern)]
+			biasVals[col] = value
+			setBFloat16Value(b.biasData, col, value)
+		}
+	}
+
+	for row := 0; row < m; row++ {
+		for col := 0; col < n; col++ {
+			acc := float32(0)
+			for kk := 0; kk < k; kk++ {
+				acc += aVals[row*k+kk] * bVals[kk*n+col]
+			}
+
+			value := bfloat16BitsToFloat32(float32ToBFloat16Bits(acc * scaleVal))
+			if *hasBiasFlag {
+				value = bfloat16BitsToFloat32(float32ToBFloat16Bits(value + biasVals[col]))
+			}
+
+			setBFloat16Value(b.expectedOut, row*n+col, value)
+		}
+	}
+}
+
+func (b *Benchmark) packPrepackedB(bVals []byte, n, k int) {
+	for kkBase := 0; kkBase < k; kkBase += kWmmaK {
+		for col := 0; col < n; col++ {
+			for kk1 := 0; kk1 < kWmmaK; kk1++ {
+				dstElem := kkBase*n + col*kWmmaK + kk1
+				srcElem := (kkBase+kk1)*n + col
+				b.bData[dstElem] = bVals[srcElem]
+			}
+		}
+	}
+}
+
+func (b *Benchmark) exec() {
+	aPtr := b.allocateAndCopy(b.aData)
+	bPtr := b.allocateAndCopy(b.bData)
+	scalePtr := b.allocateAndCopy(b.scaleData)
+	biasPtr := b.allocateAndCopy(b.biasData)
+	outPtr := b.allocateOutput(uint64(len(b.outData)))
+	gridX := uint32(*nFlag / b.config.blockN())
+	gridY := uint32(*mFlag / b.config.blockM())
+	fmt.Printf(
+		"scaled_mm_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
+			"b_dtype=%d scale=%t bias=%t a=%#x (%dB) b=%#x (%dB) out=%#x (%dB)\n",
+		b.kernelName,
+		b.config,
+		gridX,
+		gridY,
+		b.config.threadsPerBlock(),
+		b.config.bDType(),
+		*hasScaleFlag,
+		*hasBiasFlag,
+		aPtr,
+		len(b.aData),
+		bPtr,
+		len(b.bData),
+		outPtr,
+		len(b.outData),
+	)
+
+	args := makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr)
+
+	b.driver.LaunchKernel(
+		b.context,
+		b.hsaco,
+		[3]uint32{gridX, gridY, 1},
+		[3]uint16{b.config.threadsPerBlock(), 1, 1},
+		args,
+	)
+
+	b.driver.MemCopyD2H(b.context, b.outData, outPtr)
+}
+
+func (b *Benchmark) allocateAndCopy(data []byte) driver.Ptr {
+	ptr := b.allocateOutput(uint64(len(data)))
+	b.driver.MemCopyH2D(b.context, ptr, data)
+	return ptr
+}
+
+func (b *Benchmark) allocateOutput(size uint64) driver.Ptr {
+	if b.useUnifiedMemory {
+		return b.driver.AllocateUnifiedMemory(b.context, size)
+	}
+
+	return b.driver.AllocateMemory(b.context, size)
+}
+
+func makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr driver.Ptr) []byte {
+	args := make([]byte, kernelArgSize)
+	binary.LittleEndian.PutUint64(args[0:8], uint64(aPtr))
+	binary.LittleEndian.PutUint64(args[8:16], uint64(bPtr))
+	binary.LittleEndian.PutUint64(args[16:24], uint64(scalePtr))
+	binary.LittleEndian.PutUint64(args[24:32], uint64(biasPtr))
+	binary.LittleEndian.PutUint64(args[32:40], uint64(outPtr))
+	binary.LittleEndian.PutUint64(args[40:48], uint64(*mFlag))
+	binary.LittleEndian.PutUint64(args[48:56], uint64(*nFlag))
+	binary.LittleEndian.PutUint64(args[56:64], uint64(*kFlag))
+	binary.LittleEndian.PutUint32(args[64:68], boolToInt(*hasScaleFlag))
+	binary.LittleEndian.PutUint32(args[68:72], boolToInt(*hasBiasFlag))
+	return args
+}
+
+func extractEmbeddedELF(filePath string) []byte {
+	file, err := elf.Open(filePath)
+	if err != nil {
+		panic(err)
+	}
+	defer file.Close()
+
+	section := file.Section(".hip_fatbin")
+	if section == nil {
+		panic(".hip_fatbin section not found")
+	}
+
+	data, err := section.Data()
+	if err != nil {
+		panic(err)
+	}
+
+	for i := 0; i+4 <= len(data); i++ {
+		if data[i] == 0x7f && data[i+1] == 'E' && data[i+2] == 'L' && data[i+3] == 'F' {
+			return data[i:]
+		}
+	}
+
+	panic("embedded ELF not found in .hip_fatbin")
+}
+
+func defaultComfyUIPath(relativePath string) string {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		panic(err)
+	}
+
+	return filepath.Join(homeDir, "ComfyUI-FeatherOps", relativePath)
+}
+
+func setBFloat16Value(buf []byte, elem int, value float32) {
+	offset := elem * bf16ByteSize
+	binary.LittleEndian.PutUint16(buf[offset:offset+bf16ByteSize], float32ToBFloat16Bits(value))
+}
+
+func setHalfValue(buf []byte, elem int, value float32) {
+	offset := elem * halfByteSize
+	binary.LittleEndian.PutUint16(buf[offset:offset+halfByteSize], float32ToHalfBits(value))
+}
+
+func bfloat16BitsToFloat32(bits uint16) float32 {
+	return math.Float32frombits(uint32(bits) << 16)
+}
+
+func float32ToBFloat16Bits(value float32) uint16 {
+	return uint16(math.Float32bits(value) >> 16)
+}
+
+func float32ToHalfBits(f float32) uint16 {
+	bits := math.Float32bits(f)
+	sign := uint16((bits >> 31) & 0x1)
+	exp := int((bits >> 23) & 0xff)
+	frac := bits & 0x7fffff
+
+	var halfExp uint16
+	var halfFrac uint16
+
+	switch {
+	case exp == 0:
+		halfExp = 0
+		halfFrac = 0
+	case exp == 0xff:
+		halfExp = 31
+		if frac != 0 {
+			halfFrac = 1
+		}
+	default:
+		newExp := exp - 127 + 15
+		switch {
+		case newExp >= 31:
+			halfExp = 31
+			halfFrac = 0
+		case newExp <= 0:
+			halfExp = 0
+			halfFrac = 0
+		default:
+			halfExp = uint16(newExp)
+			halfFrac = uint16(frac >> 13)
+		}
+	}
+
+	return (sign << 15) | (halfExp << 10) | halfFrac
+}
+
+func mustResolveKernelSelection() kernelSelection {
+	if *kernelConfigFlag != "" {
+		config, err := parseKernelConfigCSV(*kernelConfigFlag)
+		if err != nil {
+			panic(err)
+		}
+		if err := validateKernelConfig(config); err != nil {
+			panic(err)
+		}
+
+		return kernelSelection{
+			name:   config.kernelSymbol(),
+			config: config,
+		}
+	}
+
+	config, err := parseKernelConfigFromSymbol(*kernelNameFlag)
+	if err != nil {
+		panic(err)
+	}
+	if err := validateKernelConfig(config); err != nil {
+		panic(err)
+	}
+
+	return kernelSelection{
+		name:   *kernelNameFlag,
+		config: config,
+	}
+}
+
+func parseKernelConfigCSV(raw string) (kernelConfig, error) {
+	parts := strings.Split(raw, ",")
+	if len(parts) != 7 {
+		return kernelConfig{}, fmt.Errorf(
+			"invalid -kernel-config %q: want 7 comma-separated fields",
+			raw,
+		)
+	}
+
+	ints := make([]int, 5)
+	for i := range 5 {
+		value, err := strconv.Atoi(strings.TrimSpace(parts[i]))
+		if err != nil {
+			return kernelConfig{}, fmt.Errorf(
+				"invalid -kernel-config %q: field %d is not an integer: %w",
+				raw,
+				i,
+				err,
+			)
+		}
+		ints[i] = value
+	}
+
+	enableAWSGR, err := parseConfigBool(parts[5])
+	if err != nil {
+		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
+	}
+
+	useFP8E5M2, err := parseConfigBool(parts[6])
+	if err != nil {
+		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
+	}
+
+	return kernelConfig{
+		blockWarpsM: ints[0],
+		blockWarpsN: ints[1],
+		unrollK:     ints[2],
+		repeatM:     ints[3],
+		repeatN:     ints[4],
+		enableAWSGR: enableAWSGR,
+		useFP8E5M2:  useFP8E5M2,
+	}, nil
+}
+
+func parseKernelConfigFromSymbol(symbol string) (kernelConfig, error) {
+	matches := kernelConfigPattern.FindStringSubmatch(symbol)
+	if matches == nil {
+		return kernelConfig{}, fmt.Errorf(
+			"failed to derive launch config from kernel symbol %q; pass -kernel-config explicitly",
+			symbol,
+		)
+	}
+
+	ints := make([]int, 5)
+	for i := 0; i < 5; i++ {
+		value, err := strconv.Atoi(matches[i+1])
+		if err != nil {
+			return kernelConfig{}, fmt.Errorf(
+				"failed to parse kernel symbol %q field %d: %w",
+				symbol,
+				i,
+				err,
+			)
+		}
+		ints[i] = value
+	}
+
+	return kernelConfig{
+		blockWarpsM: ints[0],
+		blockWarpsN: ints[1],
+		unrollK:     ints[2],
+		repeatM:     ints[3],
+		repeatN:     ints[4],
+		enableAWSGR: matches[6] == "1",
+		useFP8E5M2:  matches[7] == "1",
+	}, nil
+}
+
+func validateKernelConfig(config kernelConfig) error {
+	if config.blockWarpsM <= 0 || config.blockWarpsN <= 0 ||
+		config.unrollK <= 0 || config.repeatM <= 0 || config.repeatN <= 0 {
+		return fmt.Errorf("kernel config %s must use positive integer fields", config)
+	}
+
+	return nil
+}
+
+func parseConfigBool(raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "0", "false":
+		return false, nil
+	case "1", "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("boolean field %q must be one of 0, 1, false, true", raw)
+	}
+}
+
+func boolToInt(value bool) uint32 {
+	if value {
+		return 1
+	}
+
+	return 0
+}
+
+func main() {
+	flag.Parse()
+	selection := mustResolveKernelSelection()
+	blockM := selection.config.blockM()
+	blockN := selection.config.blockN()
+	chunkK := selection.config.chunkK()
+
+	if selection.config.threadsPerBlock() > 1024 {
+		fmt.Fprintf(os.Stderr, "kernel config %s exceeds 1024 threads per block\n", selection.config)
+		os.Exit(2)
+	}
+
+	if *mFlag%blockM != 0 || *nFlag%blockN != 0 || *kFlag%chunkK != 0 {
+		fmt.Fprintf(
+			os.Stderr,
+			"M must be a multiple of %d, N of %d, and K of %d for kernel config %s\n",
+			blockM,
+			blockN,
+			chunkK,
+			selection.config,
+		)
+		os.Exit(2)
+	}
+
+	r := new(runner.Runner).Init()
+	b := NewBenchmark(r.Driver(), selection)
+	r.AddBenchmark(b)
+	r.Run()
+}
