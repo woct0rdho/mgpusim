@@ -41,6 +41,7 @@ type ComputeUnit struct {
 	InFlightInstFetch            []*InstFetchReqInfo
 	InFlightScalarMemAccess      []*ScalarMemAccessInfo
 	InFlightVectorMemAccess      []VectorMemAccessInfo
+	pendingVectorLoadCompletions []pendingVectorLoadCompletion
 	InFlightVectorMemAccessLimit int
 
 	shadowInFlightInstFetch       []*InstFetchReqInfo
@@ -74,6 +75,12 @@ type ComputeUnit struct {
 	WavefrontStateTracker      *WavefrontStateTracker
 	FrontendStateTracker       *FrontendStateTracker
 	SchedulerPopulationTracker *SchedulerPopulationTracker
+}
+
+type pendingVectorLoadCompletion struct {
+	wf        *wavefront.Wavefront
+	inst      *wavefront.Inst
+	remaining int
 }
 
 // Comp returns the component this middleware belongs to.
@@ -156,6 +163,7 @@ func (cu *ComputeUnit) runPipeline() bool {
 	madeProgress := false
 
 	if !cu.comp.State.IsPaused {
+		madeProgress = cu.advancePendingVectorLoadCompletions() || madeProgress
 		madeProgress = cu.BranchUnit.Run() || madeProgress
 		madeProgress = cu.ScalarUnit.Run() || madeProgress
 		madeProgress = cu.ScalarDecoder.Run() || madeProgress
@@ -170,6 +178,28 @@ func (cu *ComputeUnit) runPipeline() bool {
 		madeProgress = cu.Scheduler.Run() || madeProgress
 	}
 
+	return madeProgress
+}
+
+func (cu *ComputeUnit) advancePendingVectorLoadCompletions() bool {
+	madeProgress := false
+	remaining := cu.pendingVectorLoadCompletions[:0]
+
+	for _, completion := range cu.pendingVectorLoadCompletions {
+		if completion.remaining > 0 {
+			completion.remaining--
+		}
+
+		if completion.remaining > 0 {
+			remaining = append(remaining, completion)
+			continue
+		}
+
+		cu.finalizeVectorLoadCompletion(completion.wf, completion.inst, true)
+		madeProgress = true
+	}
+
+	cu.pendingVectorLoadCompletions = remaining
 	return madeProgress
 }
 
@@ -831,28 +861,94 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 	}
 
 	if cu.allTransactionsReturned(info.pending) {
-		wf.OutstandingVectorMemAccess--
-		if info.Inst.FormatType == insts.FLAT {
-			wf.OutstandingScalarMemAccess--
+		completionLatency := vmemCompletionLatency(
+			cu.comp.Spec().WavefrontSize,
+			info.Inst.Inst,
+		)
+		if info.IssuedAsync && completionLatency > 0 {
+			cu.pendingVectorLoadCompletions = append(
+				cu.pendingVectorLoadCompletions,
+				pendingVectorLoadCompletion{
+					wf:        wf,
+					inst:      info.Inst,
+					remaining: completionLatency,
+				},
+			)
+			return
 		}
-		cu.applyVectorLoadResultLatency(wf, info.Inst.Inst)
+
+		cu.finalizeVectorLoadCompletion(wf, info.Inst, info.IssuedAsync)
+	}
+}
+
+func (cu *ComputeUnit) finalizeVectorLoadCompletion(
+	wf *wavefront.Wavefront,
+	inst *wavefront.Inst,
+	issuedAsync bool,
+) {
+	if wf == nil || inst == nil {
+		return
 	}
 
-	// Coalesced responses can return out of order, so CanWaitForCoalesce (the
-	// last request generated) is not necessarily the last received. End the
-	// inst task and mark the data wait only once no transaction for this
-	// instruction is still in flight.
-	if !cu.hasInFlightVectorMemFor(info.Inst) {
-		cu.markInstDataReturned(info.Inst, "vmem")
-		cu.logInstTask(wf, info.Inst, true)
+	wf.OutstandingVectorMemAccess--
+	if inst.FormatType == insts.FLAT {
+		wf.OutstandingScalarMemAccess--
+	}
+	if wf.OutstandingVectorMemAccess <= 0 {
+		wf.OutstandingLoadDependentIntAddIssueCount = 0
+	}
+
+	if issuedAsync {
+		cu.clearVectorLoadPending(wf, inst.Inst)
+	}
+	cu.recordLastVectorLoadDst(wf, inst.Inst)
+	cu.applyVectorLoadResultLatency(wf, inst.Inst)
+	cu.markInstDataReturned(inst, "vmem")
+	cu.logInstTask(wf, inst, true)
+
+	if !issuedAsync {
 		cu.UpdatePCAndSetReady(wf)
-		if vectorMemUnit, ok := cu.VectorMemUnit.(*VectorMemoryUnit); ok {
-			vectorMemUnit.numInstInFlight--
-		}
+	}
+	if vectorMemUnit, ok := cu.VectorMemUnit.(*VectorMemoryUnit); ok {
+		vectorMemUnit.numInstInFlight--
 	}
 }
 
 func (cu *ComputeUnit) applyVectorLoadResultLatency(
+	wf *wavefront.Wavefront,
+	inst *insts.Inst,
+) {
+	cu.applyVectorLoadResultLatencyWithBase(
+		wf,
+		inst,
+		vmemResultReadyLatency(cu.comp.Spec().WavefrontSize, inst),
+	)
+}
+
+func (cu *ComputeUnit) applyVectorLoadResultLatencyWithBase(
+	wf *wavefront.Wavefront,
+	inst *insts.Inst,
+	baseLatency int,
+) {
+	if wf == nil || inst == nil || wf.ScoreboardData == nil {
+		return
+	}
+
+	sb, ok := wf.ScoreboardData.(*Scoreboard)
+	if !ok {
+		return
+	}
+
+	latency := baseLatency
+	latency += cu.additionalVectorLoadPeerLatency(wf, inst)
+	if latency <= 0 {
+		return
+	}
+
+	sb.MarkLoadBusy(inst, latency)
+}
+
+func (cu *ComputeUnit) markVectorLoadPending(
 	wf *wavefront.Wavefront,
 	inst *insts.Inst,
 ) {
@@ -865,13 +961,60 @@ func (cu *ComputeUnit) applyVectorLoadResultLatency(
 		return
 	}
 
-	latency := vmemResultReadyLatency(cu.comp.Spec().WavefrontSize, inst)
-	latency += cu.additionalVectorLoadPeerLatency(wf, inst)
-	if latency <= 0 {
+	sb.MarkPending(inst)
+}
+
+func (cu *ComputeUnit) clearVectorLoadPending(
+	wf *wavefront.Wavefront,
+	inst *insts.Inst,
+) {
+	if wf == nil || inst == nil || wf.ScoreboardData == nil {
 		return
 	}
 
-	sb.MarkBusy(inst, latency)
+	sb, ok := wf.ScoreboardData.(*Scoreboard)
+	if !ok {
+		return
+	}
+
+	sb.ClearPending(inst)
+}
+
+func (cu *ComputeUnit) recordLastVectorLoadDst(
+	wf *wavefront.Wavefront,
+	inst *insts.Inst,
+) {
+	if wf == nil || inst == nil || inst.Dst == nil || inst.Dst.Register == nil ||
+		!inst.Dst.Register.IsVReg() {
+		wf.HasLastVectorLoadDst = false
+		wf.LastVectorLoadDstBase = 0
+		wf.LastVectorLoadDstCount = 0
+		return
+	}
+
+	regCount := inst.Dst.RegCount
+	if regCount < 1 {
+		regCount = 1
+	}
+
+	wf.LastVectorLoadDstBase = inst.Dst.Register.RegIndex()
+	wf.LastVectorLoadDstCount = regCount
+	wf.HasLastVectorLoadDst = true
+}
+
+func (cu *ComputeUnit) shouldIssueVectorLoadAsynchronously(
+	wf *wavefront.Wavefront,
+	inst *insts.Inst,
+) bool {
+	if cu == nil || wf == nil || inst == nil {
+		return false
+	}
+
+	if wf.ScoreboardData == nil {
+		return false
+	}
+
+	return vmemCompletionLatency(cu.comp.Spec().WavefrontSize, inst) > 0
 }
 
 func (cu *ComputeUnit) additionalVectorLoadPeerLatency(
@@ -1245,6 +1388,7 @@ func (cu *ComputeUnit) flushCUBuffers() {
 	cu.InFlightInstFetch = nil
 	cu.InFlightScalarMemAccess = nil
 	cu.InFlightVectorMemAccess = nil
+	cu.pendingVectorLoadCompletions = nil
 }
 
 // markWfMilestone records a milestone on the wavefront task itself (TaskID

@@ -16,6 +16,7 @@ var _ = Describe("Scoreboard", func() {
 	Describe("Tick", func() {
 		It("should decrement all non-zero counters by 1", func() {
 			sb.VGPRBusyUntil[0] = 5
+			sb.VGPRLoadBusyUntil[1] = 4
 			sb.VGPRBusyUntil[10] = 1
 			sb.SGPRBusyUntil[3] = 3
 			sb.SCCBusyUntil = 2
@@ -25,6 +26,7 @@ var _ = Describe("Scoreboard", func() {
 			sb.Tick()
 
 			Expect(sb.VGPRBusyUntil[0]).To(Equal(4))
+			Expect(sb.VGPRLoadBusyUntil[1]).To(Equal(3))
 			Expect(sb.VGPRBusyUntil[10]).To(Equal(0))
 			Expect(sb.SGPRBusyUntil[3]).To(Equal(2))
 			Expect(sb.SCCBusyUntil).To(Equal(1))
@@ -125,9 +127,59 @@ var _ = Describe("Scoreboard", func() {
 		})
 	})
 
+	Describe("Pending load tracking", func() {
+		It("should block hazards on pending VGPR destinations", func() {
+			inst := insts.NewInst()
+			inst.Dst = insts.NewVRegOperand(0, 4, 4)
+			sb.MarkPending(inst)
+
+			use := insts.NewInst()
+			use.Src0 = insts.NewVRegOperand(0, 6, 1)
+
+			Expect(sb.HasHazard(use)).To(BeTrue())
+			Expect(sb.AnyVGPRBusy()).To(BeTrue())
+		})
+
+		It("should clear pending VGPR destinations after load completion", func() {
+			inst := insts.NewInst()
+			inst.Dst = insts.NewVRegOperand(0, 4, 4)
+			sb.MarkPending(inst)
+			sb.ClearPending(inst)
+
+			use := insts.NewInst()
+			use.Src0 = insts.NewVRegOperand(0, 6, 1)
+
+			Expect(sb.HasHazard(use)).To(BeFalse())
+			Expect(sb.AnyVGPRBusy()).To(BeFalse())
+		})
+	})
+
+	Describe("MarkLoadBusy", func() {
+		It("should mark multi-register load destinations busy", func() {
+			inst := insts.NewInst()
+			inst.Dst = insts.NewVRegOperand(0, 4, 4)
+
+			sb.MarkLoadBusy(inst, 6)
+
+			Expect(sb.VGPRLoadBusyUntil[4]).To(Equal(6))
+			Expect(sb.VGPRLoadBusyUntil[5]).To(Equal(6))
+			Expect(sb.VGPRLoadBusyUntil[6]).To(Equal(6))
+			Expect(sb.VGPRLoadBusyUntil[7]).To(Equal(6))
+		})
+	})
+
 	Describe("HasHazard", func() {
 		It("should return true when src reads a busy VGPR", func() {
 			sb.VGPRBusyUntil[3] = 10
+
+			inst := insts.NewInst()
+			inst.Src0 = insts.NewVRegOperand(0, 3, 1)
+
+			Expect(sb.HasHazard(inst)).To(BeTrue())
+		})
+
+		It("should return true when src reads a load-result-busy VGPR", func() {
+			sb.VGPRLoadBusyUntil[3] = 10
 
 			inst := insts.NewInst()
 			inst.Src0 = insts.NewVRegOperand(0, 3, 1)
@@ -246,6 +298,8 @@ var _ = Describe("Scoreboard", func() {
 	Describe("Clear", func() {
 		It("should reset all counters to 0", func() {
 			sb.VGPRBusyUntil[0] = 10
+			sb.VGPRLoadBusyUntil[2] = 4
+			sb.VGPRPending[1] = 1
 			sb.VGPRBusyUntil[100] = 5
 			sb.SGPRBusyUntil[50] = 3
 			sb.SCCBusyUntil = 7
@@ -255,6 +309,8 @@ var _ = Describe("Scoreboard", func() {
 			sb.Clear()
 
 			Expect(sb.VGPRBusyUntil[0]).To(Equal(0))
+			Expect(sb.VGPRLoadBusyUntil[2]).To(Equal(0))
+			Expect(sb.VGPRPending[1]).To(Equal(0))
 			Expect(sb.VGPRBusyUntil[100]).To(Equal(0))
 			Expect(sb.SGPRBusyUntil[50]).To(Equal(0))
 			Expect(sb.SCCBusyUntil).To(Equal(0))
@@ -270,6 +326,11 @@ var _ = Describe("Scoreboard", func() {
 
 		It("should return true when a VGPR is busy", func() {
 			sb.VGPRBusyUntil[5] = 3
+			Expect(sb.AnyBusy()).To(BeTrue())
+		})
+
+		It("should return true when a load-result VGPR is busy", func() {
+			sb.VGPRLoadBusyUntil[5] = 3
 			Expect(sb.AnyBusy()).To(BeTrue())
 		})
 
@@ -294,6 +355,22 @@ var _ = Describe("Scoreboard", func() {
 		})
 	})
 
+	Describe("AnyLoadBusy", func() {
+		It("should return true for a pending async load", func() {
+			sb.VGPRPending[0] = 1
+			Expect(sb.AnyLoadBusy()).To(BeTrue())
+		})
+
+		It("should return true for a post-vmcnt result-ready delay", func() {
+			sb.VGPRLoadBusyUntil[0] = 1
+			Expect(sb.AnyLoadBusy()).To(BeTrue())
+		})
+
+		It("should return false when no load result is outstanding", func() {
+			Expect(sb.AnyLoadBusy()).To(BeFalse())
+		})
+	})
+
 	Describe("GetScoreboardLatency", func() {
 		It("should return 4 for VALU FP32", func() {
 			inst := insts.NewInst()
@@ -301,6 +378,14 @@ var _ = Describe("Scoreboard", func() {
 			inst.InstName = "v_add_f32"
 
 			Expect(GetScoreboardLatency(inst)).To(Equal(4))
+		})
+
+		It("should return 5 for 32-bit integer vector add", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_add_nc_u32_e32"
+
+			Expect(GetScoreboardLatency(inst)).To(Equal(5))
 		})
 
 		It("should return 8 for VALU FP64", func() {
@@ -355,4 +440,5 @@ var _ = Describe("Scoreboard", func() {
 			Expect(GetScoreboardLatency(inst)).To(Equal(0))
 		})
 	})
+
 })

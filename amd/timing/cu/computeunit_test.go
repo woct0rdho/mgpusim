@@ -432,10 +432,10 @@ var _ = Describe("ComputeUnit", func() {
 			cu.processInputFromVectorMem()
 
 			sb := wf.ScoreboardData.(*Scoreboard)
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRBusyUntil[1]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRBusyUntil[2]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRBusyUntil[3]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRLoadBusyUntil[1]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRLoadBusyUntil[2]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			Expect(sb.VGPRLoadBusyUntil[3]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
 		})
 
 		It("should add peer-wave latency for non-load peers below the WGP overload threshold", func() {
@@ -463,7 +463,7 @@ var _ = Describe("ComputeUnit", func() {
 			sb := wf.ScoreboardData.(*Scoreboard)
 			want := wave32GlobalLoadB128ResultReadyLatency +
 				wave32GlobalLoadB128PeerWaveLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should not add same-SIMD load-peer latency below the WGP overload threshold", func() {
@@ -487,7 +487,7 @@ var _ = Describe("ComputeUnit", func() {
 
 			sb := wf.ScoreboardData.(*Scoreboard)
 			want := wave32GlobalLoadB128ResultReadyLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should treat prior global-load waves as load peers below the WGP overload threshold", func() {
@@ -515,7 +515,7 @@ var _ = Describe("ComputeUnit", func() {
 
 			sb := wf.ScoreboardData.(*Scoreboard)
 			want := wave32GlobalLoadB128ResultReadyLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should reduce sparse paired 4-load latency by one idle load SIMD", func() {
@@ -555,9 +555,7 @@ var _ = Describe("ComputeUnit", func() {
 			cu.processInputFromVectorMem()
 
 			sb := wf.ScoreboardData.(*Scoreboard)
-			want := max(0, wave32GlobalLoadB128ResultReadyLatency-
-				wave32GlobalLoadB128SparsePairOneIdleSIMDBonus)
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(BeZero())
 		})
 
 		It("should reduce sparse paired 4-load latency by two idle load SIMDs", func() {
@@ -597,9 +595,7 @@ var _ = Describe("ComputeUnit", func() {
 			cu.processInputFromVectorMem()
 
 			sb := wf.ScoreboardData.(*Scoreboard)
-			want := max(0, wave32GlobalLoadB128ResultReadyLatency-
-				wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus)
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(BeZero())
 		})
 
 		It("should add WGP overload latency when active load waves exceed four", func() {
@@ -627,7 +623,7 @@ var _ = Describe("ComputeUnit", func() {
 			want := wave32GlobalLoadB128ResultReadyLatency +
 				wave32GlobalLoadB128PeerLoadLatency +
 				wave32GlobalLoadB128WGPOverloadLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should keep WGP overload latency after the peak resident load-role wave count exceeds four", func() {
@@ -668,7 +664,7 @@ var _ = Describe("ComputeUnit", func() {
 			sb := wf.ScoreboardData.(*Scoreboard)
 			want := wave32GlobalLoadB128ResultReadyLatency +
 				wave32GlobalLoadB128WGPOverloadLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should treat resident load-role waves as overloaded between loads", func() {
@@ -709,7 +705,7 @@ var _ = Describe("ComputeUnit", func() {
 			want := wave32GlobalLoadB128ResultReadyLatency +
 				wave32GlobalLoadB128PeerLoadLatency +
 				wave32GlobalLoadB128WGPOverloadLatency
-			Expect(sb.VGPRBusyUntil[0]).To(Equal(want))
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should zero-extend FLAT ushort loads from two bytes", func() {

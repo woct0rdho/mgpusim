@@ -10,6 +10,7 @@ import (
 	"github.com/sarchlab/akita/v5/messaging"
 	"github.com/sarchlab/akita/v5/modeling"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 )
@@ -23,11 +24,21 @@ func TestSimulator(t *testing.T) {
 func setTestCUWavefrontSize(cu *ComputeUnit, size int) {
 	spec := cu.comp.Spec()
 	spec.WavefrontSize = size
-	cu.comp = modeling.NewBuilder[Spec, State, Resources]().
+	cu.comp = newTestCUComp(cu, spec, "CUTestWavefrontSize")
+}
+
+func setTestCUArchitecture(cu *ComputeUnit, architectureType arch.Type) {
+	spec := cu.comp.Spec()
+	spec.ArchitectureType = architectureType
+	cu.comp = newTestCUComp(cu, spec, "CUTestArchitecture")
+}
+
+func newTestCUComp(cu *ComputeUnit, spec Spec, name string) *Comp {
+	return modeling.NewBuilder[Spec, State, Resources]().
 		WithEngine(cu.engine).
 		WithFreq(spec.Freq).
 		WithSpec(spec).
-		Build("CUTestWavefrontSize")
+		Build(name)
 }
 
 func prepareGrid(co *insts.KernelCodeObject) *kernels.Grid {

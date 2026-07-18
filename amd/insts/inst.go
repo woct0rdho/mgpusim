@@ -78,6 +78,13 @@ type Inst struct {
 	ScratchVGPREnabled  bool
 	VMCNT               int
 	LKGMCNT             int
+	DepCtrHoldCnt       int
+	DepCtrSaSdst        int
+	DepCtrVaVdst        int
+	DepCtrVaSdst        int
+	DepCtrVaSsrc        int
+	DepCtrVaVcc         int
+	DepCtrVmVsrc        int
 
 	//Fields for SDWA extensions
 	IsSdwa    bool

@@ -79,6 +79,10 @@ func (u *SIMDUnit) IsIdle() bool {
 func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
 	cycleLeft := valuExecLatency(u.cu, wave.Inst(), u.NumSinglePrecisionUnit)
 	cycleLeft += u.additionalSameSIMDWMMAExecLatency(wave)
+	cycleLeft += additionalPostDepCtrLoadConsumerExecAdjustment(wave, wave.Inst())
+	if cycleLeft < 1 {
+		cycleLeft = 1
+	}
 
 	if u.scoreboardEnabled {
 		slot := &simdPipelineSlot{

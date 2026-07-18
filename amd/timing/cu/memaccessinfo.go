@@ -22,6 +22,7 @@ type VectorMemAccessInfo struct {
 	Write        *memprotocol.WriteReq
 	Wavefront    *wavefront.Wavefront
 	Inst         *wavefront.Inst
+	IssuedAsync  bool
 	ApplyPenalty bool
 	pending      *int
 	laneInfo     []vectorMemAccessLaneInfo

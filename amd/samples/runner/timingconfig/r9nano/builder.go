@@ -562,6 +562,10 @@ func (b *Builder) buildSAs() {
 			b.saNumSinglePrecisionUnits)
 	}
 
+	if b.archType == arch.RDNA35 {
+		saBuilder = saBuilder.WithVecMemInstPipelineStages(4)
+	}
+
 	if b.enableISADebugging {
 		saBuilder = saBuilder.WithISADebugging()
 	}

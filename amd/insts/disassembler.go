@@ -669,8 +669,23 @@ func (d *Disassembler) decodeSOPP(inst *Inst, buf []byte) error {
 	inst.SImm16 = NewIntOperand(0, int64(extractBits(bytes, 0, 15)))
 
 	if inst.InstName == "s_waitcnt" || inst.Opcode == 12 { // WAIT_CNT
-		inst.VMCNT = int(extractBits(uint32(inst.SImm16.IntValue), 0, 3))
-		inst.LKGMCNT = int(extractBits(uint32(inst.SImm16.IntValue), 8, 12))
+		waitcnt := uint32(inst.SImm16.IntValue)
+		if d.ArchType == arch.RDNA35 {
+			inst.VMCNT = int(extractBits(waitcnt, 10, 15))
+			inst.LKGMCNT = int(extractBits(waitcnt, 4, 9))
+		} else {
+			inst.VMCNT = int(extractBits(waitcnt, 0, 3))
+			inst.LKGMCNT = int(extractBits(waitcnt, 8, 12))
+		}
+	} else if inst.InstName == "s_waitcnt_depctr" {
+		depctr := uint32(inst.SImm16.IntValue)
+		inst.DepCtrSaSdst = int(extractBits(depctr, 0, 0))
+		inst.DepCtrVaVcc = int(extractBits(depctr, 1, 1))
+		inst.DepCtrVmVsrc = int(extractBits(depctr, 2, 4))
+		inst.DepCtrHoldCnt = int(extractBits(depctr, 7, 7))
+		inst.DepCtrVaSsrc = int(extractBits(depctr, 8, 8))
+		inst.DepCtrVaSdst = int(extractBits(depctr, 9, 11))
+		inst.DepCtrVaVdst = int(extractBits(depctr, 12, 15))
 	}
 
 	return nil

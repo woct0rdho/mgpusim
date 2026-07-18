@@ -153,8 +153,18 @@ func (u *ScalarUnit) executeSGetRegB32() {
 	inst := u.toExec.DynamicInst()
 	value := u.cu.comp.Spec().Freq.Cycle(u.cu.CurrentTime()) & shaderCycleCounterMask
 	u.toExec.WriteOperand(inst.Dst, 0, value)
+
 	u.toWrite = u.toExec
 	u.toExec = nil
+}
+
+func (u *ScalarUnit) completeWrite(wf *wavefront.Wavefront) {
+	if wf == nil {
+		return
+	}
+
+	u.cu.logInstTask(wf, wf.DynamicInst(), true)
+	u.cu.UpdatePCAndSetReady(wf)
 }
 
 func (u *ScalarUnit) executeSMEMInst() bool {
@@ -272,9 +282,7 @@ func (u *ScalarUnit) runWriteStage() bool {
 		return false
 	}
 
-	u.cu.logInstTask(u.toWrite, u.toWrite.DynamicInst(), true)
-
-	u.cu.UpdatePCAndSetReady(u.toWrite)
+	u.completeWrite(u.toWrite)
 
 	u.toWrite = nil
 	return true

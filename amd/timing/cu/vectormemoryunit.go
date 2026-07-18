@@ -1,6 +1,7 @@
 package cu
 
 import (
+	"hash/fnv"
 	"log"
 
 	"github.com/sarchlab/akita/v5/messaging"
@@ -336,6 +337,9 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 	wave *wavefront.Wavefront,
 ) bool {
 	transactions := u.coalescer.generateMemTransactions(wave)
+	asyncIssue := u.cu.shouldIssueVectorLoadAsynchronously(wave, wave.Inst())
+	reloadSig := u.globalLoadB128Signature(transactions)
+	hotReload := u.isHotGlobalLoadB128Reload(wave, transactions, reloadSig)
 
 	if len(transactions) == 0 {
 		u.cu.logInstTask(
@@ -348,9 +352,28 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 		return true
 	}
 
+	if hotReload {
+		return u.completeHotReloadGlobalLoadB128(wave, reloadSig)
+	}
+
 	if len(transactions)+len(u.cu.InFlightVectorMemAccess) >
 		u.cu.InFlightVectorMemAccessLimit {
 		return false
+	}
+
+	u.admitFlatLoadTransactions(wave, transactions, asyncIssue, reloadSig)
+	return true
+}
+
+func (u *VectorMemoryUnit) admitFlatLoadTransactions(
+	wave *wavefront.Wavefront,
+	transactions []VectorMemAccessInfo,
+	asyncIssue bool,
+	reloadSig uint64,
+) {
+	if isGlobalLoadB128Inst(wave.Inst()) {
+		wave.LastGlobalLoadB128Signature = reloadSig
+		wave.HasLastGlobalLoadB128Sig = true
 	}
 
 	// The in-flight vector-memory-access budget admitted this instruction's
@@ -367,24 +390,102 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 	wave.OutstandingVectorMemAccess++
 	wave.OutstandingScalarMemAccess++
 	u.cu.observeGlobalLoadB128Activity(wave)
+	if asyncIssue {
+		u.cu.markVectorLoadPending(wave, wave.Inst())
+	}
 	pending := len(transactions)
 
 	for i, t := range transactions {
 		t.pending = &pending
+		t.IssuedAsync = asyncIssue
 		u.cu.InFlightVectorMemAccess = append(u.cu.InFlightVectorMemAccess, t)
 		if i != len(transactions)-1 {
 			t.Read.CanWaitForCoalesce = true
 		}
 
-		lowModule := u.cu.comp.Resources().VectorMemModules.Find(
-			t.Read.Address)
+		lowModule := u.cu.comp.Resources().VectorMemModules.Find(t.Read.Address)
 		t.Read.Dst = lowModule
 		t.Read.Src = u.cu.vectorMemPort().AsRemote()
 		t.Read.PID = wave.PID()
 		u.transactionsWaiting = append(u.transactionsWaiting, t)
 	}
 
+	if asyncIssue {
+		u.cu.UpdatePCAndSetReady(wave)
+	}
+}
+
+func (u *VectorMemoryUnit) completeHotReloadGlobalLoadB128(
+	wave *wavefront.Wavefront,
+	reloadSig uint64,
+) bool {
+	readyLatency := hotGlobalLoadB128ReloadReadyLatency(wave)
+	wave.LastGlobalLoadB128Signature = reloadSig
+	wave.HasLastGlobalLoadB128Sig = true
+	u.cu.observeGlobalLoadB128Activity(wave)
+	u.cu.applyVectorLoadResultLatencyWithBase(
+		wave,
+		wave.Inst(),
+		readyLatency,
+	)
+	u.cu.logInstTask(wave, wave.DynamicInst(), true)
+	u.cu.UpdatePCAndSetReady(wave)
+	u.numInstInFlight--
 	return true
+}
+
+func hotGlobalLoadB128ReloadReadyLatency(wave *wavefront.Wavefront) int {
+	if wave != nil && wave.HasLastGlobalLoadB128IssueGap &&
+		wave.LastGlobalLoadB128IssueGap <=
+			wave32GlobalLoadB128RecentHotReloadMaxIssuedInsts {
+		return wave32GlobalLoadB128RecentHotReloadReadyLatency
+	}
+
+	return wave32GlobalLoadB128HotReloadReadyLatency
+}
+
+func (u *VectorMemoryUnit) isHotGlobalLoadB128Reload(
+	wave *wavefront.Wavefront,
+	transactions []VectorMemAccessInfo,
+	signature uint64,
+) bool {
+	if wave == nil || !isGlobalLoadB128Inst(wave.Inst()) || len(transactions) == 0 {
+		return false
+	}
+
+	if wave.OutstandingVectorMemAccess > 0 || wave.OutstandingScalarMemAccess > 0 {
+		return false
+	}
+
+	dstBase, ok := vregOperandBase(wave.Inst().Dst)
+	if !ok || !wave.HasLastVectorLoadDst || dstBase != wave.LastVectorLoadDstBase {
+		return false
+	}
+
+	dstCount := wave.Inst().Dst.RegCount
+	if dstCount < 1 {
+		dstCount = 1
+	}
+
+	return dstCount == wave.LastVectorLoadDstCount &&
+		wave.HasLastGlobalLoadB128Sig &&
+		wave.LastGlobalLoadB128Signature == signature
+}
+
+func (u *VectorMemoryUnit) globalLoadB128Signature(
+	transactions []VectorMemAccessInfo,
+) uint64 {
+	hasher := fnv.New64a()
+	_, _ = hasher.Write([]byte{byte(len(transactions))})
+	for _, txn := range transactions {
+		if txn.Read == nil {
+			continue
+		}
+		_, _ = hasher.Write(insts.Uint64ToBytes(txn.Read.Address))
+		_, _ = hasher.Write(insts.Uint64ToBytes(txn.Read.GetByteSize()))
+	}
+
+	return hasher.Sum64()
 }
 
 func (u *VectorMemoryUnit) executeFlatStore(

@@ -3,6 +3,7 @@ package cu
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -66,7 +67,33 @@ var _ = Describe("Branch Unit", func() {
 		Expect(bu.toRead).To(BeNil())
 
 		Expect(alu.wfExecuted).To(BeIdenticalTo(wave2))
-		Expect(wave3.InstBuffer).To(HaveLen(0))
+		Expect(wave3.InstBuffer).To(HaveLen(192))
+	})
+
+	It("should fast-complete RDNA35 branch instructions", func() {
+		setTestCUArchitecture(cu, arch.RDNA35)
+
+		wave := wavefront.NewWavefront(nil)
+		wave.State = wavefront.WfRunning
+		wave.InstBuffer = make([]byte, 128)
+		wave.InstBufferStartPC = 0x100
+		wave.SetPC(0x13C)
+
+		inst := wavefront.NewInst(insts.NewInst())
+		inst.FormatType = insts.SOPP
+		inst.ByteSize = 4
+		wave.SetDynamicInst(inst)
+
+		bu.toExec = wave
+
+		madeProgress := bu.Run()
+
+		Expect(madeProgress).To(BeTrue())
+		Expect(alu.wfExecuted).To(BeIdenticalTo(wave))
+		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.PC()).To(Equal(uint64(0x140)))
+		Expect(bu.toExec).To(BeNil())
+		Expect(bu.toWrite).To(BeNil())
 	})
 
 	It("should flush", func() {

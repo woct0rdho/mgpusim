@@ -1,6 +1,7 @@
 package cu
 
 import (
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -78,6 +79,11 @@ func (u *BranchUnit) runExecStage() bool {
 
 	if u.toWrite == nil {
 		u.alu.Run(u.toExec)
+		if u.hasRDNA35FastWriteback() {
+			u.completeWrite(u.toExec)
+			u.toExec = nil
+			return true
+		}
 
 		u.toWrite = u.toExec
 		u.toExec = nil
@@ -91,14 +97,34 @@ func (u *BranchUnit) runWriteStage() bool {
 		return false
 	}
 
-	u.cu.logInstTask(u.toWrite, u.toWrite.DynamicInst(), true)
-
-	u.toWrite.InstBuffer = nil
-	u.cu.UpdatePCAndSetReady(u.toWrite)
-	u.toWrite.InstBufferStartPC = u.toWrite.PC() & 0xffffffffffffffc0
+	u.completeWrite(u.toWrite)
 	u.toWrite = nil
 	u.isIdle = false
 	return true
+}
+
+func (u *BranchUnit) hasRDNA35FastWriteback() bool {
+	return u.cu != nil && u.cu.comp.Spec().ArchitectureType == arch.RDNA35
+}
+
+func (u *BranchUnit) completeWrite(wf *wavefront.Wavefront) {
+	if wf == nil {
+		return
+	}
+
+	u.cu.logInstTask(wf, wf.DynamicInst(), true)
+
+	wf.State = wavefront.WfReady
+	wf.SetPC(wf.PC() + uint64(wf.Inst().ByteSize))
+	if len(wf.InstBuffer) > 0 {
+		bufferEnd := wf.InstBufferStartPC + uint64(len(wf.InstBuffer))
+		if wf.PC() < wf.InstBufferStartPC || wf.PC() >= bufferEnd {
+			wf.InstBuffer = nil
+			wf.InstBufferStartPC = wf.PC() & 0xffffffffffffffc0
+		} else {
+			u.cu.removeStaleInstBuffer(wf)
+		}
+	}
 }
 
 // Flush clear the unit

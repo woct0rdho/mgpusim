@@ -44,6 +44,23 @@ var _ = Describe("GCN3 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal("s_waitcnt vmcnt(1) lgkmcnt(1)"))
 	})
 
+	It("should decode RDNA35 s_waitcnt_depctr depctr_va_vdst(0)", func() {
+		disassembler.SetArchitecture(arch.RDNA35)
+		buf := []byte{0x9f, 0x0f, 0x88, 0xbf}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("s_waitcnt_depctr"))
+		Expect(inst.DepCtrVaVdst).To(Equal(0))
+		Expect(inst.DepCtrSaSdst).To(Equal(1))
+		Expect(inst.DepCtrVaSdst).To(Equal(7))
+		Expect(inst.DepCtrVaSsrc).To(Equal(1))
+		Expect(inst.DepCtrVaVcc).To(Equal(1))
+		Expect(inst.DepCtrVmVsrc).To(Equal(7))
+		Expect(inst.DepCtrHoldCnt).To(Equal(1))
+	})
+
 	It("should decode D81A0004 00000210", func() {
 		buf := []byte{0x04, 0x00, 0x1A, 0xd8, 0x10, 0x02, 0x00, 0x00}
 
@@ -343,14 +360,14 @@ var _ = Describe("RDNA35 Disassembler", func() {
 	})
 
 	It("should decode RDNA35 s_waitcnt", func() {
-		buf := []byte{0x07, 0xfc, 0x89, 0xbf}
+		buf := []byte{0xf7, 0x03, 0x89, 0xbf}
 
 		inst, err := disassembler.Decode(buf)
 
 		Expect(err).To(BeNil())
 		Expect(inst.InstName).To(Equal("s_waitcnt"))
-		Expect(inst.VMCNT).To(Equal(7))
-		Expect(inst.LKGMCNT).To(Equal(28))
+		Expect(inst.VMCNT).To(Equal(0))
+		Expect(inst.LKGMCNT).To(Equal(63))
 	})
 
 	It("should decode RDNA35 s_setprio", func() {

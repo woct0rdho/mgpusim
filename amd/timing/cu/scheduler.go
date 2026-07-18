@@ -13,6 +13,8 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
+const waitCntDepCtrVaVdstLatency = 3
+
 // Scheduler does its job
 type Scheduler interface {
 	Run() bool
@@ -237,6 +239,10 @@ func (s *SchedulerImpl) DoIssue() bool {
 
 				if s.scoreboardEnabled && wf.ScoreboardData != nil {
 					latency := GetScoreboardLatency(wf.DynamicInst().Inst)
+					latency += additionalOutstandingLoadDependentIntAddLatency(
+						wf,
+						wf.DynamicInst().Inst,
+					)
 					if latency > 0 {
 						wf.ScoreboardData.(*Scoreboard).MarkBusy(
 							wf.DynamicInst().Inst, latency)
@@ -287,6 +293,8 @@ func (s *SchedulerImpl) getUnitToIssueTo(u insts.ExeUnit) SubComponent {
 
 // EvaluateInternalInst updates the status of the instruction being executed
 // in the scheduler.
+//
+//nolint:funlen
 func (s *SchedulerImpl) EvaluateInternalInst() bool {
 	if s.internalExecuting == nil {
 		return false
@@ -314,6 +322,12 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 			}
 		case instName == "s_waitcnt" || executing.Inst().Opcode == 12:
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
+		case instName == "s_waitcnt_vmcnt":
+			instProgress, instCompleted = s.evalSWaitCntVMCnt(executing)
+		case instName == "s_waitcnt_lgkmcnt":
+			instProgress, instCompleted = s.evalSWaitCntLGKMCnt(executing)
+		case instName == "s_waitcnt_expcnt", instName == "s_waitcnt_vscnt":
+			instProgress, instCompleted = s.evalSWaitCntNoOp(executing)
 		case instName == "s_waitcnt_depctr":
 			instProgress, instCompleted = s.evalSWaitCntDepCtr(executing)
 		case instName == "s_clause":
@@ -611,6 +625,47 @@ func (s *SchedulerImpl) evalSWaitCnt(
 	return false, false
 }
 
+func (s *SchedulerImpl) evalSWaitCntVMCnt(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	limit := 0
+	if wf.Inst().SImm16 != nil {
+		limit = int(uint16(wf.Inst().SImm16.IntValue))
+	}
+
+	if wf.OutstandingVectorMemAccess > limit {
+		return false, false
+	}
+
+	s.markMemDrained(wf, "s_waitcnt_vmcnt")
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) evalSWaitCntLGKMCnt(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	limit := 0
+	if wf.Inst().SImm16 != nil {
+		limit = int(uint16(wf.Inst().SImm16.IntValue))
+	}
+
+	if wf.OutstandingScalarMemAccess > limit {
+		return false, false
+	}
+
+	s.markMemDrained(wf, "s_waitcnt_lgkmcnt")
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) evalSWaitCntNoOp(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
 // markMemDrained records a "data" milestone on a wavefront's instruction task,
 // marking the moment the memory accesses it was waiting on have drained.
 func (s *SchedulerImpl) markMemDrained(wf *wavefront.Wavefront, what string) {
@@ -624,11 +679,43 @@ func (s *SchedulerImpl) markMemDrained(wf *wavefront.Wavefront, what string) {
 func (s *SchedulerImpl) evalSWaitCntDepCtr(
 	wf *wavefront.Wavefront,
 ) (madeProgress bool, instCompleted bool) {
+	usesOnlyVaVdst := false
 	if wf.ScoreboardData != nil {
 		sb := wf.ScoreboardData.(*Scoreboard)
-		if sb.AnyVGPRBusy() {
+		inst := wf.Inst()
+		usesOnlyVaVdst = inst.DepCtrHoldCnt == 1 &&
+			inst.DepCtrSaSdst == 1 &&
+			inst.DepCtrVaSdst == 7 &&
+			inst.DepCtrVaSsrc == 1 &&
+			inst.DepCtrVaVcc == 1 &&
+			inst.DepCtrVmVsrc == 7
+
+		if usesOnlyVaVdst && inst.DepCtrVaVdst == 0 {
+			if sb.AnyLoadBusy() {
+				wf.WaitCntDepCtrDelay = 0
+				return false, false
+			}
+		} else if sb.AnyVGPRBusy() {
+			wf.WaitCntDepCtrDelay = 0
 			return false, false
 		}
+	}
+
+	if usesOnlyVaVdst && wf.Inst().DepCtrVaVdst == 0 {
+		if wf.WaitCntDepCtrDelay == 0 {
+			wf.WaitCntDepCtrDelay = waitCntDepCtrVaVdstLatency
+			return false, false
+		}
+
+		wf.WaitCntDepCtrDelay--
+		if wf.WaitCntDepCtrDelay > 0 {
+			return false, false
+		}
+	}
+
+	wf.WaitCntDepCtrDelay = 0
+	if usesOnlyVaVdst && wf.Inst().DepCtrVaVdst == 0 && wf.HasLastVectorLoadDst {
+		wf.PostDepCtrLoadConsumerBonusCount = postDepCtrLoadConsumerBonusCount
 	}
 
 	s.cu.UpdatePCAndSetReady(wf)
@@ -696,6 +783,18 @@ func (s *SchedulerImpl) recordWaveIssue(wf *wavefront.Wavefront, inst *wavefront
 	case insts.ExeUnitScalar, insts.ExeUnitBranch, insts.ExeUnitSpecial:
 		wf.LastScalarIssueCycle = currentCycle
 		wf.HasScalarIssue = true
+	}
+
+	if isGlobalLoadB128Inst(inst.Inst) {
+		if wf.HasIssuedGlobalLoadB128 {
+			wf.LastGlobalLoadB128IssueGap = wf.IssuedInstsSinceLastGlobalLoadB128Issue
+			wf.HasLastGlobalLoadB128IssueGap = true
+		} else {
+			wf.HasLastGlobalLoadB128IssueGap = false
+		}
+		wf.IssuedInstsSinceLastGlobalLoadB128Issue = 0
+	} else if wf.HasIssuedGlobalLoadB128 {
+		wf.IssuedInstsSinceLastGlobalLoadB128Issue++
 	}
 
 	if wf.ActiveClauseLength > 0 {

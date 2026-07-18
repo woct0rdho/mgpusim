@@ -3,21 +3,25 @@ package cu
 import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
 const (
-	vmemCacheLineBytes                             = 64
-	defaultVMemUnderutilizationPenalty             = 4
-	defaultGlobalLoadB128Penalty                   = 2
-	wave32GlobalLoadB128Penalty                    = 12
-	globalStoreB128Penalty                         = 2
-	globalLoadU16Penalty                           = 1
-	wave32GlobalLoadB128ResultReadyLatency         = 8
-	wave32GlobalLoadB128PeerWaveLatency            = 48
-	wave32GlobalLoadB128PeerVMemLatency            = 16
-	wave32GlobalLoadB128PeerLoadLatency            = 16
-	wave32GlobalLoadB128PeerLoadInflightLatency    = 8
-	wave32GlobalLoadB128WGPOverloadLatency         = 192
-	wave32GlobalLoadB128SparsePairOneIdleSIMDBonus = 32
-	wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus = 13
-	genericGlobalVMemPenalty                       = 1
+	vmemCacheLineBytes                                = 64
+	defaultVMemUnderutilizationPenalty                = 4
+	defaultGlobalLoadB128Penalty                      = 2
+	wave32GlobalLoadB128Penalty                       = 12
+	wave32GlobalLoadB128CompletionLatency             = 179
+	wave32GlobalLoadB128HotReloadReadyLatency         = 8
+	wave32GlobalLoadB128RecentHotReloadReadyLatency   = 3
+	wave32GlobalLoadB128RecentHotReloadMaxIssuedInsts = 16
+	globalStoreB128Penalty                            = 2
+	globalLoadU16Penalty                              = 1
+	wave32GlobalLoadB128ResultReadyLatency            = 11
+	wave32GlobalLoadB128PeerWaveLatency               = 48
+	wave32GlobalLoadB128PeerVMemLatency               = 16
+	wave32GlobalLoadB128PeerLoadLatency               = 16
+	wave32GlobalLoadB128PeerLoadInflightLatency       = 8
+	wave32GlobalLoadB128WGPOverloadLatency            = 192
+	wave32GlobalLoadB128SparsePairOneIdleSIMDBonus    = 32
+	wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus    = 13
+	genericGlobalVMemPenalty                          = 1
 )
 
 func vmemMetricName(inst *insts.Inst) string {
@@ -99,6 +103,15 @@ func vmemResultReadyLatency(wavefrontSize int, inst *insts.Inst) int {
 	switch {
 	case isGlobalLoadB128Inst(inst) && wavefrontSize == 32:
 		return wave32GlobalLoadB128ResultReadyLatency
+	default:
+		return 0
+	}
+}
+
+func vmemCompletionLatency(wavefrontSize int, inst *insts.Inst) int {
+	switch {
+	case isGlobalLoadB128Inst(inst) && wavefrontSize == 32:
+		return wave32GlobalLoadB128CompletionLatency
 	default:
 		return 0
 	}

@@ -116,6 +116,25 @@ func TestVMemResultReadyLatency(t *testing.T) {
 	}
 }
 
+func TestVMemCompletionLatency(t *testing.T) {
+	t.Parallel()
+
+	if got, want := vmemCompletionLatency(
+		32,
+		newVMemTimingInst("flat_load_b128", 23),
+	), wave32GlobalLoadB128CompletionLatency; got != want {
+		t.Fatalf("vmemCompletionLatency(load_b128) = %d, want %d", got, want)
+	}
+
+	if got := vmemCompletionLatency(64, newVMemTimingInst("flat_load_b128", 23)); got != 0 {
+		t.Fatalf("vmemCompletionLatency(wave64 load_b128) = %d, want 0", got)
+	}
+
+	if got := vmemCompletionLatency(32, newVMemTimingInst("flat_store_b128", 29)); got != 0 {
+		t.Fatalf("vmemCompletionLatency(store_b128) = %d, want 0", got)
+	}
+}
+
 func newVMemTimingInst(name string, opcode insts.Opcode) *insts.Inst {
 	inst := insts.NewInst()
 	inst.InstName = name

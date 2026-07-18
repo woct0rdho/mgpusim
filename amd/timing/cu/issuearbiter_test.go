@@ -172,4 +172,5 @@ var _ = Describe("IssueArbiter", func() {
 
 		Expect(issueCandidate).To(BeEmpty())
 	})
+
 })

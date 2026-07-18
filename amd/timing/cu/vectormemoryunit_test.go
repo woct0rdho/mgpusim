@@ -26,6 +26,35 @@ func (c *fakeCoalescer) generateMemTransactions(
 	return c.toReturn
 }
 
+func newHotReloadTestWave() *wavefront.Wavefront {
+	wave := wavefront.NewWavefront(kernels.NewWavefront())
+	inst := wavefront.NewInst(insts.NewInst())
+	inst.Format = insts.FormatTable[insts.FLAT]
+	inst.Opcode = 23
+	inst.InstName = "flat_load_b128"
+	inst.ExeUnit = insts.ExeUnitVMem
+	inst.Segment = 0
+	inst.Dst = insts.NewVRegOperand(0, 20, 4)
+	wave.SetDynamicInst(inst)
+	wave.State = wavefront.WfRunning
+	wave.ScoreboardData = NewScoreboard()
+	return wave
+}
+
+func newGlobalLoadB128TestTransactions() []VectorMemAccessInfo {
+	transactions := make([]VectorMemAccessInfo, 2)
+	for i := range transactions {
+		transactions[i].Read = &memprotocol.ReadReq{
+			MsgMeta: messaging.MsgMeta{
+				ID: timing.GetIDGenerator().Generate(),
+			},
+			Address:        uint64(0x100 + i*64),
+			AccessByteSize: 64,
+		}
+	}
+	return transactions
+}
+
 var _ = Describe("Vector Memory Unit", func() {
 
 	var (
@@ -165,6 +194,61 @@ var _ = Describe("Vector Memory Unit", func() {
 		Expect(cu.InFlightVectorMemAccess[3].Write.CanWaitForCoalesce).
 			To(BeFalse())
 		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(4))
+	})
+
+	It("should bypass same-address hot reloads for wave32 global_load_b128", func() {
+		wave := newHotReloadTestWave()
+		setTestCUWavefrontSize(cu, 32)
+
+		transactions := newGlobalLoadB128TestTransactions()
+		wave.LastGlobalLoadB128Signature = vecMemUnit.globalLoadB128Signature(transactions)
+		wave.HasLastGlobalLoadB128Sig = true
+		wave.LastVectorLoadDstBase = 20
+		wave.LastVectorLoadDstCount = 4
+		wave.HasLastVectorLoadDst = true
+		coalescer.toReturn = transactions
+		vecMemUnit.postInstructionPipelineBuffer.PushTyped(
+			vectorMemInst{wavefront: wave})
+		vecMemUnit.numInstInFlight = 1
+
+		madeProgress := vecMemUnit.instToTransaction()
+
+		Expect(madeProgress).To(BeTrue())
+		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.OutstandingVectorMemAccess).To(Equal(0))
+		Expect(wave.OutstandingScalarMemAccess).To(Equal(0))
+		Expect(cu.InFlightVectorMemAccess).To(BeEmpty())
+		Expect(vecMemUnit.transactionsWaiting).To(BeEmpty())
+		sb := wave.ScoreboardData.(*Scoreboard)
+		Expect(sb.VGPRLoadBusyUntil[20]).To(Equal(
+			wave32GlobalLoadB128HotReloadReadyLatency,
+		))
+	})
+
+	It("should use a lower ready latency for a recent hot reload", func() {
+		wave := newHotReloadTestWave()
+		wave.HasLastGlobalLoadB128IssueGap = true
+		wave.LastGlobalLoadB128IssueGap = 4
+		setTestCUWavefrontSize(cu, 32)
+
+		transactions := newGlobalLoadB128TestTransactions()
+		wave.LastGlobalLoadB128Signature = vecMemUnit.globalLoadB128Signature(transactions)
+		wave.HasLastGlobalLoadB128Sig = true
+		wave.LastVectorLoadDstBase = 20
+		wave.LastVectorLoadDstCount = 4
+		wave.HasLastVectorLoadDst = true
+		coalescer.toReturn = transactions
+		vecMemUnit.postInstructionPipelineBuffer.PushTyped(
+			vectorMemInst{wavefront: wave})
+		vecMemUnit.numInstInFlight = 1
+
+		madeProgress := vecMemUnit.instToTransaction()
+
+		Expect(madeProgress).To(BeTrue())
+		sb := wave.ScoreboardData.(*Scoreboard)
+		Expect(sb.VGPRLoadBusyUntil[20]).To(Equal(
+			wave32GlobalLoadB128RecentHotReloadReadyLatency,
+		))
 	})
 
 	It("should add transactions to pipeline", func() {

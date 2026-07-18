@@ -5,11 +5,13 @@ import "github.com/sarchlab/mgpusim/v5/amd/insts"
 // Scoreboard tracks per-wavefront register availability for hazard detection.
 // Each entry stores the number of cycles until the register becomes available.
 type Scoreboard struct {
-	VGPRBusyUntil [256]int // cycle counter for each VGPR
-	SGPRBusyUntil [102]int // cycle counter for each SGPR
-	SCCBusyUntil  int
-	VCCBusyUntil  int
-	EXECBusyUntil int
+	VGPRBusyUntil     [256]int // cycle counter for each VGPR
+	VGPRLoadBusyUntil [256]int // post-vmcnt load-result-ready counters
+	VGPRPending       [256]int // outstanding async load dependencies
+	SGPRBusyUntil     [102]int // cycle counter for each SGPR
+	SCCBusyUntil      int
+	VCCBusyUntil      int
+	EXECBusyUntil     int
 }
 
 // NewScoreboard creates a new Scoreboard with all counters at zero.
@@ -22,6 +24,9 @@ func (s *Scoreboard) Tick() {
 	for i := range s.VGPRBusyUntil {
 		if s.VGPRBusyUntil[i] > 0 {
 			s.VGPRBusyUntil[i]--
+		}
+		if s.VGPRLoadBusyUntil[i] > 0 {
+			s.VGPRLoadBusyUntil[i]--
 		}
 	}
 
@@ -42,6 +47,16 @@ func (s *Scoreboard) Tick() {
 	if s.EXECBusyUntil > 0 {
 		s.EXECBusyUntil--
 	}
+}
+
+// MarkLoadBusy marks destination VGPRs as blocked by a post-vmcnt
+// load-result-ready latency.
+func (s *Scoreboard) MarkLoadBusy(inst *insts.Inst, latency int) {
+	if latency <= 0 {
+		return
+	}
+
+	s.markOperandLoadBusy(inst.Dst, latency)
 }
 
 // MarkBusy marks destination registers of the instruction as busy for the
@@ -68,6 +83,16 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	if instWritesEXEC(inst) {
 		s.EXECBusyUntil = max(s.EXECBusyUntil, latency)
 	}
+}
+
+// MarkPending marks destination VGPRs as blocked by an outstanding async load.
+func (s *Scoreboard) MarkPending(inst *insts.Inst) {
+	s.markOperandPending(inst.Dst)
+}
+
+// ClearPending clears one outstanding async-load dependency from destination VGPRs.
+func (s *Scoreboard) ClearPending(inst *insts.Inst) {
+	s.clearOperandPending(inst.Dst)
 }
 
 func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int) {
@@ -104,6 +129,71 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int) {
 		s.VCCBusyUntil = max(s.VCCBusyUntil, latency)
 	case insts.EXEC, insts.EXECLO, insts.EXECHI:
 		s.EXECBusyUntil = max(s.EXECBusyUntil, latency)
+	}
+}
+
+func (s *Scoreboard) markOperandLoadBusy(op *insts.Operand, latency int) {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return
+	}
+
+	reg := op.Register
+	if !reg.IsVReg() {
+		return
+	}
+
+	regCount := op.RegCount
+	if regCount < 1 {
+		regCount = 1
+	}
+
+	base := reg.RegIndex()
+	for i := 0; i < regCount && base+i < len(s.VGPRLoadBusyUntil); i++ {
+		s.VGPRLoadBusyUntil[base+i] = max(s.VGPRLoadBusyUntil[base+i], latency)
+	}
+}
+
+func (s *Scoreboard) markOperandPending(op *insts.Operand) {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return
+	}
+
+	reg := op.Register
+	if !reg.IsVReg() {
+		return
+	}
+
+	regCount := op.RegCount
+	if regCount < 1 {
+		regCount = 1
+	}
+
+	base := reg.RegIndex()
+	for i := 0; i < regCount && base+i < len(s.VGPRPending); i++ {
+		s.VGPRPending[base+i]++
+	}
+}
+
+func (s *Scoreboard) clearOperandPending(op *insts.Operand) {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return
+	}
+
+	reg := op.Register
+	if !reg.IsVReg() {
+		return
+	}
+
+	regCount := op.RegCount
+	if regCount < 1 {
+		regCount = 1
+	}
+
+	base := reg.RegIndex()
+	for i := 0; i < regCount && base+i < len(s.VGPRPending); i++ {
+		if s.VGPRPending[base+i] > 0 {
+			s.VGPRPending[base+i]--
+		}
 	}
 }
 
@@ -217,7 +307,8 @@ func (s *Scoreboard) operandHasHazard(op *insts.Operand) bool {
 	if reg.IsVReg() {
 		base := reg.RegIndex()
 		for i := 0; i < regCount && base+i < 256; i++ {
-			if s.VGPRBusyUntil[base+i] > 0 {
+			if s.VGPRBusyUntil[base+i] > 0 || s.VGPRLoadBusyUntil[base+i] > 0 ||
+				s.VGPRPending[base+i] > 0 {
 				return true
 			}
 		}
@@ -253,6 +344,16 @@ func (s *Scoreboard) AnyBusy() bool {
 			return true
 		}
 	}
+	for _, v := range s.VGPRLoadBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+	for _, v := range s.VGPRPending {
+		if v > 0 {
+			return true
+		}
+	}
 	for _, v := range s.SGPRBusyUntil {
 		if v > 0 {
 			return true
@@ -268,6 +369,33 @@ func (s *Scoreboard) AnyVGPRBusy() bool {
 			return true
 		}
 	}
+	for _, v := range s.VGPRLoadBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+	for _, v := range s.VGPRPending {
+		if v > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
+// AnyLoadBusy returns true if any async load destination still has either an
+// outstanding return or a post-vmcnt load-result-ready delay.
+func (s *Scoreboard) AnyLoadBusy() bool {
+	for _, v := range s.VGPRLoadBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+	for _, v := range s.VGPRPending {
+		if v > 0 {
+			return true
+		}
+	}
 
 	return false
 }
@@ -275,6 +403,8 @@ func (s *Scoreboard) AnyVGPRBusy() bool {
 // Clear resets all counters to 0.
 func (s *Scoreboard) Clear() {
 	s.VGPRBusyUntil = [256]int{}
+	s.VGPRLoadBusyUntil = [256]int{}
+	s.VGPRPending = [256]int{}
 	s.SGPRBusyUntil = [102]int{}
 	s.SCCBusyUntil = 0
 	s.VCCBusyUntil = 0

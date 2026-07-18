@@ -270,6 +270,65 @@ var _ = Describe("Scheduler", func() {
 		Expect(wf.State).To(Equal(wavefront.WfReady))
 	})
 
+	It("should add a small completion delay for depctr va_vdst waits", func() {
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_waitcnt_depctr"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().ByteSize = 4
+		wf.DynamicInst().DepCtrHoldCnt = 1
+		wf.DynamicInst().DepCtrSaSdst = 1
+		wf.DynamicInst().DepCtrVaSdst = 7
+		wf.DynamicInst().DepCtrVaSsrc = 1
+		wf.DynamicInst().DepCtrVaVcc = 1
+		wf.DynamicInst().DepCtrVmVsrc = 7
+		wf.DynamicInst().DepCtrVaVdst = 0
+		wf.ScoreboardData = NewScoreboard()
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		for i := 0; i < waitCntDepCtrVaVdstLatency; i++ {
+			scheduler.EvaluateInternalInst()
+			Expect(scheduler.internalExecuting).To(ContainElement(wf))
+			Expect(wf.State).To(Equal(wavefront.WfRunning))
+		}
+
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).NotTo(ContainElement(wf))
+		Expect(wf.State).To(Equal(wavefront.WfReady))
+	})
+
+	It("should not start depctr completion delay before load-ready clears", func() {
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_waitcnt_depctr"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().ByteSize = 4
+		wf.DynamicInst().DepCtrHoldCnt = 1
+		wf.DynamicInst().DepCtrSaSdst = 1
+		wf.DynamicInst().DepCtrVaSdst = 7
+		wf.DynamicInst().DepCtrVaSsrc = 1
+		wf.DynamicInst().DepCtrVaVcc = 1
+		wf.DynamicInst().DepCtrVmVsrc = 7
+		wf.DynamicInst().DepCtrVaVdst = 0
+		wf.ScoreboardData = NewScoreboard()
+		wf.ScoreboardData.(*Scoreboard).VGPRLoadBusyUntil[0] = 1
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(ContainElement(wf))
+		Expect(wf.WaitCntDepCtrDelay).To(Equal(0))
+
+		wf.ScoreboardData.(*Scoreboard).VGPRLoadBusyUntil[0] = 0
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(ContainElement(wf))
+		Expect(wf.WaitCntDepCtrDelay).To(Equal(waitCntDepCtrVaVdstLatency))
+	})
+
 	It("should treat single-wave barrier as nop", func() {
 		wg := new(wavefront.WorkGroup)
 		wf := wavefront.NewWavefront(kernels.NewWavefront())

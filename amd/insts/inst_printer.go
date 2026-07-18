@@ -191,11 +191,11 @@ func isBranchSOPP(i *Inst) bool {
 
 func (p *InstPrinter) waitcntOperandString(i *Inst) string {
 	operandStr := ""
-	if i.VMCNT != 15 {
+	if i.VMCNT != 15 && i.VMCNT != 63 {
 		operandStr += fmt.Sprintf(" vmcnt(%d)", i.VMCNT)
 	}
 
-	if i.LKGMCNT != 15 {
+	if i.LKGMCNT != 15 && i.LKGMCNT != 63 {
 		operandStr += fmt.Sprintf(" lgkmcnt(%d)", i.LKGMCNT)
 	}
 	return operandStr

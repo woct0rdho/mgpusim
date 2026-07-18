@@ -63,9 +63,17 @@ type Wavefront struct {
 
 	RegAccessor RegFileAccessor
 
-	OutstandingScalarMemAccess int
-	OutstandingVectorMemAccess int
-	HasIssuedGlobalLoadB128    bool
+	OutstandingScalarMemAccess              int
+	OutstandingVectorMemAccess              int
+	HasIssuedGlobalLoadB128                 bool
+	LastGlobalLoadB128Signature             uint64
+	HasLastGlobalLoadB128Sig                bool
+	IssuedInstsSinceLastGlobalLoadB128Issue int
+	LastGlobalLoadB128IssueGap              int
+	HasLastGlobalLoadB128IssueGap           bool
+	LastVectorLoadDstBase                   int
+	LastVectorLoadDstCount                  int
+	HasLastVectorLoadDst                    bool
 
 	// InFlightInsts counts this wavefront's instruction tasks currently in
 	// flight (issued but not yet completed). When it is zero the wavefront has
@@ -87,10 +95,13 @@ type Wavefront struct {
 
 	DelayALURules []DelayALURule
 
-	RecentVALUIssueCycles [4]uint64
-	RecentVALUIssueCount  int
-	LastScalarIssueCycle  uint64
-	HasScalarIssue        bool
+	RecentVALUIssueCycles                    [4]uint64
+	RecentVALUIssueCount                     int
+	LastScalarIssueCycle                     uint64
+	HasScalarIssue                           bool
+	WaitCntDepCtrDelay                       int
+	OutstandingLoadDependentIntAddIssueCount int
+	PostDepCtrLoadConsumerBonusCount         int
 }
 
 // DelayALURule describes when a future issued instruction may proceed.
