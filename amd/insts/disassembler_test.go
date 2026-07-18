@@ -341,6 +341,16 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal("s_set_inst_prefetch_distance 1"))
 	})
 
+	It("should decode RDNA35 s_mov_b64", func() {
+		buf := []byte{0x10, 0x01, 0x92, 0xbe}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("s_mov_b64"))
+		Expect(printer.Print(inst)).To(Equal("s_mov_b64 s[18:19], s[16:17]"))
+	})
+
 	It("should decode RDNA35 s_delay_alu", func() {
 		buf := []byte{0x01, 0x00, 0x87, 0xbf}
 
@@ -768,6 +778,52 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal(
 			"v_dual_mov_b32 v10, s1 :: v_dual_lshlrev_b32 v17, 1, v25",
 		))
+	})
+
+	It("should decode RDNA35 64-bit scalar comparison operands", func() {
+		buf := []byte{0x0e, 0x02, 0x10, 0xbf}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("s_cmp_eq_u64"))
+		Expect(inst.Src0.RegCount).To(Equal(2))
+		Expect(inst.Src1.RegCount).To(Equal(2))
+		Expect(printer.Print(inst)).To(Equal("s_cmp_eq_u64 s[14:15], s[2:3]"))
+	})
+
+	It("should decode RDNA35 wave32 signed 64-bit comparison destinations", func() {
+		buf := []byte{0x02, 0x00, 0x54, 0xd4, 0x0e, 0x04, 0x00, 0x02}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("v_cmp_gt_i64_e64"))
+		Expect(inst.Dst.RegCount).To(Equal(0))
+		Expect(inst.Src0.RegCount).To(Equal(2))
+		Expect(inst.Src1.RegCount).To(Equal(2))
+		Expect(printer.Print(inst)).To(Equal("v_cmp_gt_i64_e64 s2, s[14:15], s[2:3]"))
+	})
+
+	It("should decode RDNA35 v_xor_b32 VOP2", func() {
+		buf := []byte{0x15, 0x00, 0x00, 0x3a}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.FormatType).To(Equal(insts.VOP2))
+		Expect(printer.Print(inst)).To(Equal("v_xor_b32_e32 v0, s21, v0"))
+	})
+
+	It("should decode RDNA35 v_sub_co_u32", func() {
+		buf := []byte{0x12, 0x09, 0x01, 0xd7, 0x12, 0x03, 0x01, 0x02}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.FormatType).To(Equal(insts.VOP3b))
+		Expect(inst.InstName).To(Equal("v_sub_co_u32"))
+		Expect(printer.Print(inst)).To(Equal("v_sub_co_u32 v18, s9, v18, 1"))
 	})
 
 	It("should decode RDNA35 WMMA VOP3P", func() {

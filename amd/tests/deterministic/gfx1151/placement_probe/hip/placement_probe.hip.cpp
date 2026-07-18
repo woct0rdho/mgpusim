@@ -19,6 +19,9 @@ namespace {
 constexpr uint32_t kWaveSize = 32;
 constexpr uint32_t kWGX = 256;
 constexpr uint32_t kWavesPerWG = kWGX / kWaveSize;
+constexpr uint32_t kLoadElementsPerVector = 4;
+constexpr uint32_t kWMMAOpsPerRepeatGroup = 8;
+constexpr uint32_t kWMMAProductsPerOp = 16;
 constexpr uint32_t kLoadWaveMaskEnableBit = 0x80000000u;
 constexpr int kDefaultLoadWaveCount = -1;
 constexpr uint32_t kHWRegHWID1 = 0xF817u;
@@ -156,6 +159,24 @@ uint32_t loadWavesPerWorkgroup(
     default:
         return 0;
     }
+}
+
+float expectedOutput(
+    const size_t thread_id,
+    const uint32_t repeat_groups,
+    const uint32_t loads_per_group,
+    const LoadWMMADualwaveMode mode,
+    const uint32_t load_wave_count,
+    const uint32_t load_wave_mask)
+{
+    const uint32_t wave_in_wg = static_cast<uint32_t>((thread_id % kWGX) / kWaveSize);
+    if (waveRunsLoad(wave_in_wg, load_wave_count, load_wave_mask)) {
+        return static_cast<float>(repeat_groups * loads_per_group * kLoadElementsPerVector);
+    }
+    if (mode == kLoadWMMADualwaveModeLoadOnly) {
+        return 0.0f;
+    }
+    return static_cast<float>(repeat_groups * kWMMAOpsPerRepeatGroup * kWMMAProductsPerOp);
 }
 
 uint32_t encodeLoadWaveRanks(
@@ -503,6 +524,7 @@ int main(int argc, char** argv)
     const size_t snapshot_bytes = snapshot_count * sizeof(WavePlacementSnapshot);
 
     std::vector<uint32_t> host_in(in_elems, 1);
+    std::vector<float> host_out(thread_count, 0.0f);
     std::vector<WavePlacementSnapshot> host_snapshots(snapshot_count);
     uint32_t* device_in = nullptr;
     float* device_out = nullptr;
@@ -533,7 +555,48 @@ int main(int argc, char** argv)
         checkHip(hipDeviceSynchronize(), "hipDeviceSynchronize launch");
     }
 
+    checkHip(hipMemcpy(host_out.data(), device_out, out_bytes, hipMemcpyDeviceToHost), "hipMemcpyDtoH output");
     checkHip(hipMemcpy(host_snapshots.data(), device_snapshots, snapshot_bytes, hipMemcpyDeviceToHost), "hipMemcpyDtoH snapshots");
+
+    for (size_t thread_id = 0; thread_id < host_out.size(); ++thread_id) {
+        const float want = expectedOutput(
+            thread_id,
+            repeat_groups,
+            loads_per_group,
+            mode,
+            load_waves_per_wg,
+            load_wave_mask);
+        if (host_out[thread_id] != want) {
+            fail(
+                "unexpected output at thread " + std::to_string(thread_id) +
+                ": got " + std::to_string(host_out[thread_id]) +
+                ", want " + std::to_string(want));
+        }
+    }
+
+    for (uint32_t launch = 0; launch < launches; ++launch) {
+        for (uint32_t block = 0; block < grid_x; ++block) {
+            for (uint32_t wave = 0; wave < kWavesPerWG; ++wave) {
+                const auto& snapshot =
+                    host_snapshots[launch * (grid_x * kWavesPerWG) + block * kWavesPerWG + wave];
+                const uint32_t want_load = waveRunsLoad(wave, load_waves_per_wg, load_wave_mask) ? 1u : 0u;
+                if (snapshot.launch != launch || snapshot.block != block || snapshot.wave_in_wg != wave ||
+                    snapshot.is_load_wave != want_load) {
+                    fail(
+                        "unexpected snapshot metadata at launch " + std::to_string(launch) +
+                        " block " + std::to_string(block) + " wave " + std::to_string(wave));
+                }
+                if (snapshot.entry_hw_id1 != snapshot.mid_hw_id1 ||
+                    snapshot.entry_hw_id2 != snapshot.mid_hw_id2 ||
+                    snapshot.entry_hw_id1 != snapshot.exit_hw_id1 ||
+                    snapshot.entry_hw_id2 != snapshot.exit_hw_id2) {
+                    fail(
+                        "placement changed during launch " + std::to_string(launch) +
+                        " block " + std::to_string(block) + " wave " + std::to_string(wave));
+                }
+            }
+        }
+    }
 
     std::cout << "load_wmma_dualwave_scheduler placement probe\n"
               << "  mode: " << modeName(mode) << "\n"

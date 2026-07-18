@@ -722,6 +722,9 @@ func (d *Disassembler) decodeVOPC(inst *Inst, buf []byte) error {
 func (d *Disassembler) decodeSOPC(inst *Inst, buf []byte) error {
 	bytes := binary.LittleEndian.Uint32(buf)
 	inst.Src0, _ = d.getOperand(uint16(extractBits(bytes, 0, 7)))
+	if inst.SRC0Width == 64 {
+		inst.Src0.RegCount = 2
+	}
 	if inst.Src0.OperandType == LiteralConstant {
 		inst.ByteSize += 4
 		if len(buf) < 8 {
@@ -731,6 +734,9 @@ func (d *Disassembler) decodeSOPC(inst *Inst, buf []byte) error {
 	}
 
 	inst.Src1, _ = d.getOperand(uint16(extractBits(bytes, 8, 15)))
+	if inst.SRC1Width == 64 {
+		inst.Src1.RegCount = 2
+	}
 	if inst.Src1.OperandType == LiteralConstant {
 		inst.ByteSize += 4
 		if len(buf) < 8 {
@@ -747,7 +753,7 @@ func (d *Disassembler) isVOP3bOpcode(opcode Opcode) bool {
 	//}
 
 	switch opcode {
-	case 281, 282, 283, 284, 285, 286, 288, 480, 481, 766, 768:
+	case 281, 282, 283, 284, 285, 286, 288, 480, 481, 766, 768, 769:
 		return true
 	}
 

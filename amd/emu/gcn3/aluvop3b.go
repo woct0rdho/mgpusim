@@ -27,6 +27,8 @@ func (u *ALU) runVOP3B(state emu.InstEmuState) {
 		u.runVMADU64U32(state)
 	case 768:
 		u.runVADDU32VOP3b(state)
+	case 769:
+		u.runVSUBU32VOP3b(state)
 	case 285:
 		u.runVSUBBU32VOP3b(state)
 	case 286:

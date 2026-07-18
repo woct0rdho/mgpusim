@@ -109,7 +109,7 @@ type Benchmark struct {
 	parsedLoadMask    uint32
 	parsedValuMask    uint32
 	expectedChecksums [wavesPerWG]uint32
-	expectedLoadWaves [wavesPerWG]bool
+	expectedSinks     [wavesPerWG]uint32
 	loadWaveCount     int
 	encodedLoadRanks  uint32
 }
@@ -161,10 +161,10 @@ func NewBenchmark(driver *driver.Driver, consumer consumerMode, loadMask, valuMa
 	b.loadWaveCount = countMaskBits(loadMask)
 	b.encodedLoadRanks = encodeLoadWaveRanks(loadMask)
 	for wave := 0; wave < wavesPerWG; wave++ {
-		b.expectedLoadWaves[wave] = waveRunsLoad(wave, loadMask)
-		if b.expectedLoadWaves[wave] {
+		if waveRunsLoad(wave, loadMask) {
 			b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * uint32(*loadsPerGroupFlag) * 5
 		}
+		b.expectedSinks[wave] = expectedSink(wave, loadMask, valuMask)
 	}
 	return b
 }
@@ -190,10 +190,14 @@ func (b *Benchmark) Verify() {
 			))
 		}
 
-		cycleOffset := wave * uint64ByteSize
-		gotCycles := binary.LittleEndian.Uint64(b.waveCycles[cycleOffset : cycleOffset+uint64ByteSize])
-		if b.expectedLoadWaves[wave] && gotCycles == 0 {
-			panic(fmt.Sprintf("timed load wave %d reported zero cycles", wave))
+		gotSink := binary.LittleEndian.Uint32(b.waveSinks[checksumOffset : checksumOffset+uint32ByteSize])
+		if gotSink != b.expectedSinks[wave] {
+			panic(fmt.Sprintf(
+				"unexpected sink for wave %d: got %#x want %#x",
+				wave,
+				gotSink,
+				b.expectedSinks[wave],
+			))
 		}
 	}
 }
@@ -373,6 +377,34 @@ func inputElementCount(loadMask uint32) int {
 		return loadElementsPerVector
 	}
 	return count * loadElementsPerVector
+}
+
+func expectedSink(wave int, loadMask, valuMask uint32) uint32 {
+	sink := uint32(wave+1) * 0x9e3779b9
+	repeatGroups := uint32(*repeatGroupsFlag)
+	loadsPerGroup := uint32(*loadsPerGroupFlag)
+	preUseFillerOps := uint32(*preUseFillerOpsFlag)
+	postUseFillerOps := uint32(*postUseFillerOpsFlag)
+
+	if waveRunsLoad(wave, loadMask) {
+		return sink + repeatGroups*loadsPerGroup*(preUseFillerOps+postUseFillerOps)
+	}
+	if !waveRunsLoad(wave, valuMask) {
+		return sink
+	}
+
+	peerOps := preUseFillerOps + postUseFillerOps + 8
+	for group := uint32(0); group < repeatGroups; group++ {
+		for loadIdx := uint32(0); loadIdx < loadsPerGroup; loadIdx++ {
+			salt := (group+1)*0x85ebca6b ^ (loadIdx+1)*0xc2b2ae35
+			for i := uint32(0); i < peerOps; i++ {
+				sink ^= salt + i + 0x9e3779b9
+				sink = sink*1664525 + 1013904223
+			}
+		}
+	}
+
+	return sink
 }
 
 func consumerModeName(mode consumerMode) string {

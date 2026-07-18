@@ -511,4 +511,24 @@ var _ = Describe("ALU", func() {
 		Expect(state.EXEC()).To(Equal(uint64(0x5678)))
 	})
 
+	It("should treat RDNA35 S_SET_INST_PREFETCH_DISTANCE as a no-op", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPP
+		state.inst.Opcode = 4
+		state.inst.InstName = "s_set_inst_prefetch_distance"
+		state.inst.SImm16 = insts.NewIntOperand(0, 2)
+
+		state.SetPC(160)
+		state.SetSCC(0)
+		state.SetVCC(0x1234)
+		state.SetEXEC(0x5678)
+
+		alu.Run(state)
+
+		Expect(state.PC()).To(Equal(uint64(160)))
+		Expect(state.SCC()).To(Equal(uint8(0)))
+		Expect(state.VCC()).To(Equal(uint64(0x1234)))
+		Expect(state.EXEC()).To(Equal(uint64(0x5678)))
+	})
+
 })

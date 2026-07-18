@@ -171,14 +171,19 @@ func (m *cpMiddleware) processDriverInput() bool {
 	return true
 }
 
+func kernelLaunchInfo(req protocol.LaunchKernelReq) kernels.KernelLaunchInfo {
+	return kernels.KernelLaunchInfo{
+		CodeObject:    req.CodeObject,
+		Packet:        req.Packet,
+		PacketAddr:    req.PacketAddress,
+		WavefrontSize: req.WavefrontSize,
+		WGFilter:      req.WGFilter,
+	}
+}
+
 func (m *cpMiddleware) handleLaunchKernelReq(req protocol.LaunchKernelReq) {
 	gridBuilder := kernels.NewGridBuilder()
-	gridBuilder.SetKernel(kernels.KernelLaunchInfo{
-		CodeObject: req.CodeObject,
-		Packet:     req.Packet,
-		PacketAddr: req.PacketAddress,
-		WGFilter:   req.WGFilter,
-	})
+	gridBuilder.SetKernel(kernelLaunchInfo(req))
 
 	numWG := gridBuilder.NumWG()
 	if numWG == 0 {

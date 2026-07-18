@@ -74,6 +74,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 
 	// SOP1 instructions
 	d.addInstType(&InstType{"s_mov_b32", 0, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_mov_b64", 1, FormatTable[SOP1], 0, ExeUnitScalar, 64, 64, 0, 0, 0})
 	d.addInstType(&InstType{"s_bcnt0_i32_b32", 22, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"s_bcnt0_i32_b64", 23, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"s_bcnt1_i32_b32", 24, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
@@ -122,7 +123,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_ashrrev_i32_e32", 26, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_and_b32_e32", 27, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_or_b32_e32", 28, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
-	d.addInstType(&InstType{"v_subb_u32_e32", 29, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_xor_b32_e32", 29, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_add_nc_u32_e32", 37, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 
 	// VOP1 instructions
@@ -155,11 +156,11 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_mov_b16_e64", 412, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"v_cvt_f16_f32", 394, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"v_cmp_lt_u32_e64", 73, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
-	d.addInstType(&InstType{"v_cmp_lt_i64_e64", 81, FormatTable[VOP3a], 0, ExeUnitVALU, 64, 64, 64, 0, 64})
+	d.addInstType(&InstType{"v_cmp_lt_i64_e64", 81, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 64, 64, 0, 0})
 	d.addInstType(&InstType{"v_cmp_eq_u32_e64", 74, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_le_u32_e64", 75, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_gt_u32_e64", 76, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
-	d.addInstType(&InstType{"v_cmp_gt_i64_e64", 84, FormatTable[VOP3a], 0, ExeUnitVALU, 64, 64, 64, 0, 64})
+	d.addInstType(&InstType{"v_cmp_gt_i64_e64", 84, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 64, 64, 0, 0})
 	d.addInstType(&InstType{"v_cmp_ne_u32_e64", 77, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_ge_u32_e64", 78, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_lt_u32_e64", 201, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
@@ -195,7 +196,8 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_add_co_ci_u32_e64", 288, FormatTable[VOP3b], 0, ExeUnitVALU, 32, 32, 32, 32, 32})
 	d.addInstType(&InstType{"v_mad_u64_u32", 766, FormatTable[VOP3b], 0, ExeUnitVALU, 64, 32, 32, 64, 32})
 	d.addInstType(&InstType{"v_add_co_u32", 768, FormatTable[VOP3b], 0, ExeUnitVALU, 32, 32, 32, 0, 32})
+	d.addInstType(&InstType{"v_sub_co_u32", 769, FormatTable[VOP3b], 0, ExeUnitVALU, 32, 32, 32, 0, 32})
 
 	// SOPC instructions that differ from the legacy GCN numbering.
-	d.addInstType(&InstType{"s_cmp_eq_u64", 16, FormatTable[SOPC], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_cmp_eq_u64", 16, FormatTable[SOPC], 0, ExeUnitScalar, 0, 64, 64, 0, 0})
 }

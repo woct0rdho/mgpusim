@@ -129,6 +129,38 @@ uint32_t expectedLoadWaveChecksum(
     return repeatGroups * loadsPerGroup * 5u;
 }
 
+uint32_t expectedWaveSink(
+    const uint32_t wave,
+    const uint32_t repeatGroups,
+    const uint32_t loadsPerGroup,
+    const uint32_t preUseFillerOps,
+    const uint32_t postUseFillerOps,
+    const uint32_t loadMask,
+    const uint32_t valuMask)
+{
+    uint32_t sink = (wave + 1u) * 0x9e3779b9u;
+    if (waveSelected(wave, loadMask)) {
+        return sink + repeatGroups * loadsPerGroup * (preUseFillerOps + postUseFillerOps);
+    }
+    if (!waveSelected(wave, valuMask)) {
+        return sink;
+    }
+
+    const uint32_t peerOps = preUseFillerOps + postUseFillerOps + 8u;
+    for (uint32_t group = 0; group < repeatGroups; ++group) {
+        for (uint32_t loadIdx = 0; loadIdx < loadsPerGroup; ++loadIdx) {
+            const uint32_t salt =
+                (group + 1u) * 0x85ebca6bu ^ (loadIdx + 1u) * 0xc2b2ae35u;
+            for (uint32_t i = 0; i < peerOps; ++i) {
+                sink ^= salt + i + 0x9e3779b9u;
+                sink = sink * 1664525u + 1013904223u;
+            }
+        }
+    }
+
+    return sink;
+}
+
 bool isSupportedPreUseFillerOps(const uint32_t opCount)
 {
     switch (opCount) {
@@ -1263,15 +1295,32 @@ int main(int argc, char** argv)
             "hipMemcpyDtoH sinks");
 
         for (uint32_t wave = 0; wave < kWavesPerWG; ++wave) {
-            if (!waveSelected(wave, loadMask)) {
-                continue;
+            const bool isLoadWave = waveSelected(wave, loadMask);
+            const uint32_t wantChecksum = isLoadWave ? expectedChecksum : 0u;
+            if (hostChecksums[wave] != wantChecksum) {
+                fail(
+                    "unexpected checksum for wave " + std::to_string(wave) +
+                    ": got " + std::to_string(hostChecksums[wave]) +
+                    ", want " + std::to_string(wantChecksum));
             }
 
-            if (hostChecksums[wave] != expectedChecksum) {
+            const uint32_t wantSink = expectedWaveSink(
+                wave,
+                repeatGroups,
+                loadsPerGroup,
+                preUseFillerOps,
+                postUseFillerOps,
+                loadMask,
+                valuMask);
+            if (hostSinks[wave] != wantSink) {
                 fail(
-                    "unexpected checksum for load wave " + std::to_string(wave) +
-                    ": got " + std::to_string(hostChecksums[wave]) +
-                    ", want " + std::to_string(expectedChecksum));
+                    "unexpected sink for wave " + std::to_string(wave) +
+                    ": got " + std::to_string(hostSinks[wave]) +
+                    ", want " + std::to_string(wantSink));
+            }
+
+            if (!isLoadWave) {
+                continue;
             }
 
             if (hostCycles[wave] == 0) {

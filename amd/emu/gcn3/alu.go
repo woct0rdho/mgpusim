@@ -207,7 +207,8 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 		case "s_cbranch_execnz":
 			u.runSCBRANCHEXECNZ(state)
 			return
-		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu":
+		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu",
+			"s_set_inst_prefetch_distance":
 			return
 		}
 	}
