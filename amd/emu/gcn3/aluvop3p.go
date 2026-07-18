@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 const (
@@ -24,6 +25,12 @@ func (u *ALU) runVOP3P(state emu.InstEmuState) {
 	switch inst.InstName {
 	case "v_pk_add_f16":
 		u.runVPKAddF16(state)
+	case "v_fma_mix_f32":
+		u.runVFMAMixF32(state)
+	case "v_fma_mixlo_f16":
+		u.runVFMAMixF16(state, false)
+	case "v_fma_mixhi_f16":
+		u.runVFMAMixF16(state, true)
 	case "v_wmma_f32_16x16x16_f16":
 		u.runVWMMAF32_16x16x16F16W32(state)
 	default:
@@ -45,6 +52,100 @@ func (u *ALU) runVPKAddF16(state emu.InstEmuState) {
 			(uint32(float32ToFloat16(hi)) << 16)
 		state.WriteOperand(inst.Dst, lane, uint64(dst))
 	})
+}
+
+func (u *ALU) runVFMAMixF32(state emu.InstEmuState) {
+	inst := state.Inst()
+
+	forEachExecLane(state, func(lane int) {
+		result := mixedFMAResult(state, lane)
+		state.WriteOperand(inst.Dst, lane, uint64(math.Float32bits(result)))
+	})
+}
+
+func (u *ALU) runVFMAMixF16(state emu.InstEmuState, writeHigh bool) {
+	inst := state.Inst()
+
+	forEachExecLane(state, func(lane int) {
+		result := uint32(float32ToFloat16(mixedFMAResult(state, lane)))
+		dst := uint32(state.ReadOperand(inst.Dst, lane))
+		if writeHigh {
+			dst = (dst & 0x0000ffff) | (result << 16)
+		} else {
+			dst = (dst & 0xffff0000) | result
+		}
+		state.WriteOperand(inst.Dst, lane, uint64(dst))
+	})
+}
+
+func mixedFMAResult(state emu.InstEmuState, lane int) float32 {
+	inst := state.Inst()
+	src0 := mixedFMAInput(state, inst.Src0, lane, 0)
+	src1 := mixedFMAInput(state, inst.Src1, lane, 1)
+	src2 := mixedFMAInput(state, inst.Src2, lane, 2)
+	result := float32(math.FMA(float64(src0), float64(src1), float64(src2)))
+
+	if inst.Clamp {
+		result = max(0, min(1, result))
+	}
+
+	return result
+}
+
+func mixedFMAInput(
+	state emu.InstEmuState,
+	operand *insts.Operand,
+	lane int,
+	srcIndex int,
+) float32 {
+	inst := state.Inst()
+	bits := uint32(state.ReadOperand(operand, lane))
+
+	var value float32
+	if inst.OpSelHi&(1<<srcIndex) == 0 {
+		value = math.Float32frombits(bits)
+	} else {
+		half := uint16(bits)
+		if inst.OpSel&(1<<srcIndex) != 0 {
+			half = uint16(bits >> 16)
+		}
+		value = float16ToFloat32(half)
+	}
+
+	if mixedFMASourceAbs(inst, srcIndex) {
+		value = float32(math.Abs(float64(value)))
+	}
+	if mixedFMASourceNeg(inst, srcIndex) {
+		value = -value
+	}
+
+	return value
+}
+
+func mixedFMASourceAbs(inst *insts.Inst, srcIndex int) bool {
+	switch srcIndex {
+	case 0:
+		return inst.Src0Abs
+	case 1:
+		return inst.Src1Abs
+	case 2:
+		return inst.Src2Abs
+	default:
+		return false
+	}
+}
+
+func mixedFMASourceNeg(inst *insts.Inst, srcIndex int) bool {
+	switch srcIndex {
+	case 0:
+		return inst.Src0Neg
+	case 1:
+		return inst.Src1Neg
+	case 2:
+		return inst.Src2Neg
+	default:
+		return false
+	}
 }
 
 func (u *ALU) runVWMMAF32_16x16x16F16W32(state emu.InstEmuState) {

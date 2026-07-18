@@ -62,6 +62,7 @@ struct ScaledConfig {
     int repeat_n;
     bool enable_a_wsgr;
     bool use_fp8_e5m2;
+    bool output_fp16;
 };
 
 struct Fp8Value {
@@ -231,8 +232,9 @@ MMConfig parse_mm_config(const std::string& raw)
 ScaledConfig parse_scaled_config(const std::string& raw)
 {
     const auto parts = split_csv(raw);
-    if (parts.size() != 7) {
-        throw std::runtime_error("invalid scaled_mm -kernel-config: want 7 comma-separated fields");
+    if (parts.size() != 7 && parts.size() != 8) {
+        throw std::runtime_error(
+            "invalid scaled_mm -kernel-config: want 7 or 8 comma-separated fields");
     }
 
     ScaledConfig config{};
@@ -243,6 +245,7 @@ ScaledConfig parse_scaled_config(const std::string& raw)
     config.repeat_n = parse_int_field(parts[4], "repeat_n");
     config.enable_a_wsgr = parse_bool_field(parts[5]);
     config.use_fp8_e5m2 = parse_bool_field(parts[6]);
+    config.output_fp16 = parts.size() == 8 && parse_bool_field(parts[7]);
     return config;
 }
 
@@ -306,6 +309,15 @@ uint16_t float32_to_bfloat16_bits(const float value)
     return static_cast<uint16_t>(bits >> 16);
 }
 
+uint16_t float32_to_output_bits(const float value, const bool output_fp16)
+{
+    if (output_fp16) {
+        return float32_to_half_bits(value);
+    }
+
+    return float32_to_bfloat16_bits(value);
+}
+
 void put_uint64(std::vector<uint8_t>& buffer, const size_t offset, const uint64_t value)
 {
     std::memcpy(buffer.data() + offset, &value, sizeof(value));
@@ -342,7 +354,8 @@ std::string scaled_kernel_symbol(const ScaledConfig& config)
            << "ELi" << config.repeat_n
            << "ELb" << static_cast<int>(config.enable_a_wsgr)
            << "ELb" << static_cast<int>(config.use_fp8_e5m2)
-           << "EEEvPK6__halfPKhPKNS_10bfloat16_tES8_PS6_lllii";
+           << "ELb" << static_cast<int>(config.output_fp16)
+           << "EEEvPK6__halfPKhPKfPKtPtlllii";
     return stream.str();
 }
 
@@ -494,7 +507,7 @@ void launch_scaled_mm_oracle(const Options& opts)
 
     std::vector<uint16_t> a_data(a_elems, 0);
     std::vector<uint8_t> b_data(b_elems, 0);
-    std::vector<uint16_t> scale_data(1, 0);
+    std::vector<float> scale_data(1, 0.0f);
     std::vector<uint16_t> bias_data(bias_elems, 0);
     std::vector<uint16_t> out_data(out_elems, 0);
 
@@ -519,19 +532,20 @@ void launch_scaled_mm_oracle(const Options& opts)
         }
 
         if (opts.scale) {
-            scale_data[0] = float32_to_bfloat16_bits(0.5f);
+            scale_data[0] = 0.5f;
         }
 
         if (opts.bias) {
             const std::array<float, 4> bias_pattern{{-0.25f, 0.0f, 0.25f, 0.5f}};
             for (int64_t col = 0; col < opts.n; ++col) {
                 const float value = bias_pattern[static_cast<size_t>(col % bias_pattern.size())];
-                bias_data[static_cast<size_t>(col)] = float32_to_bfloat16_bits(value);
+                bias_data[static_cast<size_t>(col)] =
+                    float32_to_output_bits(value, config.output_fp16);
             }
         }
     } else if (opts.input_pattern == "zero") {
         if (opts.scale) {
-            scale_data[0] = float32_to_bfloat16_bits(1.0f);
+            scale_data[0] = 1.0f;
         }
     } else {
         throw std::runtime_error("unsupported input pattern: " + opts.input_pattern);
@@ -551,13 +565,17 @@ void launch_scaled_mm_oracle(const Options& opts)
 
     CHECK_HIP(hipMalloc(&d_a, a_data.size() * sizeof(uint16_t)));
     CHECK_HIP(hipMalloc(&d_b, b_data.size() * sizeof(uint8_t)));
-    CHECK_HIP(hipMalloc(&d_scale, scale_data.size() * sizeof(uint16_t)));
+    CHECK_HIP(hipMalloc(&d_scale, scale_data.size() * sizeof(float)));
     CHECK_HIP(hipMalloc(&d_bias, bias_data.size() * sizeof(uint16_t)));
     CHECK_HIP(hipMalloc(&d_out, out_data.size() * sizeof(uint16_t)));
 
     CHECK_HIP(hipMemcpy(d_a, a_data.data(), a_data.size() * sizeof(uint16_t), hipMemcpyHostToDevice));
     CHECK_HIP(hipMemcpy(d_b, b_data.data(), b_data.size() * sizeof(uint8_t), hipMemcpyHostToDevice));
-    CHECK_HIP(hipMemcpy(d_scale, scale_data.data(), scale_data.size() * sizeof(uint16_t), hipMemcpyHostToDevice));
+    CHECK_HIP(hipMemcpy(
+        d_scale,
+        scale_data.data(),
+        scale_data.size() * sizeof(float),
+        hipMemcpyHostToDevice));
     CHECK_HIP(hipMemcpy(d_bias, bias_data.data(), bias_data.size() * sizeof(uint16_t), hipMemcpyHostToDevice));
     CHECK_HIP(hipMemset(d_out, 0, out_data.size() * sizeof(uint16_t)));
 

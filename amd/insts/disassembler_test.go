@@ -792,6 +792,20 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal("v_pk_add_f16 v21, v25, v21"))
 	})
 
+	It("should decode RDNA35 mixed FMA half-output VOP3P instructions", func() {
+		lo, err := disassembler.Decode(
+			[]byte{0x0b, 0x00, 0x21, 0xcc, 0x00, 0x16, 0x02, 0x02},
+		)
+		Expect(err).To(BeNil())
+		Expect(printer.Print(lo)).To(Equal("v_fma_mixlo_f16 v11, s0, v11, 0"))
+
+		hi, err := disassembler.Decode(
+			[]byte{0x0b, 0x00, 0x22, 0xcc, 0x00, 0x18, 0x02, 0x02},
+		)
+		Expect(err).To(BeNil())
+		Expect(printer.Print(hi)).To(Equal("v_fma_mixhi_f16 v11, s0, v12, 0"))
+	})
+
 	It("should decode RDNA35 v_cndmask_b32_e64 remap", func() {
 		buf := []byte{0x17, 0x00, 0x01, 0xd5, 0x80, 0x02, 0x05, 0x00}
 

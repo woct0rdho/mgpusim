@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
@@ -30,14 +31,16 @@ var hsacoPathFlag = flag.String(
 
 var kernelNameFlag = flag.String(
 	"kernel",
-	"_ZN12_GLOBAL__N_116scaled_mm_kernelILi1ELi1ELi2ELi1ELi2ELb0ELb0EEEvPK6__halfPKhPKNS_10bfloat16_tES8_PS6_lllii",
+	"_ZN12_GLOBAL__N_116scaled_mm_kernelILi1ELi1ELi2ELi1ELi2ELb0ELb0ELb0EEEv"+
+		"PK6__halfPKhPKfPKtPtlllii",
 	"Kernel symbol to launch.",
 )
 
 var kernelConfigFlag = flag.String(
 	"kernel-config",
 	"",
-	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,repeat_m,repeat_n,enable_a_wsgr,use_fp8_e5m2.",
+	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,"+
+		"repeat_m,repeat_n,enable_a_wsgr,use_fp8_e5m2[,output_fp16].",
 )
 
 var mFlag = flag.Int64("m", 16, "Matrix M dimension.")
@@ -58,17 +61,18 @@ var hardwareOutputFlag = flag.String(
 )
 
 const (
-	kernelArgSize = 72
-	kWaveSize     = 32
-	kWmmaM        = 16
-	kWmmaN        = 16
-	kWmmaK        = 16
-	halfByteSize  = 2
-	bf16ByteSize  = 2
+	kernelArgSize  = 72
+	kWaveSize      = 32
+	kWmmaM         = 16
+	kWmmaN         = 16
+	kWmmaK         = 16
+	halfByteSize   = 2
+	outputByteSize = 2
+	scaleByteSize  = 4
 )
 
 var kernelConfigPattern = regexp.MustCompile(
-	`scaled_mm_kernelILi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELb([01])ELb([01])E`,
+	`scaled_mm_kernelILi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELb([01])ELb([01])ELb([01])E`,
 )
 
 type kernelConfig struct {
@@ -79,6 +83,7 @@ type kernelConfig struct {
 	repeatN     int
 	enableAWSGR bool
 	useFP8E5M2  bool
+	outputFP16  bool
 }
 
 func (c kernelConfig) blockM() int64 {
@@ -107,8 +112,8 @@ func (c kernelConfig) bDType() uint32 {
 
 func (c kernelConfig) kernelSymbol() string {
 	return fmt.Sprintf(
-		"_ZN12_GLOBAL__N_116scaled_mm_kernelILi%dELi%dELi%dELi%dELi%dELb%dELb%dEEEv"+
-			"PK6__halfPKhPKNS_10bfloat16_tES8_PS6_lllii",
+		"_ZN12_GLOBAL__N_116scaled_mm_kernelILi%dELi%dELi%dELi%dELi%d"+
+			"ELb%dELb%dELb%dEEEvPK6__halfPKhPKfPKtPtlllii",
 		c.blockWarpsM,
 		c.blockWarpsN,
 		c.unrollK,
@@ -116,12 +121,13 @@ func (c kernelConfig) kernelSymbol() string {
 		c.repeatN,
 		boolToInt(c.enableAWSGR),
 		boolToInt(c.useFP8E5M2),
+		boolToInt(c.outputFP16),
 	)
 }
 
 func (c kernelConfig) String() string {
 	return fmt.Sprintf(
-		"%d,%d,%d,%d,%d,%t,%t",
+		"%d,%d,%d,%d,%d,%t,%t,%t",
 		c.blockWarpsM,
 		c.blockWarpsN,
 		c.unrollK,
@@ -129,7 +135,16 @@ func (c kernelConfig) String() string {
 		c.repeatN,
 		c.enableAWSGR,
 		c.useFP8E5M2,
+		c.outputFP16,
 	)
+}
+
+func (c kernelConfig) outputTypeName() string {
+	if c.outputFP16 {
+		return "fp16"
+	}
+
+	return "bf16"
 }
 
 type kernelSelection = harness.KernelSelection[kernelConfig]
@@ -187,21 +202,23 @@ func (b *Benchmark) compareOutput(wantBytes []byte, wantLabel string) {
 		))
 	}
 
-	for i := 0; i < len(b.outData); i += bf16ByteSize {
-		got := binary.LittleEndian.Uint16(b.outData[i : i+bf16ByteSize])
-		want := binary.LittleEndian.Uint16(wantBytes[i : i+bf16ByteSize])
+	for i := 0; i < len(b.outData); i += outputByteSize {
+		got := binary.LittleEndian.Uint16(b.outData[i : i+outputByteSize])
+		want := binary.LittleEndian.Uint16(wantBytes[i : i+outputByteSize])
 		if got == want {
 			continue
 		}
 
 		panic(fmt.Sprintf(
-			"unexpected output at bf16 %d against %s: got %#04x (%g), want %#04x (%g)",
-			i/bf16ByteSize,
+			"unexpected %s output at element %d against %s: "+
+				"got %#04x (%g), want %#04x (%g)",
+			b.config.outputTypeName(),
+			i/outputByteSize,
 			wantLabel,
 			got,
-			bfloat16BitsToFloat32(got),
+			b.outputBitsToFloat32(got),
 			want,
-			bfloat16BitsToFloat32(want),
+			b.outputBitsToFloat32(want),
 		))
 	}
 }
@@ -231,15 +248,15 @@ func (b *Benchmark) initInputs() {
 
 	b.aData = make([]byte, aElems*halfByteSize)
 	b.bData = make([]byte, bElems)
-	b.scaleData = make([]byte, bf16ByteSize)
-	b.biasData = make([]byte, biasElems*bf16ByteSize)
-	b.outData = make([]byte, outElems*bf16ByteSize)
-	b.expectedOut = make([]byte, outElems*bf16ByteSize)
+	b.scaleData = make([]byte, scaleByteSize)
+	b.biasData = make([]byte, biasElems*outputByteSize)
+	b.outData = make([]byte, outElems*outputByteSize)
+	b.expectedOut = make([]byte, outElems*outputByteSize)
 
 	switch *inputPatternFlag {
 	case "zero":
 		if *hasScaleFlag {
-			setBFloat16Value(b.scaleData, 0, 1.0)
+			setFloat32Value(b.scaleData, 0, 1.0)
 		}
 		return
 	case "checker":
@@ -281,7 +298,7 @@ func (b *Benchmark) initCheckerInputs(m, n, k int) {
 	scaleVal := float32(1.0)
 	if *hasScaleFlag {
 		scaleVal = 0.5
-		setBFloat16Value(b.scaleData, 0, scaleVal)
+		setFloat32Value(b.scaleData, 0, scaleVal)
 	}
 
 	aPattern := []float32{1.0, -0.5, 0.75, -1.25}
@@ -311,7 +328,7 @@ func (b *Benchmark) initCheckerInputs(m, n, k int) {
 		for col := 0; col < n; col++ {
 			value := biasPattern[col%len(biasPattern)]
 			biasVals[col] = value
-			setBFloat16Value(b.biasData, col, value)
+			b.setOutputValue(b.biasData, col, value)
 		}
 	}
 
@@ -322,12 +339,12 @@ func (b *Benchmark) initCheckerInputs(m, n, k int) {
 				acc += aVals[row*k+kk] * bVals[kk*n+col]
 			}
 
-			value := bfloat16BitsToFloat32(float32ToBFloat16Bits(acc * scaleVal))
+			value := b.roundOutput(acc * scaleVal)
 			if *hasBiasFlag {
-				value = bfloat16BitsToFloat32(float32ToBFloat16Bits(value + biasVals[col]))
+				value = b.roundOutput(value + biasVals[col])
 			}
 
-			setBFloat16Value(b.expectedOut, row*n+col, value)
+			b.setOutputValue(b.expectedOut, row*n+col, value)
 		}
 	}
 }
@@ -355,7 +372,8 @@ func (b *Benchmark) exec() {
 	launch := harness.NewLaunchDims(gridX, gridY, 1, b.config.threadsPerBlock(), 1, 1)
 	fmt.Printf(
 		"scaled_mm_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
-			"b_dtype=%d scale=%t bias=%t hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
+			"b_dtype=%d output_dtype=%s scale=%t bias=%t "+
+			"hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"a=%#x (%dB) b=%#x (%dB) out=%#x (%dB)\n",
 		b.kernelName,
 		b.config,
@@ -363,6 +381,7 @@ func (b *Benchmark) exec() {
 		gridY,
 		b.config.threadsPerBlock(),
 		b.config.bDType(),
+		b.config.outputTypeName(),
 		*hasScaleFlag,
 		*hasBiasFlag,
 		b.hsaco.WIVgprCount,
@@ -405,9 +424,34 @@ func makeKernelArgs(aPtr, bPtr, scalePtr, biasPtr, outPtr driver.Ptr) []byte {
 	return args
 }
 
-func setBFloat16Value(buf []byte, elem int, value float32) {
-	offset := elem * bf16ByteSize
-	binary.LittleEndian.PutUint16(buf[offset:offset+bf16ByteSize], float32ToBFloat16Bits(value))
+func setFloat32Value(buf []byte, elem int, value float32) {
+	offset := elem * scaleByteSize
+	binary.LittleEndian.PutUint32(buf[offset:offset+scaleByteSize], math.Float32bits(value))
+}
+
+func (b *Benchmark) setOutputValue(buf []byte, elem int, value float32) {
+	offset := elem * outputByteSize
+	bits := float32ToBFloat16Bits(value)
+	if b.config.outputFP16 {
+		bits = float32ToHalfBits(value)
+	}
+	binary.LittleEndian.PutUint16(buf[offset:offset+outputByteSize], bits)
+}
+
+func (b *Benchmark) outputBitsToFloat32(bits uint16) float32 {
+	if b.config.outputFP16 {
+		return halfBitsToFloat32(bits)
+	}
+
+	return bfloat16BitsToFloat32(bits)
+}
+
+func (b *Benchmark) roundOutput(value float32) float32 {
+	if b.config.outputFP16 {
+		return halfBitsToFloat32(float32ToHalfBits(value))
+	}
+
+	return bfloat16BitsToFloat32(float32ToBFloat16Bits(value))
 }
 
 func setHalfValue(buf []byte, elem int, value float32) {
@@ -417,6 +461,35 @@ func setHalfValue(buf []byte, elem int, value float32) {
 
 func bfloat16BitsToFloat32(bits uint16) float32 {
 	return math.Float32frombits(uint32(bits) << 16)
+}
+
+func halfBitsToFloat32(h uint16) float32 {
+	sign := uint32(h>>15) & 0x1
+	exp := uint32(h>>10) & 0x1f
+	frac := uint32(h & 0x03ff)
+
+	var bits uint32
+	switch {
+	case exp == 0:
+		if frac == 0 {
+			bits = sign << 31
+			break
+		}
+
+		exp = 127 - 15 + 1
+		for frac&0x0400 == 0 {
+			frac <<= 1
+			exp--
+		}
+		frac &= 0x03ff
+		bits = (sign << 31) | (exp << 23) | (frac << 13)
+	case exp == 0x1f:
+		bits = (sign << 31) | 0x7f800000 | (frac << 13)
+	default:
+		bits = (sign << 31) | ((exp + (127 - 15)) << 23) | (frac << 13)
+	}
+
+	return math.Float32frombits(bits)
 }
 
 func float32ToBFloat16Bits(value float32) uint16 {
@@ -476,7 +549,17 @@ func mustResolveKernelSelection() kernelSelection {
 }
 
 func parseKernelConfigCSV(raw string) (kernelConfig, error) {
-	ints, fields, err := harness.ParseIntFields(raw, 5, 7)
+	parts := strings.Split(raw, ",")
+	if len(parts) == 7 {
+		raw += ",false"
+	} else if len(parts) != 8 {
+		return kernelConfig{}, fmt.Errorf(
+			"invalid -kernel-config %q: want 7 or 8 comma-separated fields",
+			raw,
+		)
+	}
+
+	ints, fields, err := harness.ParseIntFields(raw, 5, 8)
 	if err != nil {
 		return kernelConfig{}, err
 	}
@@ -491,6 +574,11 @@ func parseKernelConfigCSV(raw string) (kernelConfig, error) {
 		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
 	}
 
+	outputFP16, err := harness.ParseBool(fields[2])
+	if err != nil {
+		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
+	}
+
 	return kernelConfig{
 		blockWarpsM: ints[0],
 		blockWarpsN: ints[1],
@@ -499,6 +587,7 @@ func parseKernelConfigCSV(raw string) (kernelConfig, error) {
 		repeatN:     ints[4],
 		enableAWSGR: enableAWSGR,
 		useFP8E5M2:  useFP8E5M2,
+		outputFP16:  outputFP16,
 	}, nil
 }
 
@@ -533,6 +622,7 @@ func parseKernelConfigFromSymbol(symbol string) (kernelConfig, error) {
 		repeatN:     ints[4],
 		enableAWSGR: matches[6] == "1",
 		useFP8E5M2:  matches[7] == "1",
+		outputFP16:  matches[8] == "1",
 	}, nil
 }
 

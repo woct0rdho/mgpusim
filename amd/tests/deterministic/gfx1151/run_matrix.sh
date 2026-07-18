@@ -122,17 +122,28 @@ run_scaled_mm_cases() {
     local k=$4
 
     if [[ "$mode" == anchored ]]; then
-        local full_config="${config},false,false"
+        local bf16_config="${config},false,false,false"
         run_case \
-            "${full_config}-e4m3" \
-            -kernel-config "$full_config" \
+            "${bf16_config}-e4m3-bf16" \
+            -kernel-config "$bf16_config" \
             -m "$m" \
             -n "$n" \
             -k "$k"
 
+        local e5m2_config="${config},false,true,false"
         run_case \
-            "${full_config}-e4m3-scale-bias" \
-            -kernel-config "$full_config" \
+            "${e5m2_config}-e5m2-bf16-scale-bias" \
+            -kernel-config "$e5m2_config" \
+            -m "$m" \
+            -n "$n" \
+            -k "$k" \
+            -scale \
+            -bias
+
+        local fp16_config="${config},false,false,true"
+        run_case \
+            "${fp16_config}-e4m3-fp16-scale-bias" \
+            -kernel-config "$fp16_config" \
             -m "$m" \
             -n "$n" \
             -k "$k" \
@@ -144,27 +155,33 @@ run_scaled_mm_cases() {
     local bools=(false true)
     for enable_a_wsgr in "${bools[@]}"; do
         for use_fp8_e5m2 in "${bools[@]}"; do
-            local full_config="${config},${enable_a_wsgr},${use_fp8_e5m2}"
-            local fp8_name=e4m3
-            if [[ "$use_fp8_e5m2" == true ]]; then
-                fp8_name=e5m2
-            fi
+            for output_fp16 in "${bools[@]}"; do
+                local full_config="${config},${enable_a_wsgr},${use_fp8_e5m2},${output_fp16}"
+                local fp8_name=e4m3
+                if [[ "$use_fp8_e5m2" == true ]]; then
+                    fp8_name=e5m2
+                fi
+                local output_name=bf16
+                if [[ "$output_fp16" == true ]]; then
+                    output_name=fp16
+                fi
 
-            run_case \
-                "${full_config}-${fp8_name}" \
-                -kernel-config "$full_config" \
-                -m "$m" \
-                -n "$n" \
-                -k "$k"
+                run_case \
+                    "${full_config}-${fp8_name}-${output_name}" \
+                    -kernel-config "$full_config" \
+                    -m "$m" \
+                    -n "$n" \
+                    -k "$k"
 
-            run_case \
-                "${full_config}-${fp8_name}-scale-bias" \
-                -kernel-config "$full_config" \
-                -m "$m" \
-                -n "$n" \
-                -k "$k" \
-                -scale \
-                -bias
+                run_case \
+                    "${full_config}-${fp8_name}-${output_name}-scale-bias" \
+                    -kernel-config "$full_config" \
+                    -m "$m" \
+                    -n "$n" \
+                    -k "$k" \
+                    -scale \
+                    -bias
+            done
         done
     done
 }

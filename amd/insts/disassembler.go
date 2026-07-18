@@ -892,6 +892,13 @@ func (d *Disassembler) decodeVOP3P(inst *Inst, buf []byte) error {
 	inst.Neg = int(extractBits(bytesHi, 29, 31))
 	d.parseNeg(inst, inst.Neg)
 
+	if inst.Opcode >= 32 && inst.Opcode <= 34 {
+		// The VOP3P NEG_HI field acts as ABS for the mixed-precision FMA
+		// instructions.
+		inst.Abs = int(extractBits(bytesLo, 8, 10))
+		d.parseAbs(inst, inst.Abs)
+	}
+
 	inst.Src0, _ = d.getOperand(uint16(extractBits(bytesHi, 0, 8)))
 	d.setRegCountFromWidth(inst.Src0, inst.SRC0Width)
 

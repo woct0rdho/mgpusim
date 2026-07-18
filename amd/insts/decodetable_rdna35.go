@@ -183,6 +183,9 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 
 	// VOP3P instructions
 	d.addInstType(&InstType{"v_pk_add_f16", 15, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_fma_mix_f32", 32, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_fma_mixlo_f16", 33, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_fma_mixhi_f16", 34, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{
 		"v_wmma_f32_16x16x16_f16", 64, FormatTable[VOP3P],
 		0, ExeUnitVALU, 256, 256, 256, 256, 0,
