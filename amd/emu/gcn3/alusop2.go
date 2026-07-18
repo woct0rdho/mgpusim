@@ -11,6 +11,35 @@ import (
 //nolint:gocyclo,funlen
 func (u *ALU) runSOP2(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "s_lshl_b32":
+			u.runSLSHLB32(state)
+			return
+		case "s_lshl_b64":
+			u.runSLSHLB64(state)
+			return
+		case "s_lshr_b32":
+			u.runSLSHRB32(state)
+			return
+		case "s_lshr_b64":
+			u.runSLSHRB64(state)
+			return
+		case "s_ashr_i32":
+			u.runSASHRI32(state)
+			return
+		case "s_or_b32":
+			u.runSORB32(state)
+			return
+		case "s_cselect_b32":
+			u.runSCSELECTB32(state)
+			return
+		case "s_mul_i32":
+			u.runSMULI32(state)
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0:
 		u.runSADDU32(state)
@@ -58,6 +87,8 @@ func (u *ALU) runSOP2(state emu.InstEmuState) {
 		u.runSBFMB32(state)
 	case 36:
 		u.runSMULI32(state)
+	case 44:
+		u.runSMULHIU32(state)
 	case 38:
 		u.runSBFEI32(state)
 	default:
@@ -259,6 +290,20 @@ func (u *ALU) runSANDB64(state emu.InstEmuState) {
 	}
 }
 
+func (u *ALU) runSORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := state.ReadOperand(inst.Src0, 0)
+	src1 := state.ReadOperand(inst.Src1, 0)
+
+	dst := src0 | src1
+	state.WriteOperand(inst.Dst, 0, dst)
+	if dst != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
 func (u *ALU) runSORB64(state emu.InstEmuState) {
 	inst := state.Inst()
 	src0 := state.ReadOperand(inst.Src0, 0)
@@ -396,6 +441,14 @@ func (u *ALU) runSMULI32(state emu.InstEmuState) {
 	if src0 != 0 && dst/src0 != src1 {
 		state.SetSCC(1)
 	}
+}
+
+func (u *ALU) runSMULHIU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := state.ReadOperand(inst.Src0, 0)
+	src1 := state.ReadOperand(inst.Src1, 0)
+	result := src0 * src1
+	state.WriteOperand(inst.Dst, 0, result>>32)
 }
 
 func (u *ALU) runSBFEI32(state emu.InstEmuState) {

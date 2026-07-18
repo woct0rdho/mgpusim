@@ -55,6 +55,10 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVCmpLtF32VOP3a(state)
 	case 68: //0x44
 		u.runVCmpGtF32VOP3a(state)
+	case 74:
+		u.runVCmpEqU32VOP3a(state)
+	case 76:
+		u.runVCmpGtU32VOP3a(state)
 	case 78: // 0x41
 		u.runVCmpNltF32VOP3a(state)
 	case 193: // 0xC1
@@ -133,8 +137,18 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVASHRREVI64(state)
 	case 511:
 		u.runVADD3U32(state)
+	case 597:
+		u.runVADD3U32(state)
+	case 598:
+		u.runVLSHLORB32(state)
+	case 600:
+		u.runVOR3B32(state)
 	case 520:
 		u.runVLSHLADDU64(state)
+	case 812:
+		u.runVMULLOU32(state)
+	case 828:
+		u.runVLSHLREVB64(state)
 	default:
 		log.Panicf("Opcode %d for VOP3a format is not implemented", inst.Opcode)
 	}
@@ -528,6 +542,35 @@ func (u *ALU) runVADD3U32(state emu.InstEmuState) {
 		src1 := uint32(state.ReadOperand(inst.Src1, i))
 		src2 := uint32(state.ReadOperand(inst.Src2, i))
 		state.WriteOperand(inst.Dst, i, uint64(src0+src1+src2))
+	}
+}
+
+func (u *ALU) runVLSHLORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		shift := uint32(state.ReadOperand(inst.Src1, i)) & 0x1F
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)|src2))
+	}
+}
+
+func (u *ALU) runVOR3B32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0|src1|src2))
 	}
 }
 

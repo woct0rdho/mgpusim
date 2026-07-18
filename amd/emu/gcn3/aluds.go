@@ -8,6 +8,23 @@ import (
 
 func (u *ALU) runDS(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "ds_store_b16":
+			u.runDSWRITEB16(state)
+			return
+		case "ds_store_b16_d16_hi":
+			u.runDSWRITEB16D16HI(state)
+			return
+		case "ds_store_b128":
+			u.runDSWRITEB128(state)
+			return
+		case "ds_load_b128":
+			u.runDSREADB128(state)
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 13:
 		u.runDSWRITEB32(state)
@@ -83,6 +100,38 @@ func (u *ALU) runDSWRITEB8(state emu.InstEmuState) {
 		addr0 := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
 		data := state.ReadOperandBytes(inst.Data, i, 1)
 		lds[addr0] = data[0]
+	}
+}
+
+func (u *ALU) runDSWRITEB16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	lds := u.LDS()
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		data := state.ReadOperandBytes(inst.Data, i, 2)
+		copy(lds[addr:addr+2], data)
+	}
+}
+
+func (u *ALU) runDSWRITEB16D16HI(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	lds := u.LDS()
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		addr := uint32(state.ReadOperand(inst.Addr, i)) + inst.Offset0
+		data := state.ReadOperandBytes(inst.Data, i, 4)
+		copy(lds[addr:addr+2], data[2:4])
 	}
 }
 

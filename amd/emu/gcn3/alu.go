@@ -63,6 +63,10 @@ func (u *ALU) Run(state emu.InstEmuState) {
 		u.runVOP3B(state)
 	case insts.VOPC:
 		u.runVOPC(state)
+	case insts.VOPD:
+		u.runVOPD(state)
+	case insts.VOP3P:
+		u.runVOP3P(state)
 	case insts.FLAT:
 		u.runFlat(state)
 	case insts.SOPP:
@@ -71,6 +75,8 @@ func (u *ALU) Run(state emu.InstEmuState) {
 		u.runSOPK(state)
 	case insts.DS:
 		u.runDS(state)
+	case insts.MUBUF:
+		u.runMUBUF(state)
 	default:
 		log.Panicf("Inst format %s is not supported", inst.Format.FormatName)
 	}
@@ -144,9 +150,39 @@ func (u *ALU) runSLOADDWORDX16(state emu.InstEmuState) {
 	state.WriteOperandBytes(inst.Data, 0, buf)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo,funlen
 func (u *ALU) runSOPP(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "s_nop":
+			return
+		case "s_branch":
+			u.runSCBRANCH(state)
+			return
+		case "s_cbranch_scc0":
+			u.runSCBRANCHSCC0(state)
+			return
+		case "s_cbranch_scc1":
+			u.runSCBRANCHSCC1(state)
+			return
+		case "s_cbranch_vccz":
+			u.runSCBRANCHVCCZ(state)
+			return
+		case "s_cbranch_vccnz":
+			u.runSCBRANCHVCCNZ(state)
+			return
+		case "s_cbranch_execz":
+			u.runSCBRANCHEXECZ(state)
+			return
+		case "s_cbranch_execnz":
+			u.runSCBRANCHEXECNZ(state)
+			return
+		case "s_waitcnt", "s_setprio", "s_clause", "s_delay_alu":
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0: // S_NOP
 	// Do nothing
@@ -171,6 +207,15 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 	default:
 		log.Panicf("Opcode %d for SOPP format is not implemented", inst.Opcode)
 	}
+}
+
+func (u *ALU) runMUBUF(state emu.InstEmuState) {
+	inst := state.Inst()
+	if inst.InstName == "buffer_gl0_inv" {
+		return
+	}
+
+	log.Panicf("Opcode %d for MUBUF format is not implemented", inst.Opcode)
 }
 
 func (u *ALU) runSCBRANCH(state emu.InstEmuState) {

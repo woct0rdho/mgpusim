@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 
 	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
@@ -35,6 +36,11 @@ var mFlag = flag.Int64("m", 16, "Matrix M dimension.")
 var nFlag = flag.Int64("n", 32, "Matrix N dimension.")
 var kFlag = flag.Int64("k", 32, "Matrix K dimension.")
 var hasBiasFlag = flag.Bool("bias", false, "Enable bias addition.")
+var inputPatternFlag = flag.String(
+	"input-pattern",
+	"zero",
+	"Input pattern: zero or checker.",
+)
 
 const (
 	kernelArgSize    = 60
@@ -52,10 +58,11 @@ type Benchmark struct {
 
 	hsaco *insts.KernelCodeObject
 
-	aData      []byte
-	bPrepacked []byte
-	biasData   []byte
-	outData    []byte
+	aData       []byte
+	bPrepacked  []byte
+	biasData    []byte
+	outData     []byte
+	expectedOut []byte
 
 	useUnifiedMemory bool
 }
@@ -82,10 +89,21 @@ func (b *Benchmark) SetUnifiedMemory() {
 }
 
 func (b *Benchmark) Verify() {
-	for i, v := range b.outData {
-		if v != 0 {
-			panic(fmt.Sprintf("expected zero output byte at %d, got %d", i, v))
+	for i := 0; i < len(b.outData); i += halfByteSize {
+		got := binary.LittleEndian.Uint16(b.outData[i : i+halfByteSize])
+		want := binary.LittleEndian.Uint16(b.expectedOut[i : i+halfByteSize])
+		if got == want {
+			continue
 		}
+
+		panic(fmt.Sprintf(
+			"unexpected output at half %d: got %#04x (%g), want %#04x (%g)",
+			i/halfByteSize,
+			got,
+			halfBitsToFloat32(got),
+			want,
+			halfBitsToFloat32(want),
+		))
 	}
 }
 
@@ -126,6 +144,69 @@ func (b *Benchmark) initInputs() {
 	b.bPrepacked = make([]byte, bElems*halfByteSize)
 	b.biasData = make([]byte, biasElems*halfByteSize)
 	b.outData = make([]byte, outElems*halfByteSize)
+	b.expectedOut = make([]byte, outElems*halfByteSize)
+
+	switch *inputPatternFlag {
+	case "zero":
+		return
+	case "checker":
+		b.initCheckerInputs(int(*mFlag), int(*nFlag), int(*kFlag))
+		return
+	default:
+		panic(fmt.Sprintf("unsupported input pattern %q", *inputPatternFlag))
+	}
+}
+
+func (b *Benchmark) initCheckerInputs(m, n, k int) {
+	aVals := make([]float32, m*k)
+	bVals := make([]float32, k*n)
+	biasVals := make([]float32, n)
+
+	for row := 0; row < m; row++ {
+		for kk := 0; kk < k; kk++ {
+			aVals[row*k+kk] = float32((row + kk) & 1)
+			setHalfValue(b.aData, row*k+kk, aVals[row*k+kk])
+		}
+	}
+
+	for kk := 0; kk < k; kk++ {
+		for col := 0; col < n; col++ {
+			bVals[kk*n+col] = float32((kk + col) & 1)
+		}
+	}
+	b.packPrepackedB(bVals, n, k)
+
+	if *hasBiasFlag {
+		for col := 0; col < n; col++ {
+			biasVals[col] = float32(col & 1)
+			setHalfValue(b.biasData, col, biasVals[col])
+		}
+	}
+
+	for row := 0; row < m; row++ {
+		for col := 0; col < n; col++ {
+			acc := float32(0)
+			for kk := 0; kk < k; kk++ {
+				acc += aVals[row*k+kk] * bVals[kk*n+col]
+			}
+			if *hasBiasFlag {
+				acc += biasVals[col]
+			}
+			setHalfValue(b.expectedOut, row*n+col, acc)
+		}
+	}
+}
+
+func (b *Benchmark) packPrepackedB(bVals []float32, n, k int) {
+	for kkBase := 0; kkBase < k; kkBase += 8 {
+		for col := 0; col < n; col++ {
+			for kk1 := 0; kk1 < 8; kk1++ {
+				dstElem := kkBase*n + col*8 + kk1
+				srcElem := (kkBase+kk1)*n + col
+				setHalfValue(b.bPrepacked, dstElem, bVals[srcElem])
+			}
+		}
+	}
 }
 
 func (b *Benchmark) exec() {
@@ -209,6 +290,76 @@ func extractEmbeddedELF(filePath string) []byte {
 	}
 
 	panic("embedded ELF not found in .hip_fatbin")
+}
+
+func setHalfValue(buf []byte, elem int, value float32) {
+	offset := elem * halfByteSize
+	binary.LittleEndian.PutUint16(buf[offset:offset+halfByteSize], float32ToHalfBits(value))
+}
+
+func halfBitsToFloat32(h uint16) float32 {
+	sign := uint32(h>>15) & 0x1
+	exp := uint32(h>>10) & 0x1f
+	frac := uint32(h & 0x03ff)
+
+	var bits uint32
+	switch {
+	case exp == 0:
+		if frac == 0 {
+			bits = sign << 31
+			break
+		}
+
+		exp = 127 - 15 + 1
+		for frac&0x0400 == 0 {
+			frac <<= 1
+			exp--
+		}
+		frac &= 0x03ff
+		bits = (sign << 31) | (exp << 23) | (frac << 13)
+	case exp == 0x1f:
+		bits = (sign << 31) | 0x7f800000 | (frac << 13)
+	default:
+		bits = (sign << 31) | ((exp + (127 - 15)) << 23) | (frac << 13)
+	}
+
+	return math.Float32frombits(bits)
+}
+
+func float32ToHalfBits(f float32) uint16 {
+	bits := math.Float32bits(f)
+	sign := uint16((bits >> 31) & 0x1)
+	exp := int((bits >> 23) & 0xff)
+	frac := bits & 0x7fffff
+
+	var halfExp uint16
+	var halfFrac uint16
+
+	switch {
+	case exp == 0:
+		halfExp = 0
+		halfFrac = 0
+	case exp == 0xff:
+		halfExp = 31
+		if frac != 0 {
+			halfFrac = 1
+		}
+	default:
+		newExp := exp - 127 + 15
+		switch {
+		case newExp >= 31:
+			halfExp = 31
+			halfFrac = 0
+		case newExp <= 0:
+			halfExp = 0
+			halfFrac = 0
+		default:
+			halfExp = uint16(newExp)
+			halfFrac = uint16(frac >> 13)
+		}
+	}
+
+	return (sign << 15) | (halfExp << 10) | halfFrac
 }
 
 func main() {

@@ -293,11 +293,12 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 		instProgress := false
 		instCompleted := false
 		passBarrier := false
+		instName := executing.Inst().InstName
 
-		switch executing.Inst().Opcode {
-		case 1: // S_ENDPGM
+		switch {
+		case instName == "s_endpgm" || executing.Inst().Opcode == 1:
 			instProgress, instCompleted = s.evalSEndPgm(executing)
-		case 10: // S_BARRIER
+		case instName == "s_barrier" || executing.Inst().Opcode == 10:
 			instProgress, instCompleted, passBarrier = s.evalSBarrier(executing)
 
 			if passBarrier {
@@ -305,7 +306,7 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 				s.removeAllWfFromInternalExecuting(
 					executing.WG, &s.internalExecuting)
 			}
-		case 12: // S_WAITCNT
+		case instName == "s_waitcnt" || executing.Inst().Opcode == 12:
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
 		default:
 			// The program has to make progress

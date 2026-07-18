@@ -10,11 +10,15 @@ import (
 // flatPrecomputeScalarBase reads the scalar base register once (lane-invariant).
 // Returns (hasSAddr, scalarBase). If hasSAddr is false, scalarBase is unused.
 // GCN3 rules: SAddr is OFF when value is 0x7F or 0.
+// RDNA3.5 uses 124 as the GLOBAL_* OFF/null sentinel.
 func (u *ALU) flatPrecomputeScalarBase(
 	state emu.InstEmuState,
 ) (bool, uint64) {
 	inst := state.Inst()
-	if inst.SAddr != nil && inst.SAddr.IntValue != 0x7F && inst.SAddr.IntValue != 0 {
+	if inst.SAddr != nil &&
+		inst.SAddr.IntValue != 0x7F &&
+		inst.SAddr.IntValue != 124 &&
+		inst.SAddr.IntValue != 0 {
 		sAddrReg := int(inst.SAddr.IntValue)
 		sAddrOperand := insts.NewSRegOperand(sAddrReg, sAddrReg, 2)
 		scalarBase := state.ReadOperand(sAddrOperand, 0)

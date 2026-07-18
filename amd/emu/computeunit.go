@@ -311,7 +311,10 @@ func (p *cuProcessor) runWfUntilBarrier(comp *Comp, wf *Wavefront) {
 		pc := wf.PC()
 		inst, ok := p.instCache[pc]
 		if !ok {
-			instBuf := resources.StorageAccessor.Read(wf.pid, pc, 8)
+			// Some emitted RDNA3.5 instructions, such as VOPD with a trailing
+			// literal, are 12 bytes wide. Read a slightly larger fetch window so
+			// decode can consume the full instruction in one pass.
+			instBuf := resources.StorageAccessor.Read(wf.pid, pc, 16)
 			var err error
 			inst, err = resources.Decoder.Decode(instBuf)
 			if err != nil {
@@ -323,13 +326,15 @@ func (p *cuProcessor) runWfUntilBarrier(comp *Comp, wf *Wavefront) {
 
 		wf.SetPC(wf.PC() + uint64(inst.ByteSize))
 
-		if inst.FormatType == insts.SOPP && inst.Opcode == 10 { // S_BARRIER
+		if inst.FormatType == insts.SOPP &&
+			(inst.InstName == "s_barrier" || inst.Opcode == 10) {
 			wf.AtBarrier = true
 			p.logInst(comp, wf, inst)
 			break
 		}
 
-		if inst.FormatType == insts.SOPP && inst.Opcode == 1 { // S_ENDPGM
+		if inst.FormatType == insts.SOPP &&
+			(inst.InstName == "s_endpgm" || inst.Opcode == 1) {
 			wf.Completed = true
 			p.logInst(comp, wf, inst)
 			break

@@ -42,6 +42,17 @@ type Inst struct {
 	Dst  *Operand
 	SDst *Operand // For VOP3b
 
+	VOPDXInstName string
+	VOPDYInstName string
+	VOPDXOpcode   int
+	VOPDYOpcode   int
+	VOPDSrc0X     *Operand
+	VOPDSrc1X     *Operand
+	VOPDDstX      *Operand
+	VOPDSrc0Y     *Operand
+	VOPDSrc1Y     *Operand
+	VOPDDstY      *Operand
+
 	Addr   *Operand
 	Data   *Operand
 	Data1  *Operand
@@ -89,4 +100,3 @@ func NewInst() *Inst {
 	i.InstType = new(InstType)
 	return i
 }
-

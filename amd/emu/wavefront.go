@@ -26,6 +26,7 @@ type Wavefront struct {
 	vcc      uint64
 	M0       uint32
 	SRegFile []byte
+	TTMPFile []byte
 	VRegFile []byte
 	LDS      []byte
 }
@@ -40,6 +41,7 @@ func NewWavefront(nativeWf *kernels.Wavefront) *Wavefront {
 	}
 
 	wf.SRegFile = make([]byte, 4*102)
+	wf.TTMPFile = make([]byte, 4*16)
 	wf.VRegFile = make([]byte, 4*laneCount*256)
 
 	return wf
@@ -124,25 +126,32 @@ func (wf *Wavefront) readRegOperand(
 		return readFromRegFile(wf.SRegFile, offset, reg.ByteSize, regCount)
 	}
 
+	if reg.IsTTMP() {
+		offset := int(reg.RegType-insts.TTMP0) * 4
+		return readFromRegFile(wf.TTMPFile, offset, reg.ByteSize, regCount)
+	}
+
 	switch reg.RegType {
+	case insts.Null:
+		return 0
 	case insts.SCC:
 		return uint64(wf.scc)
 	case insts.VCC:
 		return wf.vcc
 	case insts.VCCLO:
-		if regCount == 1 {
-			return uint64(uint32(wf.vcc))
+		if regCount >= 2 {
+			return wf.vcc
 		}
-		return wf.vcc
+		return uint64(uint32(wf.vcc))
 	case insts.VCCHI:
-		if regCount == 1 {
-			return uint64(uint32(wf.vcc >> 32))
+		if regCount >= 2 {
+			return wf.vcc
 		}
-		return wf.vcc
+		return uint64(uint32(wf.vcc >> 32))
 	case insts.EXEC:
 		return wf.exec
 	case insts.EXECLO:
-		if regCount == 2 {
+		if regCount >= 2 {
 			return wf.exec
 		}
 		return uint64(uint32(wf.exec))
@@ -238,7 +247,7 @@ func (wf *Wavefront) VRegValue(lane int, i int) uint32 {
 
 // ReadReg returns the raw register value
 //
-//nolint:gocyclo
+//nolint:gocyclo,gocognit
 func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 	numBytes := reg.ByteSize
 	if regCount >= 2 {
@@ -254,19 +263,30 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 	} else if reg.IsVReg() {
 		offset := laneID*256*4 + reg.RegIndex()*4
 		copy(value, wf.VRegFile[offset:offset+numBytes])
+	} else if reg.IsTTMP() {
+		offset := int(reg.RegType-insts.TTMP0) * 4
+		copy(value, wf.TTMPFile[offset:offset+numBytes])
+	} else if reg.RegType == insts.Null {
+		for i := range value {
+			value[i] = 0
+		}
 	} else if reg.RegType == insts.SCC {
 		value[0] = wf.scc
 	} else if reg.RegType == insts.VCC {
 		copy(value, insts.Uint64ToBytes(wf.vcc))
-	} else if reg.RegType == insts.VCCLO && regCount == 1 {
+	} else if reg.RegType == insts.VCCLO && regCount < 2 {
 		copy(value, insts.Uint32ToBytes(uint32(wf.vcc)))
-	} else if reg.RegType == insts.VCCHI && regCount == 1 {
+	} else if reg.RegType == insts.VCCHI && regCount < 2 {
 		copy(value, insts.Uint32ToBytes(uint32(wf.vcc>>32)))
-	} else if reg.RegType == insts.VCCLO && regCount == 2 {
+	} else if reg.RegType == insts.VCCLO && regCount >= 2 {
 		copy(value, insts.Uint64ToBytes(wf.vcc))
 	} else if reg.RegType == insts.EXEC {
 		copy(value, insts.Uint64ToBytes(wf.exec))
-	} else if reg.RegType == insts.EXECLO && regCount == 2 {
+	} else if reg.RegType == insts.EXECLO && regCount < 2 {
+		copy(value, insts.Uint32ToBytes(uint32(wf.exec)))
+	} else if reg.RegType == insts.EXECHI && regCount < 2 {
+		copy(value, insts.Uint32ToBytes(uint32(wf.exec>>32)))
+	} else if reg.RegType == insts.EXECLO && regCount >= 2 {
 		copy(value, insts.Uint64ToBytes(wf.exec))
 	} else if reg.RegType == insts.M0 {
 		copy(value, insts.Uint32ToBytes(wf.M0))
@@ -293,7 +313,7 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 
 // WriteReg returns the raw register value
 //
-//nolint:gocyclo
+//nolint:gocyclo,funlen
 func (wf *Wavefront) WriteReg(
 	reg *insts.Reg,
 	regCount int,
@@ -311,21 +331,32 @@ func (wf *Wavefront) WriteReg(
 	} else if reg.IsVReg() {
 		offset := laneID*256*4 + reg.RegIndex()*4
 		copy(wf.VRegFile[offset:offset+numBytes], data)
+	} else if reg.IsTTMP() {
+		offset := int(reg.RegType-insts.TTMP0) * 4
+		copy(wf.TTMPFile[offset:offset+numBytes], data)
+	} else if reg.RegType == insts.Null {
+		return
 	} else if reg.RegType == insts.SCC {
 		wf.scc = data[0]
 	} else if reg.RegType == insts.VCC {
 		wf.vcc = insts.BytesToUint64(data)
-	} else if reg.RegType == insts.VCCLO && regCount == 2 {
+	} else if reg.RegType == insts.VCCLO && regCount >= 2 {
 		wf.vcc = insts.BytesToUint64(data)
-	} else if reg.RegType == insts.VCCLO && regCount == 1 {
+	} else if reg.RegType == insts.VCCLO && regCount < 2 {
 		wf.vcc &= uint64(0xFFFFFFFF00000000)
 		wf.vcc |= uint64(insts.BytesToUint32(data))
-	} else if reg.RegType == insts.VCCHI && regCount == 1 {
-		wf.vcc &= uint64(0xffffffff00000000)
+	} else if reg.RegType == insts.VCCHI && regCount < 2 {
+		wf.vcc &= uint64(0x00000000ffffffff)
 		wf.vcc |= uint64(insts.BytesToUint32(data)) << 32
 	} else if reg.RegType == insts.EXEC {
 		wf.exec = insts.BytesToUint64(data)
-	} else if reg.RegType == insts.EXECLO && regCount == 2 {
+	} else if reg.RegType == insts.EXECLO && regCount < 2 {
+		wf.exec &= uint64(0xffffffff00000000)
+		wf.exec |= uint64(insts.BytesToUint32(data))
+	} else if reg.RegType == insts.EXECHI && regCount < 2 {
+		wf.exec &= uint64(0x00000000ffffffff)
+		wf.exec |= uint64(insts.BytesToUint32(data)) << 32
+	} else if reg.RegType == insts.EXECLO && regCount >= 2 {
 		wf.exec = insts.BytesToUint64(data)
 	} else if reg.RegType == insts.M0 {
 		wf.M0 = insts.BytesToUint32(data)

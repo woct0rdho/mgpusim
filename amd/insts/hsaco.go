@@ -58,14 +58,14 @@ type KernelCodeObjectMeta struct {
 	EnableSgprGridWorkgroupCountZ  bool
 
 	// V2/V3 specific fields (kept for compatibility)
-	CodeVersionMajor         uint32
-	CodeVersionMinor         uint32
-	MachineKind              uint16
-	MachineVersionMajor      uint16
-	MachineVersionMinor      uint16
-	MachineVersionStepping   uint16
-	WFSgprCount              uint16
-	WIVgprCount              uint16
+	CodeVersionMajor       uint32
+	CodeVersionMinor       uint32
+	MachineKind            uint16
+	MachineVersionMajor    uint16
+	MachineVersionMinor    uint16
+	MachineVersionStepping uint16
+	WFSgprCount            uint16
+	WIVgprCount            uint16
 }
 
 // newKernelCodeObjectFromEntireTextSection creates a KernelCodeObject from raw kernel data.
@@ -253,6 +253,8 @@ func loadKernelCodeObjectFromELF(executable *elf.File, kernelName string, machID
 				kernelName, symbols, executable,
 				rodataSection, rodataSectionData, machID,
 			); v5Meta != nil {
+				normalizeV5EntryOffsetForExtractedSymbol(v5Meta)
+
 				// Override WFSgprCount/WIVgprCount from ELF metadata
 				// symbols if available. The compute_pgm_rsrc1 field
 				// may have incorrect granulated counts for V5 (AMDHSA
@@ -291,6 +293,16 @@ func loadKernelCodeObjectFromELF(executable *elf.File, kernelName string, machID
 
 	log.Fatalf("kernel '%s' not found in ELF file", kernelName)
 	return nil
+}
+
+func normalizeV5EntryOffsetForExtractedSymbol(meta *KernelCodeObjectMeta) {
+	if meta == nil {
+		return
+	}
+
+	// loadKernelCodeObjectFromELF slices .text down to the requested symbol, so
+	// the first byte of co.Data is already the kernel entry point.
+	meta.KernelCodeEntryByteOffset = 0
 }
 
 // overrideRegisterCountsFromSymbols uses ELF metadata symbols to set

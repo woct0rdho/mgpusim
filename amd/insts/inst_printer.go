@@ -35,6 +35,10 @@ func (p *InstPrinter) Print(i *Inst) string {
 		return p.soppString(i)
 	case VOPC:
 		return p.vopcString(i)
+	case VOPD:
+		return p.vopdString(i)
+	case VOP3P:
+		return p.vop3pString(i)
 	case SOPC:
 		return p.sopcString(i)
 	case VOP3a:
@@ -69,8 +73,9 @@ func (p *InstPrinter) flatString(i *Inst) string {
 	var s string
 	instName := i.InstName
 
-	// Check if SADDR is 0x7F (OFF) - indicates global addressing
-	isGlobal := i.SAddr != nil && i.SAddr.IntValue == 0x7F
+	// Check if SADDR is the OFF sentinel - indicates global addressing.
+	isGlobal := i.SAddr != nil &&
+		(i.SAddr.IntValue == 0x7F || i.SAddr.IntValue == 124)
 	if isGlobal {
 		instName = strings.Replace(instName, "flat_", "global_", 1)
 	}
@@ -97,13 +102,14 @@ func (p *InstPrinter) smemString(i *Inst) string {
 
 func (p *InstPrinter) soppString(i *Inst) string {
 	operandStr := ""
-	if i.Opcode == 12 { // S_WAITCNT
+	if i.InstName == "s_waitcnt" || i.Opcode == 12 { // S_WAITCNT
 		operandStr = p.waitcntOperandString(i)
-	} else if i.Opcode >= 2 && i.Opcode <= 9 { // Branch
+	} else if isBranchSOPP(i) {
 		// For branches, just print the immediate value
 		// Symbol annotation is handled separately by BranchTargetAnnotation()
 		operandStr = " " + i.SImm16.String()
-	} else if i.Opcode == 1 || i.Opcode == 10 {
+	} else if i.InstName == "s_endpgm" || i.InstName == "s_barrier" ||
+		i.Opcode == 1 || i.Opcode == 10 {
 		// Does not print anything
 	} else {
 		operandStr = " " + i.SImm16.String()
@@ -119,8 +125,7 @@ func (p *InstPrinter) BranchTargetAnnotation(i *Inst) string {
 		return ""
 	}
 
-	// Only branch instructions (opcodes 2-9)
-	if i.Opcode < 2 || i.Opcode > 9 {
+	if !isBranchSOPP(i) {
 		return ""
 	}
 
@@ -150,6 +155,21 @@ func (p *InstPrinter) BranchTargetAnnotation(i *Inst) string {
 	return ""
 }
 
+func isBranchSOPP(i *Inst) bool {
+	if i == nil || i.FormatType != SOPP {
+		return false
+	}
+
+	switch i.InstName {
+	case "s_branch", "s_cbranch_scc0", "s_cbranch_scc1",
+		"s_cbranch_vccz", "s_cbranch_vccnz",
+		"s_cbranch_execz", "s_cbranch_execnz":
+		return true
+	}
+
+	return i.Opcode >= 2 && i.Opcode <= 9
+}
+
 func (p *InstPrinter) waitcntOperandString(i *Inst) string {
 	operandStr := ""
 	if i.VMCNT != 15 {
@@ -165,17 +185,17 @@ func (p *InstPrinter) waitcntOperandString(i *Inst) string {
 func (p *InstPrinter) vop2String(i *Inst) string {
 	s := fmt.Sprintf("%s %s", i.InstName, i.Dst.String())
 
-	switch i.Opcode {
-	case 25, 26, 27, 28, 29, 30:
+	switch i.InstName {
+	case "v_addc_u32_e32", "v_subb_u32_e32", "v_subbrev_u32":
 		s += ", vcc"
 	}
 
 	s += fmt.Sprintf(", %s, %s", i.Src0.String(), i.Src1.String())
 
-	switch i.Opcode {
-	case 0, 28, 29:
+	switch i.InstName {
+	case "v_cndmask_b32_e32", "v_addc_u32_e32", "v_subb_u32_e32":
 		s += ", vcc"
-	case 24, 37: // madak
+	case "v_madak_f32", "v_madak_f16":
 		s += ", " + i.Src2.String()
 	}
 
@@ -212,6 +232,33 @@ func (p *InstPrinter) vopcString(i *Inst) string {
 		i.InstName, dst, i.Src0.String(), i.Src1.String())
 }
 
+func (p *InstPrinter) vopdString(i *Inst) string {
+	return p.vopdOpString(
+		i.VOPDXInstName,
+		i.VOPDDstX,
+		i.VOPDSrc0X,
+		i.VOPDSrc1X,
+	) + " :: " + p.vopdOpString(
+		i.VOPDYInstName,
+		i.VOPDDstY,
+		i.VOPDSrc0Y,
+		i.VOPDSrc1Y,
+	)
+}
+
+func (p *InstPrinter) vopdOpString(name string, dst, src0, src1 *Operand) string {
+	if name == "v_dual_mov_b32" {
+		return fmt.Sprintf("%s %s, %s", name, dst.String(), src0.String())
+	}
+
+	return fmt.Sprintf("%s %s, %s, %s",
+		name,
+		dst.String(),
+		src0.String(),
+		src1.String(),
+	)
+}
+
 func (p *InstPrinter) sopcString(i *Inst) string {
 	return fmt.Sprintf("%s %s, %s",
 		i.InstName, i.Src0.String(), i.Src1.String())
@@ -238,6 +285,10 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 		i.Src2Abs)
 
 	return s
+}
+
+func (p *InstPrinter) vop3pString(i *Inst) string {
+	return p.vop3aString(i)
 }
 
 func (p *InstPrinter) vop3aInputOperandString(operand *Operand, neg, abs bool) string {

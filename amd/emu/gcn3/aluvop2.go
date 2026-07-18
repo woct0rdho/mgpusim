@@ -12,6 +12,29 @@ import (
 //nolint:gocyclo,funlen
 func (u *ALU) runVOP2(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "v_lshlrev_b32_e32":
+			u.runVLSHLREVB32(state)
+			return
+		case "v_lshrrev_b32_e32":
+			u.runVLSHRREVB32(state)
+			return
+		case "v_ashrrev_i32_e32":
+			u.runVASHRREVI32(state)
+			return
+		case "v_and_b32_e32":
+			u.runVANDB32(state)
+			return
+		case "v_or_b32_e32":
+			u.runVORB32(state)
+			return
+		case "v_add_nc_u32_e32":
+			u.runVADDNCU32(state)
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0:
 		u.runVCNDMASKB32(state)
@@ -589,6 +612,21 @@ func (u *ALU) runVADDI32Regular(state emu.InstEmuState) {
 		state.WriteOperand(inst.Dst, i, uint64(src0+src1))
 	}
 	state.SetVCC(vcc)
+}
+
+func (u *ALU) runVADDNCU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0+src1))
+	}
 }
 
 func (u *ALU) runVSUBI32(state emu.InstEmuState) {

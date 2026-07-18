@@ -74,9 +74,39 @@ func (u *ALU) runSLOADDWORDX16(state emu.InstEmuState) {
 	state.WriteOperandBytes(inst.Data, 0, buf)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo,funlen
 func (u *ALU) runSOPP(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "s_nop":
+			return
+		case "s_branch":
+			u.runSCBRANCH(state)
+			return
+		case "s_cbranch_scc0":
+			u.runSCBRANCHSCC0(state)
+			return
+		case "s_cbranch_scc1":
+			u.runSCBRANCHSCC1(state)
+			return
+		case "s_cbranch_vccz":
+			u.runSCBRANCHVCCZ(state)
+			return
+		case "s_cbranch_vccnz":
+			u.runSCBRANCHVCCNZ(state)
+			return
+		case "s_cbranch_execz":
+			u.runSCBRANCHEXECZ(state)
+			return
+		case "s_cbranch_execnz":
+			u.runSCBRANCHEXECNZ(state)
+			return
+		case "s_waitcnt", "s_setprio", "s_clause", "s_delay_alu":
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0: // S_NOP
 		// Do nothing
