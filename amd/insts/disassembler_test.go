@@ -343,6 +343,15 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(inst.InstName).To(Equal("s_setprio"))
 	})
 
+	It("should decode RDNA35 s_sendmsg", func() {
+		buf := []byte{0x03, 0x00, 0xb6, 0xbf}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("s_sendmsg"))
+	})
+
 	It("should decode RDNA35 branch opcodes", func() {
 		buf := []byte{0x23, 0x00, 0xa5, 0xbf}
 
@@ -416,6 +425,16 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(err).To(BeNil())
 		Expect(inst.InstName).To(Equal("s_load_b128"))
 		Expect(printer.Print(inst)).To(Equal("s_load_b128 s[16:19], s[0:1], 0x28"))
+	})
+
+	It("should decode RDNA35 wave32 saveexec ops as b32", func() {
+		buf := []byte{0x05, 0x20, 0x8b, 0xbe}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("s_and_saveexec_b32"))
+		Expect(printer.Print(inst)).To(Equal("s_and_saveexec_b32 s11, s5"))
 	})
 
 	It("should decode RDNA35 vop3a prefix", func() {
@@ -546,6 +565,18 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		))
 	})
 
+	It("should decode RDNA35 vop3b literal constant", func() {
+		buf := []byte{0xa1, 0x02, 0x00, 0xd7, 0xff, 0x02, 0x02, 0x02, 0x00, 0x02, 0x00, 0x00}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.ByteSize).To(Equal(12))
+		Expect(printer.Print(inst)).To(Equal(
+			"v_add_co_u32 v161, s2, 0x200, v1",
+		))
+	})
+
 	It("should decode RDNA35 null source operand", func() {
 		buf := []byte{0x02, 0x7c, 0xfe, 0xd6, 0x12, 0x04, 0x02, 0x02}
 
@@ -640,6 +671,26 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(err).To(BeNil())
 		Expect(inst.ByteSize).To(Equal(12))
 		Expect(printer.Print(inst)).To(Equal("v_and_or_b32 v10, 0xe0, v27, v18"))
+	})
+
+	It("should decode RDNA35 v_mov_b16_e64", func() {
+		buf := []byte{0x80, 0x00, 0x9c, 0xd5, 0x7f, 0x01, 0x01, 0x02}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(printer.Print(inst)).To(Equal("v_mov_b16_e64 v128.l, v127.l"))
+	})
+
+	It("should decode RDNA35 v_mov_b16_e64 op_sel", func() {
+		buf := []byte{0x7f, 0x40, 0x9c, 0xd5, 0x84, 0x01, 0x01, 0x02}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(printer.Print(inst)).To(Equal(
+			"v_mov_b16_e64 v127.h, v132.l op_sel:[0,1]",
+		))
 	})
 })
 

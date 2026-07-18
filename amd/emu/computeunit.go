@@ -144,6 +144,7 @@ func (p *cuProcessor) initWfs(
 	for _, wf := range wg.Wavefronts {
 		managedWf := NewWavefront(wf)
 		managedWf.LDS = lds
+		managedWf.Scratch = p.initScratch(managedWf, req)
 		managedWf.pid = req.PID
 		p.wfs[wg] = append(p.wfs[wg], managedWf)
 	}
@@ -157,6 +158,19 @@ func (p *cuProcessor) initLDS(req protocol.MapWGReq) []byte {
 	ldsSize := req.WorkGroup.Packet.GroupSegmentSize
 	lds := make([]byte, ldsSize)
 	return lds
+}
+
+func (p *cuProcessor) initScratch(wf *Wavefront, req protocol.MapWGReq) []byte {
+	privateSegmentSize := req.WorkGroup.Packet.PrivateSegmentSize
+	if privateSegmentSize == 0 {
+		privateSegmentSize = wf.CodeObject.PrivateSegmentByteSize
+	}
+	if privateSegmentSize == 0 {
+		return nil
+	}
+
+	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
+	return make([]byte, perLaneBytes*wf.LaneCount())
 }
 
 //nolint:funlen,gocyclo

@@ -70,6 +70,7 @@ func (d *Driver) prepareLocalMemory(
 	argType := reflect.TypeOf(kernelArgs)
 
 	if argType.Kind() == reflect.Slice {
+		packet.PrivateSegmentSize = co.PrivateSegmentByteSize
 		packet.GroupSegmentSize = ldsSize
 		return kernelArgs
 	}
@@ -89,6 +90,7 @@ func (d *Driver) prepareLocalMemory(
 	}
 
 	packet.GroupSegmentSize = ldsSize
+	packet.PrivateSegmentSize = co.PrivateSegmentByteSize
 
 	return newKernelArgs
 }

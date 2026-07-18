@@ -66,6 +66,20 @@ func (u *ALU) flatAddrWithScalar(
 //nolint:funlen
 func (u *ALU) runFlat(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.Segment == 1 {
+		byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode))
+		if !ok {
+			log.Panicf("Opcode %d for scratch FLAT format is not implemented", inst.Opcode)
+		}
+
+		if inst.Opcode >= 24 {
+			u.runScratchStoreST(state, byteSize)
+		} else {
+			u.runScratchLoadST(state, byteSize)
+		}
+		return
+	}
+
 	switch inst.Opcode {
 	case 16:
 		u.runFlatLoadUByte(state)
@@ -79,6 +93,8 @@ func (u *ALU) runFlat(state emu.InstEmuState) {
 		u.runFlatLoadDWordX2(state)
 	case 23:
 		u.runFlatLoadDWordX4(state)
+	case 26:
+		u.runFlatStoreDWord(state)
 	case 28:
 		u.runFlatStoreDWord(state)
 	case 29:
@@ -89,6 +105,91 @@ func (u *ALU) runFlat(state emu.InstEmuState) {
 		u.runFlatStoreDWordX4(state)
 	default:
 		log.Panicf("Opcode %d for FLAT format is not implemented", inst.Opcode)
+	}
+}
+
+func scratchSTAddr(state emu.InstEmuState, laneID int, offset uint32) uint32 {
+	wf, ok := state.(*emu.Wavefront)
+	if !ok {
+		log.Panicf("scratch access requires wavefront state")
+	}
+
+	return ((offset / 4) * 4 * uint32(wf.LaneCount())) +
+		(offset % 4) +
+		uint32(laneID)*4
+}
+
+func scratchOpcodeByteSize(opcode int) (int, bool) {
+	switch opcode {
+	case 20, 26:
+		return 4, true
+	case 21, 27:
+		return 8, true
+	case 22, 28:
+		return 12, true
+	case 23, 29:
+		return 16, true
+	case 24:
+		return 1, true
+	case 25:
+		return 2, true
+	default:
+		return 0, false
+	}
+}
+
+func (u *ALU) runScratchStoreST(state emu.InstEmuState, byteSize int) {
+	inst := state.Inst()
+	if inst.ScratchVGPREnabled || inst.SAddr == nil || inst.SAddr.IntValue != 124 {
+		log.Panicf("scratch store mode is not implemented")
+	}
+
+	wf, ok := state.(*emu.Wavefront)
+	if !ok {
+		log.Panicf("scratch store requires wavefront state")
+	}
+
+	offset := int32(inst.Offset0)
+	if offset < 0 {
+		log.Panicf("scratch store with negative offset is not implemented")
+	}
+
+	exec := state.EXEC()
+	for i := 0; i < wf.LaneCount(); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		addr := scratchSTAddr(state, i, uint32(offset))
+		data := state.ReadOperandBytes(inst.Data, i, byteSize)
+		copy(wf.Scratch[addr:addr+uint32(byteSize)], data)
+	}
+}
+
+func (u *ALU) runScratchLoadST(state emu.InstEmuState, byteSize int) {
+	inst := state.Inst()
+	if inst.ScratchVGPREnabled || inst.SAddr == nil || inst.SAddr.IntValue != 124 {
+		log.Panicf("scratch load mode is not implemented")
+	}
+
+	wf, ok := state.(*emu.Wavefront)
+	if !ok {
+		log.Panicf("scratch load requires wavefront state")
+	}
+
+	offset := int32(inst.Offset0)
+	if offset < 0 {
+		log.Panicf("scratch load with negative offset is not implemented")
+	}
+
+	exec := state.EXEC()
+	for i := 0; i < wf.LaneCount(); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		addr := scratchSTAddr(state, i, uint32(offset))
+		state.WriteOperandBytes(inst.Dst, i, wf.Scratch[addr:addr+uint32(byteSize)])
 	}
 }
 

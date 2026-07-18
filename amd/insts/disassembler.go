@@ -437,8 +437,13 @@ func (d *Disassembler) decodeFLAT(inst *Inst, buf []byte) error {
 		inst.GlobalLevelCoherent = true
 	}
 
+	inst.Segment = uint8(extractBits(bytesLo, 16, 17))
+
 	if extractBits(bytesHi, 23, 23) != 0 {
 		inst.TextureFailEnable = true
+	}
+	if d.ArchType == arch.RDNA35 && inst.Segment == 1 {
+		inst.ScratchVGPREnabled = extractBits(bytesHi, 23, 23) != 0
 	}
 
 	bits := int(extractBits(bytesHi, 0, 7))
@@ -476,16 +481,30 @@ func (d *Disassembler) decodeFLAT(inst *Inst, buf []byte) error {
 	bits = int(extractBits(bytesHi, 8, 15))
 	inst.Data = NewVRegOperand(bits, bits, 0)
 
-	switch inst.Opcode {
-	case 21, 29, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93:
-		inst.Data.RegCount = 2
-		inst.Dst.RegCount = 2
-	case 22, 30:
-		inst.Data.RegCount = 3
-		inst.Dst.RegCount = 3
-	case 23, 31:
-		inst.Data.RegCount = 4
-		inst.Dst.RegCount = 4
+	if d.ArchType == arch.RDNA35 && inst.Segment != 0 {
+		switch inst.Opcode {
+		case 21, 27:
+			inst.Data.RegCount = 2
+			inst.Dst.RegCount = 2
+		case 22, 28:
+			inst.Data.RegCount = 3
+			inst.Dst.RegCount = 3
+		case 23, 29:
+			inst.Data.RegCount = 4
+			inst.Dst.RegCount = 4
+		}
+	} else {
+		switch inst.Opcode {
+		case 21, 29, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93:
+			inst.Data.RegCount = 2
+			inst.Dst.RegCount = 2
+		case 22, 30:
+			inst.Data.RegCount = 3
+			inst.Dst.RegCount = 3
+		case 23, 31:
+			inst.Data.RegCount = 4
+			inst.Dst.RegCount = 4
+		}
 	}
 	return nil
 }
@@ -703,6 +722,10 @@ func (d *Disassembler) decodeVOP3b(inst *Inst, buf []byte) error {
 
 	inst.Omod = int(extractBits(bytesHi, 27, 28))
 	inst.Neg = int(extractBits(bytesHi, 29, 31))
+	if err := d.decodeVOP3LiteralConstant(inst, buf); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -745,6 +768,11 @@ func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 
 	if err := d.decodeVOP3LiteralConstant(inst, buf); err != nil {
 		return err
+	}
+
+	if inst.Opcode == 412 {
+		inst.OpSel = int(extractBits(bytesLo, 11, 11))
+		inst.OpSelHi = int(extractBits(bytesLo, 14, 14))
 	}
 
 	inst.Omod = int(extractBits(bytesHi, 27, 28))

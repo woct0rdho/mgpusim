@@ -4,12 +4,14 @@ package insts
 func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	// RDNA3.5 uses a different SOPP opcode numbering than the legacy GCN table.
 	// Add the emitted subset needed by the current gfx1151 kernels.
+	d.addInstType(&InstType{"s_and_b32", 22, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshl_b32", 8, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshl_b64", 9, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshr_b32", 10, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_lshr_b64", 11, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_ashr_i32", 12, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_or_b32", 24, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_xor_b32", 26, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_mul_i32", 44, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_mul_hi_u32", 45, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cselect_b32", 48, FormatTable[SOP2], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
@@ -25,10 +27,25 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	d.addInstType(&InstType{"s_cbranch_execnz", 38, FormatTable[SOPP], 0, ExeUnitBranch, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_endpgm", 48, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_setprio", 53, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_sendmsg", 54, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_barrier", 61, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_waitcnt_vscnt", 24, FormatTable[SOPK], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_waitcnt_vmcnt", 25, FormatTable[SOPK], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_waitcnt_expcnt", 26, FormatTable[SOPK], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_waitcnt_lgkmcnt", 27, FormatTable[SOPK], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 
 	// Minimal MUBUF subset currently emitted by the FP16 gfx1151 kernel.
 	d.addInstType(&InstType{"buffer_gl0_inv", 43, FormatTable[MUBUF], 0, ExeUnitSpecial, 0, 0, 0, 0, 0})
+	d.addInstType(&InstType{"s_and_saveexec_b32", 32, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_or_saveexec_b32", 33, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_xor_saveexec_b32", 34, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_andn2_saveexec_b32", 35, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_orn2_saveexec_b32", 36, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_nand_saveexec_b32", 37, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_nor_saveexec_b32", 38, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"s_xnor_saveexec_b32", 39, FormatTable[SOP1], 0, ExeUnitScalar, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_b32", 26, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_b64", 27, FormatTable[FLAT], 0, ExeUnitVMem, 0, 64, 0, 0, 0})
 	d.addInstType(&InstType{"flat_load_b128", 23, FormatTable[FLAT], 0, ExeUnitVMem, 128, 0, 0, 0, 0})
 	d.addInstType(&InstType{"flat_store_b128", 31, FormatTable[FLAT], 0, ExeUnitVMem, 0, 128, 0, 0, 0})
 
@@ -52,6 +69,8 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 
 	// Minimal RDNA3.5 VOP3/VOP3SD subset currently emitted before the first VOPD block.
 	d.addInstType(&InstType{"v_cndmask_b32_e64", 257, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_mov_b16_e64", 412, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"v_cvt_f16_f32", 394, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cmp_eq_u32_e64", 74, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_gt_u32_e64", 76, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_bfe_u32", 528, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})

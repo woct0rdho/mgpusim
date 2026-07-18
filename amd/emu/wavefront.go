@@ -29,6 +29,7 @@ type Wavefront struct {
 	TTMPFile []byte
 	VRegFile []byte
 	LDS      []byte
+	Scratch  []byte
 }
 
 // NewWavefront returns the Wavefront that wraps the nativeWf
@@ -72,9 +73,18 @@ func (wf *Wavefront) EXEC() uint64 {
 	return wf.exec
 }
 
+func (wf *Wavefront) execLaneMask() uint64 {
+	laneCount := wf.LaneCount()
+	if laneCount <= 0 || laneCount >= 64 {
+		return ^uint64(0)
+	}
+
+	return (uint64(1) << laneCount) - 1
+}
+
 // SetEXEC sets the exec mask
 func (wf *Wavefront) SetEXEC(v uint64) {
-	wf.exec = v
+	wf.exec = v & wf.execLaneMask()
 }
 
 // SCC returns the scalar condition code
@@ -379,4 +389,6 @@ func (wf *Wavefront) WriteReg(
 	} else {
 		log.Panicf("Register type %s not supported", reg.Name)
 	}
+
+	wf.exec &= wf.execLaneMask()
 }

@@ -178,7 +178,7 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 		case "s_cbranch_execnz":
 			u.runSCBRANCHEXECNZ(state)
 			return
-		case "s_waitcnt", "s_setprio", "s_clause", "s_delay_alu":
+		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu":
 			return
 		}
 	}
@@ -203,6 +203,8 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 	case 12: // S_WAITCNT
 	// Do nothing
 	case 15: // S_SETPRIO
+	// Do nothing for functional emulation.
+	case 54: // S_SENDMSG on RDNA3.5
 	// Do nothing for functional emulation.
 	default:
 		log.Panicf("Opcode %d for SOPP format is not implemented", inst.Opcode)

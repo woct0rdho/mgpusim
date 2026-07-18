@@ -89,6 +89,10 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVCNDMASKB32VOP3a(state)
 	case 258:
 		u.runVSUBF32VOP3a(state)
+	case 394:
+		u.runVCVTF16F32(state)
+	case 412:
+		u.runVMOVB16E64(state)
 	case 449:
 		u.runVMADF32(state)
 	case 450, 522:
@@ -172,6 +176,34 @@ func (u *ALU) vop3aPostprocess(state emu.InstEmuState) {
 
 	if inst.Omod != 0 {
 		log.Panic("Output modifiers are not supported.")
+	}
+}
+
+func (u *ALU) runVMOVB16E64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	srcHi := inst.OpSel != 0
+	dstHi := inst.OpSelHi != 0
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src := uint32(state.ReadOperand(inst.Src0, i))
+		dst := uint32(state.ReadOperand(inst.Dst, i))
+		moved := src & 0xffff
+		if srcHi {
+			moved = src >> 16
+		}
+
+		if dstHi {
+			dst = (dst & 0x0000ffff) | (moved << 16)
+		} else {
+			dst = (dst & 0xffff0000) | moved
+		}
+
+		state.WriteOperand(inst.Dst, i, uint64(dst))
 	}
 }
 

@@ -8,6 +8,13 @@ import (
 
 func (u *ALU) runSOPK(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "s_waitcnt_vscnt", "s_waitcnt_vmcnt", "s_waitcnt_expcnt", "s_waitcnt_lgkmcnt":
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0:
 		u.runSMOVKI32(state)
@@ -19,6 +26,8 @@ func (u *ALU) runSOPK(state emu.InstEmuState) {
 		u.runSCMPKLGI32(state)
 	case 15:
 		u.runSMULKI32(state)
+	case 24, 25, 26, 27:
+		return
 	default:
 		log.Panicf("Opcode %d for SOPK format is not implemented", inst.Opcode)
 	}

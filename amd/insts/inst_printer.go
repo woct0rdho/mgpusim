@@ -265,6 +265,10 @@ func (p *InstPrinter) sopcString(i *Inst) string {
 }
 
 func (p *InstPrinter) vop3aString(i *Inst) string {
+	if i.InstName == "v_mov_b16_e64" {
+		return p.vop3aMovB16String(i)
+	}
+
 	s := fmt.Sprintf("%s %s",
 		i.InstName, i.Dst.String())
 
@@ -285,6 +289,48 @@ func (p *InstPrinter) vop3aString(i *Inst) string {
 		i.Src2Abs)
 
 	return s
+}
+
+func (p *InstPrinter) vop3aMovB16String(i *Inst) string {
+	srcHi := i.OpSel != 0
+	dstHi := i.OpSelHi != 0
+	s := fmt.Sprintf(
+		"%s %s, %s",
+		i.InstName,
+		operandHalfString(i.Dst, dstHi),
+		operandHalfString(i.Src0, srcHi),
+	)
+
+	if srcHi || dstHi {
+		s += fmt.Sprintf(" op_sel:[%d,%d]", boolToInt(srcHi), boolToInt(dstHi))
+	}
+
+	return s
+}
+
+func operandHalfString(operand *Operand, hi bool) string {
+	if operand == nil {
+		return ""
+	}
+
+	if operand.OperandType != RegOperand {
+		return operand.String()
+	}
+
+	suffix := ".l"
+	if hi {
+		suffix = ".h"
+	}
+
+	return operand.String() + suffix
+}
+
+func boolToInt(v bool) int {
+	if v {
+		return 1
+	}
+
+	return 0
 }
 
 func (p *InstPrinter) vop3pString(i *Inst) string {

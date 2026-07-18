@@ -74,6 +74,8 @@ type Inst struct {
 	Imm                 bool
 	Clamp               bool
 	GDS                 bool
+	Segment             uint8
+	ScratchVGPREnabled  bool
 	VMCNT               int
 	LKGMCNT             int
 
