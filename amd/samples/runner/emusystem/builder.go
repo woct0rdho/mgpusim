@@ -89,13 +89,23 @@ func (b Builder) Build() *driver.Driver {
 
 		cpPort := gpu.CommandProcessorPort
 		gpuDriver.RegisterGPU(cpPort.AsRemote(), driver.DeviceProperties{
-			DRAMSize: 4 * mem.GB,
-			CUCount:  64,
+			DRAMSize:      4 * mem.GB,
+			CUCount:       64,
+			WavefrontSize: emuWavefrontSize(b.archType),
 		})
 		externalConn.PlugIn(cpPort)
 	}
 
 	return gpuDriver
+}
+
+func emuWavefrontSize(archType arch.Type) int {
+	switch archType {
+	case arch.RDNA35:
+		return arch.RDNA35Config.WavefrontSize
+	default:
+		return arch.GCN3Config.WavefrontSize
+	}
 }
 
 func (b Builder) createGPUBuilder(

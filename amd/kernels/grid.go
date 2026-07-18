@@ -52,6 +52,7 @@ type Wavefront struct {
 	CodeObject    *insts.KernelCodeObject
 	Packet        *HsaKernelDispatchPacket
 	PacketAddress uint64
+	WavefrontSize int
 	FirstWiFlatID int
 	WG            *WorkGroup
 	InitExecMask  uint64
@@ -63,11 +64,24 @@ type Wavefront struct {
 }
 
 // NewWavefront returns a new Wavefront.
-func NewWavefront() *Wavefront {
+func NewWavefront(size ...int) *Wavefront {
 	wf := new(Wavefront)
 	wf.UID = timing.GetIDGenerator().Generate()
-	wf.WorkItems = make([]*WorkItem, 0, 64)
+	wf.WavefrontSize = 64
+	if len(size) > 0 && size[0] > 0 {
+		wf.WavefrontSize = size[0]
+	}
+	wf.WorkItems = make([]*WorkItem, 0, wf.WavefrontSize)
 	return wf
+}
+
+// LaneCount returns the configured number of lanes in the wavefront.
+func (wf *Wavefront) LaneCount() int {
+	if wf == nil || wf.WavefrontSize == 0 {
+		return 64
+	}
+
+	return wf.WavefrontSize
 }
 
 // A WorkItem defines a set of vector registers.

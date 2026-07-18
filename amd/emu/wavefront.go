@@ -34,9 +34,13 @@ type Wavefront struct {
 func NewWavefront(nativeWf *kernels.Wavefront) *Wavefront {
 	wf := new(Wavefront)
 	wf.Wavefront = nativeWf
+	laneCount := 64
+	if nativeWf != nil {
+		laneCount = nativeWf.LaneCount()
+	}
 
 	wf.SRegFile = make([]byte, 4*102)
-	wf.VRegFile = make([]byte, 4*64*256)
+	wf.VRegFile = make([]byte, 4*laneCount*256)
 
 	return wf
 }

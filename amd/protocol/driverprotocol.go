@@ -21,6 +21,7 @@ type LaunchKernelReq struct {
 	Packet        *kernels.HsaKernelDispatchPacket
 	PacketAddress uint64
 	CodeObject    *insts.KernelCodeObject
+	WavefrontSize int
 	WGFilter      kernels.WGFilterFunc
 }
 

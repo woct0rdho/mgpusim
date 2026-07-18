@@ -10,10 +10,11 @@ type WGFilterFunc func(
 
 // KernelLaunchInfo includes the necessary information to launch a kernel.
 type KernelLaunchInfo struct {
-	CodeObject *insts.KernelCodeObject
-	Packet     *HsaKernelDispatchPacket
-	PacketAddr uint64
-	WGFilter   WGFilterFunc
+	CodeObject    *insts.KernelCodeObject
+	Packet        *HsaKernelDispatchPacket
+	PacketAddr    uint64
+	WavefrontSize int
+	WGFilter      WGFilterFunc
 }
 
 // A GridBuilder is the unit that can build a grid and its internal structure
@@ -31,11 +32,12 @@ func NewGridBuilder() GridBuilder {
 }
 
 type gridBuilderImpl struct {
-	hsaco      *insts.KernelCodeObject
-	packet     *HsaKernelDispatchPacket
-	filter     WGFilterFunc
-	packetAddr uint64
-	numWG      int
+	hsaco         *insts.KernelCodeObject
+	packet        *HsaKernelDispatchPacket
+	filter        WGFilterFunc
+	packetAddr    uint64
+	wavefrontSize int
+	numWG         int
 
 	xid, yid, zid int
 }
@@ -46,6 +48,7 @@ func (b *gridBuilderImpl) SetKernel(
 	b.hsaco = info.CodeObject
 	b.packet = info.Packet
 	b.packetAddr = info.PacketAddr
+	b.wavefrontSize = info.WavefrontSize
 	b.filter = info.WGFilter
 	b.xid = 0
 	b.yid = 0
@@ -164,12 +167,12 @@ func (b *gridBuilderImpl) spawnWorkItems(wg *WorkGroup) {
 
 func (b *gridBuilderImpl) formWavefronts(wg *WorkGroup) {
 	var wf *Wavefront
-	wavefrontSize := 64
+	wavefrontSize := b.effectiveWavefrontSize()
 	for i, wi := range wg.WorkItems {
 		wg := wi.WG
 		inWGID := wi.IDZ*wg.SizeX*wg.SizeY + wi.IDY*wg.SizeX + wi.IDX
 		if inWGID%wavefrontSize == 0 {
-			wf = NewWavefront()
+			wf = NewWavefront(wavefrontSize)
 			wf.FirstWiFlatID = wg.WorkItems[i].FlattenedID()
 			wf.CodeObject = b.hsaco
 			wf.Packet = b.packet
@@ -180,6 +183,14 @@ func (b *gridBuilderImpl) formWavefronts(wg *WorkGroup) {
 		wf.WorkItems = append(wf.WorkItems, wi)
 		wf.InitExecMask |= 1 << uint32(inWGID%wavefrontSize)
 	}
+}
+
+func (b *gridBuilderImpl) effectiveWavefrontSize() int {
+	if b.wavefrontSize > 0 {
+		return b.wavefrontSize
+	}
+
+	return 64
 }
 
 func min(a, b int) int {

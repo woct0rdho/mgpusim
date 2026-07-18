@@ -86,13 +86,14 @@ func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 	output += "]"
 
 	output += `,"VGPRs":[`
+	laneCount := wf.LaneCount()
 	for i := 0; i < int(wf.CodeObject.WIVgprCount); i++ {
 		if i > 0 {
 			output += ","
 		}
 		output += "["
 
-		for laneID := 0; laneID < 64; laneID++ {
+		for laneID := 0; laneID < laneCount; laneID++ {
 			if laneID > 0 {
 				output += ","
 			}

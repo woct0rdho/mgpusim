@@ -9,6 +9,8 @@ const (
 	GCN3 Type = iota
 	// CDNA3 represents the CDNA3 architecture (gfx942).
 	CDNA3
+	// RDNA35 represents the RDNA3.5 architecture (gfx1151).
+	RDNA35
 )
 
 // String returns the string representation of the architecture type.
@@ -18,6 +20,8 @@ func (t Type) String() string {
 		return "GCN3"
 	case CDNA3:
 		return "CDNA3"
+	case RDNA35:
+		return "RDNA35"
 	default:
 		return "Unknown"
 	}

@@ -289,8 +289,9 @@ func (b *Builder) createGPU(
 	gpuDriver.RegisterGPU(
 		gpu.CommandProcessorPort.AsRemote(),
 		driver.DeviceProperties{
-			CUCount:  b.numCUPerSA * b.numSAPerGPU,
-			DRAMSize: b.gpuMemSize,
+			CUCount:       b.numCUPerSA * b.numSAPerGPU,
+			DRAMSize:      b.gpuMemSize,
+			WavefrontSize: 64,
 		},
 	)
 

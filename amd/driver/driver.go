@@ -177,8 +177,9 @@ func (d *Driver) WaitForEngineIdle() {
 
 // DeviceProperties defines the properties of a device
 type DeviceProperties struct {
-	CUCount  int
-	DRAMSize uint64
+	CUCount       int
+	DRAMSize      uint64
+	WavefrontSize int
 }
 
 // RegisterGPU tells the driver about the existence of a GPU. The port is the
@@ -194,8 +195,9 @@ func (d *Driver) RegisterGPU(
 		Type:     internal.DeviceTypeGPU,
 		MemState: internal.NewDeviceMemoryState(d.Log2PageSize),
 		Properties: internal.DeviceProperties{
-			CUCount:  properties.CUCount,
-			DRAMSize: properties.DRAMSize,
+			CUCount:       properties.CUCount,
+			DRAMSize:      properties.DRAMSize,
+			WavefrontSize: properties.WavefrontSize,
 		},
 	}
 	gpuDevice.SetTotalMemSize(properties.DRAMSize)
@@ -400,6 +402,7 @@ func (d *Driver) processLaunchKernelCommand(
 		CodeObject:    cmd.CodeObject,
 		Packet:        cmd.Packet,
 		PacketAddress: uint64(cmd.DPacket),
+		WavefrontSize: d.devices[queue.GPUID].Properties.WavefrontSize,
 	}
 
 	queue.IsRunning = true
@@ -438,6 +441,7 @@ func (d *Driver) processUnifiedMultiGPULaunchKernelCommand(
 			CodeObject:    cmd.CodeObject,
 			Packet:        cmd.PacketArray[i],
 			PacketAddress: uint64(cmd.DPacketArray[i]),
+			WavefrontSize: d.devices[gpuID].Properties.WavefrontSize,
 			WGFilter: func(
 				pkt *kernels.HsaKernelDispatchPacket,
 				wg *kernels.WorkGroup,
