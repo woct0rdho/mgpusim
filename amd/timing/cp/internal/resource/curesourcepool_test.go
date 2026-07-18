@@ -7,12 +7,18 @@ import (
 )
 
 type fakeDispatchableCU struct {
-	port          messaging.RemotePort
-	wfPoolSizes   []int
-	vregCounts    []int
-	wavefrontSize int
-	sregCount     int
-	ldsBytes      int
+	port                    messaging.RemotePort
+	wfPoolSizes             []int
+	vregCounts              []int
+	wavefrontSize           int
+	sregCount               int
+	ldsBytes                int
+	sregGranularity         int
+	vregGranularity         int
+	ldsGranularity          int
+	maxLDSPerWorkGroup      int
+	maxBarrierWorkGroups    int
+	singleWaveBypassBarrier bool
 }
 
 func (cu fakeDispatchableCU) DispatchingPort() messaging.RemotePort { return cu.port }
@@ -21,6 +27,14 @@ func (cu fakeDispatchableCU) VRegCounts() []int                     { return cu.
 func (cu fakeDispatchableCU) WavefrontSize() int                    { return cu.wavefrontSize }
 func (cu fakeDispatchableCU) SRegCount() int                        { return cu.sregCount }
 func (cu fakeDispatchableCU) LDSBytes() int                         { return cu.ldsBytes }
+func (cu fakeDispatchableCU) SGPRAllocationGranularity() int        { return cu.sregGranularity }
+func (cu fakeDispatchableCU) VGPRAllocationGranularity() int        { return cu.vregGranularity }
+func (cu fakeDispatchableCU) LDSAllocationGranularity() int         { return cu.ldsGranularity }
+func (cu fakeDispatchableCU) MaxLDSPerWorkGroup() int               { return cu.maxLDSPerWorkGroup }
+func (cu fakeDispatchableCU) MaxBarrierWorkGroups() int             { return cu.maxBarrierWorkGroups }
+func (cu fakeDispatchableCU) SingleWaveWGBypassBarrier() bool {
+	return cu.singleWaveBypassBarrier
+}
 
 var _ = Describe("CUResourcePool", func() {
 	It("should size VGPR allocation masks by wavefront size", func() {
@@ -59,5 +73,33 @@ var _ = Describe("CUResourcePool", func() {
 		Expect(cu.vregMasks).To(HaveLen(1))
 		Expect(cu.vregMasks[0].statusCount(allocStatusFree)).To(Equal(2))
 		Expect(cu.ldsMask.statusCount(allocStatusFree)).To(Equal(2))
+	})
+
+	It("should cap LDS allocation to 64KB per work-group", func() {
+		pool := NewCUResourcePool()
+		pool.RegisterCU(fakeDispatchableCU{
+			wfPoolSizes:             []int{16, 16, 16, 16},
+			vregCounts:              []int{49152, 49152, 49152, 49152},
+			wavefrontSize:           32,
+			sregCount:               6784,
+			ldsBytes:                128 * 1024,
+			sregGranularity:         8,
+			vregGranularity:         24,
+			ldsGranularity:          1024,
+			maxLDSPerWorkGroup:      64 * 1024,
+			maxBarrierWorkGroups:    32,
+			singleWaveBypassBarrier: true,
+		})
+
+		Expect(pool.cus).To(HaveLen(1))
+		cu, ok := pool.cus[0].(*CUResourceImpl)
+		Expect(ok).To(BeTrue())
+		Expect(cu.sregGranularity).To(Equal(8))
+		Expect(cu.vregGranularity).To(Equal(24))
+		Expect(cu.ldsGranularity).To(Equal(1024))
+		Expect(cu.maxWGByteSize).To(Equal(64 * 1024))
+		Expect(cu.maxBarrierWorkGroups).To(Equal(32))
+		Expect(cu.singleWaveWGBypassBarrier).To(BeTrue())
+		Expect(cu.ldsMask.statusCount(allocStatusFree)).To(Equal(128))
 	})
 })

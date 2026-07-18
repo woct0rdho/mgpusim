@@ -1,10 +1,6 @@
 package cu
 
-import (
-	"strings"
-
-	"github.com/sarchlab/mgpusim/v5/amd/insts"
-)
+import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
 // Scoreboard tracks per-wavefront register availability for hazard detection.
 // Each entry stores the number of cycles until the register becomes available.
@@ -280,10 +276,7 @@ func (s *Scoreboard) Clear() {
 func GetScoreboardLatency(inst *insts.Inst) int {
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
-		if strings.Contains(inst.InstName, "f64") {
-			return 8
-		}
-		return 4
+		return valuScoreboardLatency(inst)
 	case insts.ExeUnitScalar:
 		return 2
 	case insts.ExeUnitBranch:

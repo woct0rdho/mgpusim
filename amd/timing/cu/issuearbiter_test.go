@@ -100,4 +100,76 @@ var _ = Describe("IssueArbiter", func() {
 		Expect(issueCandidate).To(ContainElement(BeIdenticalTo(wf2)))
 		Expect(issueCandidate).To(ContainElement(BeIdenticalTo(wf3)))
 	})
+
+	It("should prefer higher priority waves within one SIMD", func() {
+		low := new(wavefront.Wavefront)
+		low.State = wavefront.WfReady
+		low.UserPriority = 0
+		low.InstToIssue = wavefront.NewInst(insts.NewInst())
+		low.InstToIssue.ExeUnit = insts.ExeUnitVALU
+		wfPools[0].AddWf(low)
+
+		high := new(wavefront.Wavefront)
+		high.State = wavefront.WfReady
+		high.UserPriority = 3
+		high.InstToIssue = wavefront.NewInst(insts.NewInst())
+		high.InstToIssue.ExeUnit = insts.ExeUnitVALU
+		wfPools[0].AddWf(high)
+
+		issueCandidate := arbiter.Arbitrate(wfPools)
+
+		Expect(issueCandidate).To(HaveLen(1))
+		Expect(issueCandidate[0]).To(BeIdenticalTo(high))
+	})
+
+	It("should lock issue arbitration to a clause wave", func() {
+		clauseWave := new(wavefront.Wavefront)
+		clauseWave.State = wavefront.WfReady
+		clauseWave.PendingClauseLength = 2
+		clauseWave.InstToIssue = wavefront.NewInst(insts.NewInst())
+		clauseWave.InstToIssue.ExeUnit = insts.ExeUnitVALU
+		wfPools[0].AddWf(clauseWave)
+
+		other := new(wavefront.Wavefront)
+		other.State = wavefront.WfReady
+		other.InstToIssue = wavefront.NewInst(insts.NewInst())
+		other.InstToIssue.ExeUnit = insts.ExeUnitScalar
+		wfPools[1].AddWf(other)
+
+		issueCandidate := arbiter.Arbitrate(wfPools)
+
+		Expect(issueCandidate).To(HaveLen(1))
+		Expect(issueCandidate[0]).To(BeIdenticalTo(clauseWave))
+	})
+
+	It("should block other waves while a clause wave is not issuable", func() {
+		clauseWave := new(wavefront.Wavefront)
+		clauseWave.State = wavefront.WfRunning
+		clauseWave.ActiveClauseLength = 2
+		clauseWave.ActiveClauseExeUnit = insts.ExeUnitVALU
+		wfPools[0].AddWf(clauseWave)
+
+		other := new(wavefront.Wavefront)
+		other.State = wavefront.WfReady
+		other.InstToIssue = wavefront.NewInst(insts.NewInst())
+		other.InstToIssue.ExeUnit = insts.ExeUnitScalar
+		wfPools[1].AddWf(other)
+
+		issueCandidate := arbiter.Arbitrate(wfPools)
+
+		Expect(issueCandidate).To(BeEmpty())
+	})
+
+	It("should block waves delayed by s_delay_alu", func() {
+		wf := new(wavefront.Wavefront)
+		wf.State = wavefront.WfReady
+		wf.InstToIssue = wavefront.NewInst(insts.NewInst())
+		wf.InstToIssue.ExeUnit = insts.ExeUnitVALU
+		wf.DelayALURules = []wavefront.DelayALURule{{InstructionOffset: 0, ReadyCycle: 1}}
+		wfPools[0].AddWf(wf)
+
+		issueCandidate := arbiter.Arbitrate(wfPools)
+
+		Expect(issueCandidate).To(BeEmpty())
+	})
 })

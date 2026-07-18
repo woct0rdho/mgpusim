@@ -44,6 +44,7 @@ func (h *ISADebugger) Func(ctx hooking.HookCtx) {
 	h.logWholeWf(wf)
 }
 
+//nolint:funlen // The debugger emits one structured snapshot covering the whole wavefront state.
 func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 	output := ""
 	if h.isFirstEntry {

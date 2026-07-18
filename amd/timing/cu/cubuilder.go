@@ -19,6 +19,9 @@ var defaultSpec = Spec{
 	VGPRCounts:                   []int{16384, 16384, 16384, 16384},
 	SGPRCount:                    3200,
 	LDSBytes:                     64 * 1024,
+	SGPRAllocationGranularity:    16,
+	VGPRAllocationGranularity:    4,
+	LDSAllocationGranularity:     256,
 	WavefrontSize:                64,
 	Log2CachelineSize:            6,
 	NumSinglePrecisionUnits:      16,
@@ -50,6 +53,12 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.VGPRCounts = cfg.TimingVRegCounts()
 	spec.SGPRCount = cfg.TimingSGPRCountPerCU
 	spec.LDSBytes = cfg.LDSSize
+	spec.SGPRAllocationGranularity = cfg.TimingSGPRAllocationGranularity
+	spec.VGPRAllocationGranularity = cfg.TimingVGPRAllocationGranularity
+	spec.LDSAllocationGranularity = cfg.TimingLDSAllocationGranularity
+	spec.MaxLDSPerWorkGroup = cfg.TimingMaxLDSPerWorkGroup
+	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
+	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
 	spec.WavefrontSize = cfg.WavefrontSize
 	return spec
 }
@@ -184,6 +193,7 @@ func (b *Builder) equipScheduler(cu *ComputeUnit) {
 	fetchArbitor := new(FetchArbiter)
 	fetchArbitor.InstBufByteSize = b.spec.InstBufByteSize
 	issueArbitor := new(IssueArbiter)
+	issueArbitor.cu = cu
 	issueArbitor.scoreboardEnabled = b.spec.RegisterScoreboard
 	scheduler := NewScheduler(cu, fetchArbitor, issueArbitor)
 	scheduler.scoreboardEnabled = b.spec.RegisterScoreboard

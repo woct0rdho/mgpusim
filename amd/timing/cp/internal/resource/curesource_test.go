@@ -12,6 +12,7 @@ func assertAllResourcesFree(r *CUResourceImpl) {
 	Expect(r.wfPoolFreeCount[1]).To(Equal(10))
 	Expect(r.wfPoolFreeCount[2]).To(Equal(10))
 	Expect(r.wfPoolFreeCount[3]).To(Equal(10))
+	Expect(r.reservedBarrierWorkGroups).To(Equal(0))
 	Expect(r.ldsMask.statusCount(allocStatusFree)).To(Equal(256))
 	Expect(r.sregMask.statusCount(allocStatusFree)).To(Equal(200))
 	Expect(r.vregMasks[0].statusCount(allocStatusFree)).To(Equal(64))
@@ -41,10 +42,13 @@ var _ = Describe("cuResource", func() {
 				newResourceMask(256 / 4),
 				newResourceMask(256 / 4),
 			},
-			ldsByteSize:    64 * 1024,
-			ldsGranularity: 256,
-			ldsMask:        newResourceMask(64 * 1024 / 256),
-			reservedWGs:    make(map[*kernels.WorkGroup][]WfLocation),
+			ldsByteSize:               64 * 1024,
+			ldsGranularity:            256,
+			maxWGByteSize:             64 * 1024,
+			ldsMask:                   newResourceMask(64 * 1024 / 256),
+			maxBarrierWorkGroups:      32,
+			singleWaveWGBypassBarrier: true,
+			reservedWGs:               make(map[*kernels.WorkGroup][]WfLocation),
 		}
 
 		wg = kernels.NewWorkGroup()
@@ -122,6 +126,41 @@ var _ = Describe("cuResource", func() {
 		Expect(r.vregMasks[1].statusCount(allocStatusFree)).To(Equal(64))
 		Expect(r.vregMasks[2].statusCount(allocStatusFree)).To(Equal(64))
 		Expect(r.vregMasks[3].statusCount(allocStatusFree)).To(Equal(64))
+	})
+
+	It("should send NACK if work-group LDS exceeds 64KB", func() {
+		co.GroupSegmentByteSize = 64*1024 + 256
+
+		_, ok := r.ReserveResourceForWG(wg)
+
+		Expect(ok).To(BeFalse())
+		assertAllResourcesFree(r)
+	})
+
+	It("should send NACK if barrier resources are exhausted", func() {
+		r.reservedBarrierWorkGroups = 32
+
+		_, ok := r.ReserveResourceForWG(wg)
+
+		Expect(ok).To(BeFalse())
+		Expect(r.reservedBarrierWorkGroups).To(Equal(32))
+		Expect(r.ldsMask.statusCount(allocStatusFree)).To(Equal(256))
+		Expect(r.sregMask.statusCount(allocStatusFree)).To(Equal(200))
+		Expect(r.vregMasks[0].statusCount(allocStatusFree)).To(Equal(64))
+		Expect(r.vregMasks[1].statusCount(allocStatusFree)).To(Equal(64))
+		Expect(r.vregMasks[2].statusCount(allocStatusFree)).To(Equal(64))
+		Expect(r.vregMasks[3].statusCount(allocStatusFree)).To(Equal(64))
+	})
+
+	It("should allow single-wave work-groups to bypass barrier resources", func() {
+		r.reservedBarrierWorkGroups = 32
+		wg.Wavefronts = wg.Wavefronts[:1]
+
+		locations, ok := r.ReserveResourceForWG(wg)
+
+		Expect(ok).To(BeTrue())
+		Expect(locations).To(HaveLen(1))
+		Expect(r.reservedBarrierWorkGroups).To(Equal(32))
 	})
 
 	It("should send NACK if too many VGPRs", func() {

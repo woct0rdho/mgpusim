@@ -1,7 +1,5 @@
 package driver
 
-import "time"
-
 import (
 	"log"
 	"math"
@@ -118,8 +116,6 @@ func (d *Driver) CreateCommandQueue(c *Context) *CommandQueue {
 func (d *Driver) DrainCommandQueue(q *CommandQueue) {
 	listener := q.Subscribe()
 	defer q.Unsubscribe(listener)
-	ticker := time.NewTicker(1 * time.Millisecond)
-	defer ticker.Stop()
 
 	for {
 		if q.NumCommand() == 0 {
@@ -127,14 +123,10 @@ func (d *Driver) DrainCommandQueue(q *CommandQueue) {
 		}
 
 		// Timing launches can drain a queue through multiple command completions.
-		// Re-kick the driver each time we observe more work so the engine does not
-		// go idle between commands while the caller is waiting here.
+		// Re-kick the driver whenever work remains, but only advance when the queue
+		// reports an actual completion.
 		d.enqueueSignal <- true
-
-		select {
-		case <-listener.signal:
-		case <-ticker.C:
-		}
+		listener.Wait()
 	}
 }
 

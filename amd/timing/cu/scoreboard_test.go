@@ -311,6 +311,22 @@ var _ = Describe("Scoreboard", func() {
 			Expect(GetScoreboardLatency(inst)).To(Equal(8))
 		})
 
+		It("should return 32 for WMMA", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_wmma_f32_16x16x16_f16"
+
+			Expect(GetScoreboardLatency(inst)).To(Equal(32))
+		})
+
+		It("should return 2 for VOPD", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "vopd"
+
+			Expect(GetScoreboardLatency(inst)).To(Equal(2))
+		})
+
 		It("should return 2 for scalar", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitScalar

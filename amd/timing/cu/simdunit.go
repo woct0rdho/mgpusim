@@ -1,8 +1,6 @@
 package cu
 
 import (
-	"strings"
-
 	"github.com/sarchlab/akita/v5/hooking"
 	"github.com/sarchlab/akita/v5/timing"
 	"github.com/sarchlab/akita/v5/tracing"
@@ -79,15 +77,7 @@ func (u *SIMDUnit) IsIdle() bool {
 
 // AcceptWave moves one wavefront into the read buffer of the branch unit
 func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
-	laneCount := u.cu.comp.Spec().WavefrontSize
-	if laneCount <= 0 {
-		laneCount = 64
-	}
-
-	cycleLeft := divideRoundUp(laneCount, u.NumSinglePrecisionUnit)
-	if strings.Contains(wave.Inst().InstName, "f64") {
-		cycleLeft = divideRoundUp(laneCount, max(1, u.NumSinglePrecisionUnit/2))
-	}
+	cycleLeft := valuExecLatency(u.cu, wave.Inst(), u.NumSinglePrecisionUnit)
 
 	if u.scoreboardEnabled {
 		slot := &simdPipelineSlot{

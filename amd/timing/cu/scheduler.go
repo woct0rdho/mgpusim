@@ -243,6 +243,8 @@ func (s *SchedulerImpl) DoIssue() bool {
 					}
 				}
 
+				s.recordWaveIssue(wf, wf.DynamicInst())
+
 				unit.AcceptWave(wf)
 				wf.State = wavefront.WfRunning
 
@@ -260,6 +262,7 @@ func (s *SchedulerImpl) issueToInternal(wf *wavefront.Wavefront) bool {
 	wf.State = wavefront.WfRunning
 
 	s.cu.logInstTask(wf, wf.DynamicInst(), false)
+	s.recordWaveIssue(wf, wf.DynamicInst())
 
 	return true
 }
@@ -311,8 +314,17 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 			}
 		case instName == "s_waitcnt" || executing.Inst().Opcode == 12:
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
+		case instName == "s_clause":
+			instProgress, instCompleted = s.evalSClause(executing)
+		case instName == "s_delay_alu":
+			instProgress, instCompleted = s.evalSDelayALU(executing)
+		case instName == "s_setprio":
+			instProgress, instCompleted = s.evalSSetPrio(executing)
+		case instName == "buffer_gl0_inv":
+			instProgress, instCompleted = s.evalBufferGL0Inv(executing)
 		default:
 			// The program has to make progress
+			s.clearClauseState(executing)
 			s.cu.UpdatePCAndSetReady(executing)
 			instProgress = true
 			instCompleted = true
@@ -496,6 +508,11 @@ func (s *SchedulerImpl) resetRegisterValue(wf *wavefront.Wavefront) {
 func (s *SchedulerImpl) evalSBarrier(
 	wf *wavefront.Wavefront,
 ) (madeProgress bool, instCompleted bool, passBarrier bool) {
+	if len(wf.WG.Wfs) <= 1 {
+		s.cu.UpdatePCAndSetReady(wf)
+		return true, true, false
+	}
+
 	wf.State = wavefront.WfAtBarrier
 
 	wg := wf.WG
@@ -600,6 +617,203 @@ func (s *SchedulerImpl) markMemDrained(wf *wavefront.Wavefront, what string) {
 		Kind:   tracing.MilestoneKindData,
 		What:   what,
 	})
+}
+
+func (s *SchedulerImpl) evalSClause(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	length := 0
+	if wf.Inst().SImm16 != nil {
+		length = int(uint16(wf.Inst().SImm16.IntValue)&0x3f) + 1
+	}
+
+	if length >= 2 && length <= 63 {
+		wf.PendingClauseLength = length
+		wf.ActiveClauseLength = 0
+	}
+
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) evalSDelayALU(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	wf.DelayALURules = s.decodeDelayALURules(wf)
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) evalSSetPrio(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	if wf.Inst().SImm16 != nil {
+		wf.UserPriority = uint8(uint16(wf.Inst().SImm16.IntValue) & 0x3)
+	}
+
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) evalBufferGL0Inv(
+	wf *wavefront.Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
+func (s *SchedulerImpl) recordWaveIssue(wf *wavefront.Wavefront, inst *wavefront.Inst) {
+	if inst == nil || inst.Inst == nil {
+		return
+	}
+
+	if wf.PendingClauseLength > 0 {
+		s.startPendingClause(wf, inst.Inst)
+	}
+
+	s.consumeDelayALURules(wf)
+	currentCycle := s.currentCycle()
+
+	switch inst.ExeUnit {
+	case insts.ExeUnitVALU:
+		s.recordVALUIssueCycle(wf, currentCycle)
+	case insts.ExeUnitScalar, insts.ExeUnitBranch, insts.ExeUnitSpecial:
+		wf.LastScalarIssueCycle = currentCycle
+		wf.HasScalarIssue = true
+	}
+
+	if wf.ActiveClauseLength > 0 {
+		if inst.ExeUnit == wf.ActiveClauseExeUnit {
+			wf.ActiveClauseLength--
+			if wf.ActiveClauseLength == 0 {
+				wf.ActiveClauseExeUnit = 0
+			}
+		} else {
+			s.clearClauseState(wf)
+		}
+	}
+}
+
+func (s *SchedulerImpl) startPendingClause(wf *wavefront.Wavefront, inst *insts.Inst) {
+	if inst == nil || inst.ExeUnit == insts.ExeUnitSpecial ||
+		inst.ExeUnit == insts.ExeUnitScalar || inst.ExeUnit == insts.ExeUnitBranch {
+		wf.PendingClauseLength = 0
+		return
+	}
+
+	wf.ActiveClauseExeUnit = inst.ExeUnit
+	wf.ActiveClauseLength = wf.PendingClauseLength
+	wf.PendingClauseLength = 0
+}
+
+func (s *SchedulerImpl) clearClauseState(wf *wavefront.Wavefront) {
+	wf.PendingClauseLength = 0
+	wf.ActiveClauseLength = 0
+	wf.ActiveClauseExeUnit = 0
+}
+
+func (s *SchedulerImpl) recordVALUIssueCycle(wf *wavefront.Wavefront, cycle uint64) {
+	if wf.RecentVALUIssueCount < len(wf.RecentVALUIssueCycles) {
+		wf.RecentVALUIssueCount++
+	}
+
+	for i := wf.RecentVALUIssueCount - 1; i > 0; i-- {
+		wf.RecentVALUIssueCycles[i] = wf.RecentVALUIssueCycles[i-1]
+	}
+
+	wf.RecentVALUIssueCycles[0] = cycle
+}
+
+func (s *SchedulerImpl) currentCycle() uint64 {
+	return s.cu.comp.Spec().Freq.Cycle(s.cu.CurrentTime())
+}
+
+func (s *SchedulerImpl) decodeDelayALURules(wf *wavefront.Wavefront) []wavefront.DelayALURule {
+	inst := wf.Inst()
+	if inst == nil || inst.SImm16 == nil {
+		return nil
+	}
+
+	encoded := uint16(inst.SImm16.IntValue)
+	instID0 := int(encoded & 0xf)
+	instSkip := int((encoded >> 4) & 0x7)
+	instID1 := int((encoded >> 7) & 0xf)
+
+	rules := make([]wavefront.DelayALURule, 0, 2)
+	if readyCycle, ok := s.delayALUReadyCycle(wf, instID0); ok {
+		rules = append(rules, wavefront.DelayALURule{InstructionOffset: 0, ReadyCycle: readyCycle})
+	}
+
+	if readyCycle, ok := s.delayALUReadyCycle(wf, instID1); ok {
+		rules = append(rules, wavefront.DelayALURule{
+			InstructionOffset: delayALUInstructionOffset(instSkip),
+			ReadyCycle:        readyCycle,
+		})
+	}
+
+	return rules
+}
+
+func (s *SchedulerImpl) delayALUReadyCycle(wf *wavefront.Wavefront, depCode int) (uint64, bool) {
+	switch {
+	case depCode == 0:
+		return 0, false
+	case depCode >= 1 && depCode <= 4:
+		if depCode > wf.RecentVALUIssueCount {
+			return 0, false
+		}
+		return wf.RecentVALUIssueCycles[depCode-1] + 5, true
+	case depCode >= 5 && depCode <= 7:
+		index := depCode - 4
+		if index > wf.RecentVALUIssueCount {
+			return 0, false
+		}
+		return wf.RecentVALUIssueCycles[index-1] + 5, true
+	case depCode >= 9 && depCode <= 11:
+		if !wf.HasScalarIssue {
+			return 0, false
+		}
+		return wf.LastScalarIssueCycle + uint64(depCode-8), true
+	default:
+		return 0, false
+	}
+}
+
+func (s *SchedulerImpl) consumeDelayALURules(wf *wavefront.Wavefront) {
+	if len(wf.DelayALURules) == 0 {
+		return
+	}
+
+	remaining := make([]wavefront.DelayALURule, 0, len(wf.DelayALURules))
+	for _, rule := range wf.DelayALURules {
+		if rule.InstructionOffset == 0 {
+			continue
+		}
+
+		rule.InstructionOffset--
+		remaining = append(remaining, rule)
+	}
+
+	wf.DelayALURules = remaining
+}
+
+func delayALUInstructionOffset(instSkip int) int {
+	switch instSkip {
+	case 0:
+		return 0
+	case 1:
+		return 1
+	case 2:
+		return 2
+	case 3:
+		return 3
+	case 4:
+		return 4
+	case 5:
+		return 5
+	default:
+		return 0
+	}
 }
 
 // Pause pauses

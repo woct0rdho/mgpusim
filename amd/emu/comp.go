@@ -95,3 +95,33 @@ func (v DispatcherView) SRegCount() int {
 func (v DispatcherView) LDSBytes() int {
 	return -1
 }
+
+// SGPRAllocationGranularity returns the SGPR allocation quantum per wave.
+func (v DispatcherView) SGPRAllocationGranularity() int {
+	return 0
+}
+
+// VGPRAllocationGranularity returns the VGPR allocation quantum per wave.
+func (v DispatcherView) VGPRAllocationGranularity() int {
+	return 0
+}
+
+// LDSAllocationGranularity returns the LDS allocation quantum per work-group.
+func (v DispatcherView) LDSAllocationGranularity() int {
+	return 0
+}
+
+// MaxLDSPerWorkGroup returns the maximum LDS allocation per work-group.
+func (v DispatcherView) MaxLDSPerWorkGroup() int {
+	return 0
+}
+
+// MaxBarrierWorkGroups returns the number of work-groups that may reserve a barrier resource.
+func (v DispatcherView) MaxBarrierWorkGroups() int {
+	return 0
+}
+
+// SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
+func (v DispatcherView) SingleWaveWGBypassBarrier() bool {
+	return false
+}

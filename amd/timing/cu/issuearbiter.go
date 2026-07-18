@@ -4,6 +4,7 @@ import "github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 
 // An IssueArbiter decides which wavefront can issue instruction
 type IssueArbiter struct {
+	cu                *ComputeUnit
 	lastSIMDID        int
 	scoreboardEnabled bool
 }
@@ -24,27 +25,35 @@ func (a *IssueArbiter) Arbitrate(
 		return []*wavefront.Wavefront{}
 	}
 
+	if clauseWave := a.findClauseWavefront(wfPools); clauseWave != nil {
+		if a.canIssueWave(clauseWave) {
+			return []*wavefront.Wavefront{clauseWave}
+		}
+
+		return []*wavefront.Wavefront{}
+	}
+
 	wfToIssue := make([]*wavefront.Wavefront, 0)
 	for i := 0; i < len(wfPools); i++ {
 		simdID := (a.lastSIMDID + i) % len(wfPools)
 
-		typeMask := make([]bool, 7)
+		selectedByType := make([]*wavefront.Wavefront, 7)
 		wfPool := wfPools[simdID]
 		for _, wf := range wfPool.wfs {
-			if wf.State != wavefront.WfReady || wf.InstToIssue == nil {
+			if !a.canIssueWave(wf) {
 				continue
 			}
 
-			if a.scoreboardEnabled && wf.ScoreboardData != nil {
-				sb := wf.ScoreboardData.(*Scoreboard)
-				if sb.HasHazard(wf.InstToIssue.Inst) {
-					continue
-				}
+			exeUnit := wf.InstToIssue.ExeUnit
+			candidate := selectedByType[exeUnit]
+			if candidate == nil || wf.UserPriority > candidate.UserPriority {
+				selectedByType[exeUnit] = wf
 			}
+		}
 
-			if typeMask[wf.InstToIssue.ExeUnit] == false {
+		for _, wf := range selectedByType {
+			if wf != nil {
 				wfToIssue = append(wfToIssue, wf)
-				typeMask[wf.InstToIssue.ExeUnit] = true
 			}
 		}
 	}
@@ -52,6 +61,67 @@ func (a *IssueArbiter) Arbitrate(
 	a.lastSIMDID = (a.lastSIMDID + 1) % len(wfPools)
 
 	return wfToIssue
+}
+
+func (a *IssueArbiter) canIssueWave(wf *wavefront.Wavefront) bool {
+	if wf.State != wavefront.WfReady || wf.InstToIssue == nil {
+		return false
+	}
+
+	if wf.ActiveClauseLength > 0 && wf.InstToIssue.ExeUnit != wf.ActiveClauseExeUnit {
+		return false
+	}
+
+	if a.scoreboardEnabled && wf.ScoreboardData != nil {
+		sb := wf.ScoreboardData.(*Scoreboard)
+		if sb.HasHazard(wf.InstToIssue.Inst) {
+			return false
+		}
+	}
+
+	return !a.waveBlockedByDelayALU(wf)
+}
+
+func (a *IssueArbiter) findClauseWavefront(
+	wfPools []*WavefrontPool,
+) *wavefront.Wavefront {
+	for i := 0; i < len(wfPools); i++ {
+		simdID := (a.lastSIMDID + i) % len(wfPools)
+		for _, wf := range wfPools[simdID].wfs {
+			if !a.waveHasClauseLock(wf) {
+				continue
+			}
+
+			return wf
+		}
+	}
+
+	return nil
+}
+
+func (a *IssueArbiter) waveHasClauseLock(wf *wavefront.Wavefront) bool {
+	return wf.PendingClauseLength > 0 || wf.ActiveClauseLength > 0
+}
+
+func (a *IssueArbiter) waveBlockedByDelayALU(
+	wf *wavefront.Wavefront,
+) bool {
+	currentCycle := a.currentCycle()
+	for _, rule := range wf.DelayALURules {
+		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (a *IssueArbiter) currentCycle() uint64 {
+	if a.cu == nil {
+		return 0
+	}
+
+	return a.cu.comp.Spec().Freq.Cycle(a.cu.CurrentTime())
 }
 
 func (a *IssueArbiter) moveToNextSIMD(wfPools []*WavefrontPool) {

@@ -26,7 +26,9 @@ type CommandQueue struct {
 func (q *CommandQueue) Subscribe() *CommandQueueStatusListener {
 	l := &CommandQueueStatusListener{
 		closeSignal: make(chan bool, 0),
-		signal:      make(chan bool, 0),
+		// Buffer one queue-state transition so DrainCommandQueue does not miss a
+		// wakeup between checking queue state and blocking in Wait.
+		signal: make(chan bool, 1),
 	}
 
 	q.listenerMutex.Lock()

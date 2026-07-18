@@ -63,39 +63,28 @@ def run(test_case, run_index):
     """Get into the test case directory and run the executable."""
     os.chdir(test_case.dir)
 
-    # Remove any existing SQLite3 files
-    for f in os.listdir("."):
-        if f.startswith("akita_sim_") and f.endswith(".sqlite3"):
+    current_sqlite = f"deterministic_metrics_{run_index}.sqlite3"
+    current_base = f"deterministic_metrics_{run_index}"
+
+    # Remove any existing output from this run index.
+    for f in [current_sqlite, f"{current_sqlite}-journal"]:
+        if os.path.exists(f):
             os.remove(f)
 
     # Run the simulation
-    subprocess.check_call(
-        [f"./{test_case.executable} -timing -report-all {test_case.arguments}"],
-        shell=True,
-    )
+    command = (
+        f"./{test_case.executable} -timing -report-all -disable-rtm "
+        f"-metric-file-name {current_base} {test_case.arguments}"
+    ).strip()
+    subprocess.check_call(command, shell=True)
 
-    # Find the generated SQLite3 file
-    sqlite_files = [
-        f
-        for f in os.listdir(".")
-        if f.startswith("akita_sim_") and f.endswith(".sqlite3")
-    ]
-    if not sqlite_files:
-        raise Exception("No SQLite3 file found after simulation")
-
-    current_sqlite = sqlite_files[0]
-    renamed_sqlite = f"deterministic_metrics_{run_index}.sqlite3"
-
-    # Rename the current SQLite3 file
-    subprocess.check_call(
-        [f"mv {current_sqlite} {renamed_sqlite}"],
-        shell=True,
-    )
+    if not os.path.exists(current_sqlite):
+        raise Exception(f"No SQLite3 file found after simulation: {current_sqlite}")
 
     # Compare with previous run if not the first run
     if run_index > 0:
         prev_sqlite = f"deterministic_metrics_{run_index - 1}.sqlite3"
-        if not compare_sqlite_files(renamed_sqlite, prev_sqlite):
+        if not compare_sqlite_files(current_sqlite, prev_sqlite):
             raise Exception("Simulation results are not deterministic!")
 
     os.chdir(cwd)

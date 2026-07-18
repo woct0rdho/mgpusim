@@ -151,6 +151,7 @@ var _ = Describe("Scalar Unit", func() {
 		inst.Base = insts.NewSRegOperand(2, 2, 2)
 		inst.Offset = insts.NewIntOperand(0, 0x24)
 		wave.SetDynamicInst(inst)
+		wave.State = wavefront.WfRunning
 
 		// Set base register value = 0x1000
 		baseReg := insts.SReg(2)
@@ -161,7 +162,7 @@ var _ = Describe("Scalar Unit", func() {
 
 		bu.Run()
 
-		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.State).To(Equal(wavefront.WfRunning))
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(1))
 		Expect(len(cu.InFlightScalarMemAccess)).To(Equal(1))
 		Expect(bu.readBuf).To(HaveLen(1))
@@ -180,6 +181,7 @@ var _ = Describe("Scalar Unit", func() {
 		inst.Base = insts.NewSRegOperand(2, 2, 2)
 		inst.Offset = insts.NewIntOperand(0, 0x24)
 		wave.SetDynamicInst(inst)
+		wave.State = wavefront.WfRunning
 
 		// Set base register value = 0x1000
 		baseReg := insts.SReg(2)
@@ -190,7 +192,7 @@ var _ = Describe("Scalar Unit", func() {
 
 		bu.Run()
 
-		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.State).To(Equal(wavefront.WfRunning))
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(1))
 		Expect(bu.readBuf).To(HaveLen(1))
 	})
@@ -208,6 +210,7 @@ var _ = Describe("Scalar Unit", func() {
 		inst.Base = insts.NewSRegOperand(2, 2, 2)
 		inst.Offset = insts.NewIntOperand(0, 56)
 		wave.SetDynamicInst(inst)
+		wave.State = wavefront.WfRunning
 
 		// Set base register value = 0x1000
 		baseReg := insts.SReg(2)
@@ -219,7 +222,7 @@ var _ = Describe("Scalar Unit", func() {
 		start := uint64(0x1000 + 56)
 		bu.Run()
 		Expect(bu.numCacheline(start, uint64(16))).To(Equal(2))
-		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.State).To(Equal(wavefront.WfRunning))
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(1))
 		Expect(bu.readBuf).To(HaveLen(2))
 		Expect(bu.readBuf[0].CanWaitForCoalesce).To(BeTrue())

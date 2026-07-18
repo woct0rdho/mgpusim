@@ -7,6 +7,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/vm"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"go.uber.org/mock/gomock"
 )
 
@@ -252,12 +253,11 @@ var _ = Describe("ALU", func() {
 	})
 
 	It("should keep wide scratch accesses lane-local", func() {
-		wf := NewWavefront(nil)
+		wf := emu.NewWavefront(kernels.NewWavefront(2))
 		wf.Scratch = make([]byte, 16*2)
 
-		state := InstEmuState(wf)
-		Expect(scratchSTAddr(state, 0, 8)).To(Equal(uint32(8)))
-		Expect(scratchSTAddr(state, 1, 8)).To(Equal(uint32(24)))
+		Expect(scratchSTAddr(wf, 0, 8)).To(Equal(uint32(8)))
+		Expect(scratchSTAddr(wf, 1, 8)).To(Equal(uint32(24)))
 	})
 
 	It("should run FLAT_STORE_DWORDX2", func() {

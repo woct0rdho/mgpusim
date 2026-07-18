@@ -724,9 +724,11 @@ func (b *Builder) buildRDMAEngine() {
 }
 
 func (b *Builder) buildDMAEngine() {
+	spec := cp.DefaultDMASpec()
+	spec.Freq = b.freq
 	b.dmaEngine = cp.MakeDMAEngineBuilder().
 		WithRegistrar(b.simulation).
-		WithSpec(cp.DefaultDMASpec()).
+		WithSpec(spec).
 		WithResources(cp.DMAResources{
 			LocalDataSource: b.dmaLocalDataSource,
 		}).

@@ -95,6 +95,7 @@ var _ = Describe("Vector Memory Unit", func() {
 		inst.Opcode = 20
 		inst.Dst = insts.NewVRegOperand(0, 0, 1)
 		wave.SetDynamicInst(inst)
+		wave.State = wavefront.WfRunning
 
 		transactions := make([]VectorMemAccessInfo, 4)
 		for i := 0; i < 4; i++ {
@@ -117,7 +118,7 @@ var _ = Describe("Vector Memory Unit", func() {
 
 		Expect(madeProgress).To(BeTrue())
 		Expect(coalescer.received).To(ContainElement(wave))
-		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.State).To(Equal(wavefront.WfRunning))
 		Expect(wave.OutstandingVectorMemAccess).To(Equal(1))
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(1))
 		Expect(cu.InFlightVectorMemAccess).To(HaveLen(4))
@@ -125,7 +126,7 @@ var _ = Describe("Vector Memory Unit", func() {
 			To(BeFalse())
 		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(4))
 		Expect(vecMemUnit.postInstructionPipelineBuffer.Size()).To(Equal(0))
-		Expect(vecMemUnit.numInstInFlight).To(Equal(uint64(0)))
+		Expect(vecMemUnit.numInstInFlight).To(Equal(uint64(1)))
 	})
 
 	It("should run flat_store_dword", func() {
@@ -136,6 +137,7 @@ var _ = Describe("Vector Memory Unit", func() {
 		inst.Opcode = 28
 		inst.Dst = insts.NewVRegOperand(0, 0, 1)
 		wave.SetDynamicInst(inst)
+		wave.State = wavefront.WfRunning
 
 		transactions := make([]VectorMemAccessInfo, 4)
 		for i := 0; i < 4; i++ {
@@ -156,7 +158,7 @@ var _ = Describe("Vector Memory Unit", func() {
 		madeProgress := vecMemUnit.instToTransaction()
 
 		Expect(madeProgress).To(BeTrue())
-		Expect(wave.State).To(Equal(wavefront.WfReady))
+		Expect(wave.State).To(Equal(wavefront.WfRunning))
 		Expect(wave.OutstandingVectorMemAccess).To(Equal(1))
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(1))
 		Expect(cu.InFlightVectorMemAccess).To(HaveLen(4))
@@ -178,13 +180,13 @@ var _ = Describe("Vector Memory Unit", func() {
 		}
 		vecMemUnit.transactionsWaiting = transactions
 
-		// The transaction pipeline has width 2, so only 2 transactions can
-		// enter stage 0 in one cycle.
+		// The explicit VMEM penalty model stalls after the first accepted
+		// transaction, even though the pipeline has width 2.
 		madeProgress := vecMemUnit.instToTransaction()
 
 		Expect(madeProgress).To(BeTrue())
-		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(2))
-		Expect(vecMemUnit.transactionPipeline.Stages()).To(HaveLen(2))
+		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(3))
+		Expect(vecMemUnit.transactionPipeline.Stages()).To(HaveLen(1))
 	})
 
 	It("should send memory access requests", func() {

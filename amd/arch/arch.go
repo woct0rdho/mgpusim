@@ -67,6 +67,26 @@ type Config struct {
 
 	// TimingSGPRCountPerCU is the scalar register-file size per CU in 32-bit words.
 	TimingSGPRCountPerCU int
+
+	// TimingSGPRAllocationGranularity is the SGPR allocation quantum per wave.
+	TimingSGPRAllocationGranularity int
+
+	// TimingVGPRAllocationGranularity is the VGPR allocation quantum per wave.
+	TimingVGPRAllocationGranularity int
+
+	// TimingLDSAllocationGranularity is the LDS allocation quantum per work-group.
+	TimingLDSAllocationGranularity int
+
+	// TimingMaxLDSPerWorkGroup is the largest LDS allocation allowed for one work-group.
+	TimingMaxLDSPerWorkGroup int
+
+	// TimingMaxBarrierWorkGroups is the maximum number of multi-wave work-groups
+	// that may reserve a barrier resource in one logical timing CU.
+	TimingMaxBarrierWorkGroups int
+
+	// TimingSingleWaveWGBypassBarrier indicates that single-wave work-groups do not
+	// consume a barrier resource.
+	TimingSingleWaveWGBypassBarrier bool
 }
 
 // ConfigForType returns the configuration for a GPU architecture.

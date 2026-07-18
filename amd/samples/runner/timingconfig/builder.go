@@ -28,6 +28,8 @@ const (
 	ctrlPortBufSize      = 1
 )
 
+const gfx1151MeasuredSustainedFreq = 2814 * timing.MHz
+
 // Builder builds a hardware platform for timing simulation.
 type Builder struct {
 	simulation *simulation.Simulation
@@ -240,6 +242,9 @@ func (b *Builder) createGPUBuilder(
 		cfg := arch.RDNA35Config
 		builder := r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
+			// Use the sustained FP16 clock measured on the GMKtec EVO-X2
+			// at 120W TDP instead of the inherited 1GHz default.
+			WithFreq(gfx1151MeasuredSustainedFreq).
 			WithArchitecture(cfg.Type).
 			WithMMU(mmuComponent).
 			WithLog2PageSize(b.log2PageSize).

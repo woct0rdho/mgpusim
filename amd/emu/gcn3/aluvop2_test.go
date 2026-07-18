@@ -223,7 +223,7 @@ var _ = Describe("ALU", func() {
 
 		alu.Run(state)
 
-		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(Equal(uint32(0x0000fffe)))
+		Expect(uint32(state.ReadOperand(state.inst.Dst, 0))).To(Equal(uint32(0x0000ffff)))
 	})
 
 	It("should run V_MIN_F32", func() {

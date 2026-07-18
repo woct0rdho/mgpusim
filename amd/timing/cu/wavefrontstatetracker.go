@@ -91,11 +91,19 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 		return "issue_wait_unknown"
 	}
 
+	if t.waveBlockedByDelayALU(wf) {
+		return "delay_alu_wait"
+	}
+
+	if t.waveBlockedByOtherClause(wf) {
+		return "clause_wait"
+	}
+
 	if t.hasScoreboardHazard(wf) {
 		return "scoreboard_wait"
 	}
 
-	return "issue_wait_" + execUnitMetricName(wf.InstToIssue.ExeUnit)
+	return "issue_wait_" + instMetricName(wf.InstToIssue.Inst)
 }
 
 func (t *WavefrontStateTracker) classifyRunningWavefront(
@@ -107,7 +115,7 @@ func (t *WavefrontStateTracker) classifyRunningWavefront(
 	}
 
 	if wf.OutstandingVectorMemAccess > 0 {
-		return "vmem_wait"
+		return vmemWaitMetricName(inst)
 	}
 
 	if inst.FormatType == insts.SMEM && wf.OutstandingScalarMemAccess > 0 {
@@ -118,12 +126,32 @@ func (t *WavefrontStateTracker) classifyRunningWavefront(
 		return classifySpecialInst(inst, wf)
 	}
 
-	return "exec_" + execUnitMetricName(inst.ExeUnit)
+	return "exec_" + instMetricName(inst)
+}
+
+func instMetricName(inst *insts.Inst) string {
+	if inst == nil {
+		return "unknown"
+	}
+
+	if inst.ExeUnit == insts.ExeUnitVALU {
+		return valuMetricName(inst)
+	}
+
+	if inst.ExeUnit == insts.ExeUnitVMem {
+		return vmemMetricName(inst)
+	}
+
+	return execUnitMetricName(inst.ExeUnit)
 }
 
 func (t *WavefrontStateTracker) hasScoreboardHazard(
 	wf *wavefront.Wavefront,
 ) bool {
+	if t.cu == nil {
+		return false
+	}
+
 	scheduler, ok := t.cu.Scheduler.(*SchedulerImpl)
 	if !ok || !scheduler.scoreboardEnabled || wf.ScoreboardData == nil ||
 		wf.InstToIssue == nil || wf.InstToIssue.Inst == nil {
@@ -136,6 +164,49 @@ func (t *WavefrontStateTracker) hasScoreboardHazard(
 	}
 
 	return sb.HasHazard(wf.InstToIssue.Inst)
+}
+
+func (t *WavefrontStateTracker) waveBlockedByDelayALU(
+	wf *wavefront.Wavefront,
+) bool {
+	if t.cu == nil || t.cu.comp == nil {
+		return false
+	}
+
+	currentCycle := t.cu.comp.Spec().Freq.Cycle(t.cu.CurrentTime())
+	for _, rule := range wf.DelayALURules {
+		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (t *WavefrontStateTracker) waveBlockedByOtherClause(
+	wf *wavefront.Wavefront,
+) bool {
+	if t.cu == nil {
+		return false
+	}
+
+	for _, wfPool := range t.cu.WfPools {
+		for _, other := range wfPool.wfs {
+			if other == wf {
+				continue
+			}
+
+			if other.State != wavefront.WfReady || other.InstToIssue == nil {
+				continue
+			}
+
+			if other.PendingClauseLength > 0 || other.ActiveClauseLength > 0 {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func wfHasAtLeast4BytesInInstBuffer(

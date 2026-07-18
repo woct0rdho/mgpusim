@@ -60,12 +60,48 @@ func TestBuildMI300XPlatform(t *testing.T) {
 func TestRDNA35TimingProfile(t *testing.T) {
 	t.Parallel()
 
-	if got, want := arch.RDNA35Config.TimingSGPRCountPerCU, 3392; got != want {
+	if got, want := arch.RDNA35Config.TimingSGPRCountPerCU, 6784; got != want {
 		t.Fatalf("RDNA35 timing SGPR count = %d, want %d", got, want)
 	}
 
 	if got, want := arch.RDNA35Config.TimingVGPRCountPerSIMD, 49152; got != want {
 		t.Fatalf("RDNA35 timing VGPR count = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingNumCUPerShaderArray, 1; got != want {
+		t.Fatalf("RDNA35 timing logical CUs per shader array = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingSIMDCountPerCU, 4; got != want {
+		t.Fatalf("RDNA35 timing SIMD count = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.LDSSize, 128*1024; got != want {
+		t.Fatalf("RDNA35 timing LDS size = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingSGPRAllocationGranularity, 8; got != want {
+		t.Fatalf("RDNA35 timing SGPR granularity = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingVGPRAllocationGranularity, 24; got != want {
+		t.Fatalf("RDNA35 timing VGPR granularity = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingLDSAllocationGranularity, 1024; got != want {
+		t.Fatalf("RDNA35 timing LDS granularity = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingMaxLDSPerWorkGroup, 64*1024; got != want {
+		t.Fatalf("RDNA35 max LDS per work-group = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingMaxBarrierWorkGroups, 32; got != want {
+		t.Fatalf("RDNA35 max barrier work-groups = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingSingleWaveWGBypassBarrier, true; got != want {
+		t.Fatalf("RDNA35 single-wave barrier bypass = %t, want %t", got, want)
 	}
 }
 

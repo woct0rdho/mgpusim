@@ -283,11 +283,14 @@ var _ = Describe("ComputeUnit", func() {
 				AccessByteSize: 64,
 			}
 
+			pending := 1
 			info := new(ScalarMemAccessInfo)
 			info.Inst = wavefront.NewInst(insts.NewInst())
 			info.Wavefront = wf
 			info.DstSGPR = insts.SReg(0)
 			info.Req = read
+			info.pending = &pending
+			wf.SetDynamicInst(info.Inst)
 			cu.InFlightScalarMemAccess = append(
 				cu.InFlightScalarMemAccess, info)
 
@@ -317,11 +320,12 @@ var _ = Describe("ComputeUnit", func() {
 
 	Context("should handle DataReady from ToVectorMem", func() {
 		var (
-			rawWf *kernels.Wavefront
-			wf    *wavefront.Wavefront
-			inst  *wavefront.Inst
-			read  *memprotocol.ReadReq
-			info  VectorMemAccessInfo
+			rawWf     *kernels.Wavefront
+			wf        *wavefront.Wavefront
+			inst      *wavefront.Inst
+			read      *memprotocol.ReadReq
+			info      VectorMemAccessInfo
+			dataReady memprotocol.DataReadyRsp
 		)
 
 		BeforeEach(func() {
@@ -348,16 +352,18 @@ var _ = Describe("ComputeUnit", func() {
 			info.Read = read
 			info.Wavefront = wf
 			info.Inst = inst
+			pending := 2
+			info.pending = &pending
 			info.laneInfo = []vectorMemAccessLaneInfo{
-				{0, insts.VReg(0), 1, 0},
-				{1, insts.VReg(0), 1, 4},
-				{2, insts.VReg(0), 1, 8},
-				{3, insts.VReg(0), 1, 12},
+				{laneID: 0, reg: insts.VReg(0), regCount: 1, byteSize: 4, addrOffsetInCacheLine: 0},
+				{laneID: 1, reg: insts.VReg(0), regCount: 1, byteSize: 4, addrOffsetInCacheLine: 4},
+				{laneID: 2, reg: insts.VReg(0), regCount: 1, byteSize: 4, addrOffsetInCacheLine: 8},
+				{laneID: 3, reg: insts.VReg(0), regCount: 1, byteSize: 4, addrOffsetInCacheLine: 12},
 			}
 			cu.InFlightVectorMemAccess = append(
 				cu.InFlightVectorMemAccess, info)
 
-			dataReady := memprotocol.DataReadyRsp{
+			dataReady = memprotocol.DataReadyRsp{
 				MsgMeta: messaging.MsgMeta{
 					ID:    timing.GetIDGenerator().Generate(),
 					RspTo: read.ID,
@@ -393,6 +399,7 @@ var _ = Describe("ComputeUnit", func() {
 
 		It("should handle vector data load return, and the return is the "+
 			"last one for an instruction", func() {
+			*cu.InFlightVectorMemAccess[0].pending = 1
 			read.CanWaitForCoalesce = false
 
 			cu.processInputFromVectorMem()
@@ -413,15 +420,12 @@ var _ = Describe("ComputeUnit", func() {
 
 		It("should zero-extend FLAT ushort loads from two bytes", func() {
 			inst.Opcode = 18
-			info.laneInfo = []vectorMemAccessLaneInfo{{0, insts.VReg(0), 1, 2}}
+			cu.InFlightVectorMemAccess[0].laneInfo = []vectorMemAccessLaneInfo{{
+				laneID: 0, reg: insts.VReg(0), regCount: 1, byteSize: 2, addrOffsetInCacheLine: 2,
+			}}
+			*cu.InFlightVectorMemAccess[0].pending = 1
 			read.CanWaitForCoalesce = false
-
-			dataReady := mem.DataReadyRspBuilder{}.
-				WithRspTo(read.ID).
-				WithData([]byte{0xaa, 0xbb, 0x00, 0x3f}).
-				Build()
-			toVectorMem.EXPECT().RetrieveIncoming().Return(dataReady)
-			toVectorMem.EXPECT().RetrieveIncoming().Return(nil)
+			copy(dataReady.Data[:4], []byte{0xaa, 0xbb, 0x00, 0x3f})
 
 			cu.processInputFromVectorMem()
 
@@ -468,6 +472,8 @@ var _ = Describe("ComputeUnit", func() {
 			info.Wavefront = wf
 			info.Inst = inst
 			info.Write = writeReq
+			pending := 2
+			info.pending = &pending
 			cu.InFlightVectorMemAccess = append(
 				cu.InFlightVectorMemAccess, info)
 
@@ -490,6 +496,7 @@ var _ = Describe("ComputeUnit", func() {
 
 		It("should handle vector data store return and the return is the "+
 			"last one from an instruction", func() {
+			*cu.InFlightVectorMemAccess[0].pending = 1
 			writeReq.CanWaitForCoalesce = false
 
 			cu.processInputFromVectorMem()

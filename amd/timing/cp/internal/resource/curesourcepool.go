@@ -28,6 +28,25 @@ type DispatchableCU interface {
 
 	// LDSBytes returns the number of bytes in the LDS storage. -1 is unlimited.
 	LDSBytes() int
+
+	// SGPRAllocationGranularity returns the SGPR allocation quantum per wave.
+	SGPRAllocationGranularity() int
+
+	// VGPRAllocationGranularity returns the VGPR allocation quantum per wave.
+	VGPRAllocationGranularity() int
+
+	// LDSAllocationGranularity returns the LDS allocation quantum per work-group.
+	LDSAllocationGranularity() int
+
+	// MaxLDSPerWorkGroup returns the largest LDS allocation allowed for one work-group.
+	MaxLDSPerWorkGroup() int
+
+	// MaxBarrierWorkGroups returns the number of multi-wave work-groups that may
+	// reserve barrier resources concurrently.
+	MaxBarrierWorkGroups() int
+
+	// SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
+	SingleWaveWGBypassBarrier() bool
 }
 
 // CUResourcePool centralized all the CU resources.
@@ -73,6 +92,8 @@ func (p *CUResourcePoolImpl) RegisterCU(cu DispatchableCU) {
 
 	r.port = cu.DispatchingPort()
 	r.wfPoolFreeCount = cu.WfPoolSizes()
+	r.maxBarrierWorkGroups = cu.MaxBarrierWorkGroups()
+	r.singleWaveWGBypassBarrier = cu.SingleWaveWGBypassBarrier()
 	p.createSRegMask(r, cu)
 	p.createVRegMasks(r, cu)
 	p.createLDSMask(r, cu)
@@ -86,7 +107,10 @@ func (p *CUResourcePoolImpl) createSRegMask(
 	u DispatchableCU,
 ) {
 	r.sregCount = u.SRegCount()
-	r.sregGranularity = 16
+	r.sregGranularity = u.SGPRAllocationGranularity()
+	if r.sregGranularity == 0 {
+		r.sregGranularity = 16
+	}
 
 	if r.sregCount < 0 {
 		r.sregMask = &unlimitedResourceMask{}
@@ -103,7 +127,10 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 	u DispatchableCU,
 ) {
 	r.vregCounts = u.VRegCounts()
-	r.vregGranularity = 4
+	r.vregGranularity = u.VGPRAllocationGranularity()
+	if r.vregGranularity == 0 {
+		r.vregGranularity = 4
+	}
 	wavefrontSize := u.WavefrontSize()
 	if wavefrontSize <= 0 {
 		wavefrontSize = 64
@@ -131,11 +158,20 @@ func (p *CUResourcePoolImpl) createLDSMask(
 	u DispatchableCU,
 ) {
 	r.ldsByteSize = u.LDSBytes()
-	r.ldsGranularity = 256
+	r.ldsGranularity = u.LDSAllocationGranularity()
+	if r.ldsGranularity == 0 {
+		r.ldsGranularity = 256
+	}
+	r.maxWGByteSize = u.MaxLDSPerWorkGroup()
 
 	if r.ldsByteSize < 0 {
 		r.ldsMask = &unlimitedResourceMask{}
+		r.maxWGByteSize = 0
 		return
+	}
+
+	if r.maxWGByteSize == 0 || r.ldsByteSize < r.maxWGByteSize {
+		r.maxWGByteSize = r.ldsByteSize
 	}
 
 	r.ldsMask = newResourceMask(
@@ -145,7 +181,7 @@ func (p *CUResourcePoolImpl) createLDSMask(
 
 func (p *CUResourcePoolImpl) unitsForCount(
 	count, granularity int,
-	) int {
+) int {
 	if count%granularity == 0 {
 		return count / granularity
 	}

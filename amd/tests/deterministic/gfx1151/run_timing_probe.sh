@@ -193,6 +193,7 @@ run_case() {
 
 run_mm_fp16_cases() {
     local full_config='1,1,2,1,2,false,false'
+    local multiwave_config='1,2,2,1,2,false,false'
 
     run_case \
         "${full_config}-checker" \
@@ -210,10 +211,19 @@ run_mm_fp16_cases() {
         -k 32 \
         -input-pattern checker \
         -bias
+
+    run_case \
+        "supplemental-${multiwave_config}-checker" \
+        -kernel-config "$multiwave_config" \
+        -m 16 \
+        -n 64 \
+        -k 32 \
+        -input-pattern checker
 }
 
 run_scaled_mm_cases() {
     local full_config='1,1,2,1,2,false,false'
+    local multiwave_config='1,2,2,1,2,false,false'
 
     run_case \
         "${full_config}-e4m3" \
@@ -230,6 +240,13 @@ run_scaled_mm_cases() {
         -k 32 \
         -scale \
         -bias
+
+    run_case \
+        "supplemental-${multiwave_config}-e4m3" \
+        -kernel-config "$multiwave_config" \
+        -m 16 \
+        -n 64 \
+        -k 32
 }
 
 case "$target" in

@@ -8,6 +8,7 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
+//nolint:funlen // Table-driven coverage is clearer than splitting this classification matrix.
 func TestWavefrontStateTrackerClassifiesReadyStates(t *testing.T) {
 	t.Parallel()
 
@@ -45,11 +46,31 @@ func TestWavefrontStateTrackerClassifiesReadyStates(t *testing.T) {
 			}(),
 			want: "issue_wait_valu",
 		},
+		{
+			name: "issue wait wmma",
+			wf: func() *wavefront.Wavefront {
+				wf := newTestTrackedWavefront()
+				wf.InstToIssue = newTrackedInst("v_wmma_f32_16x16x16_f16", insts.ExeUnitVALU)
+				return wf
+			}(),
+			want: "issue_wait_wmma",
+		},
+		{
+			name: "issue wait vopd",
+			wf: func() *wavefront.Wavefront {
+				wf := newTestTrackedWavefront()
+				wf.InstToIssue = newTrackedInst("vopd", insts.ExeUnitVALU)
+				return wf
+			}(),
+			want: "issue_wait_vopd",
+		},
 	}
 
 	tracker := NewWavefrontStateTracker(&ComputeUnit{})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := tracker.classify(tt.wf); got != tt.want {
 				t.Fatalf("classify() = %q, want %q", got, tt.want)
 			}
@@ -57,6 +78,7 @@ func TestWavefrontStateTrackerClassifiesReadyStates(t *testing.T) {
 	}
 }
 
+//nolint:funlen // Table-driven coverage is clearer than splitting this classification matrix.
 func TestWavefrontStateTrackerClassifiesRunningStates(t *testing.T) {
 	t.Parallel()
 
@@ -81,10 +103,12 @@ func TestWavefrontStateTrackerClassifiesRunningStates(t *testing.T) {
 				wf := newTestTrackedWavefront()
 				wf.State = wavefront.WfRunning
 				wf.OutstandingVectorMemAccess = 1
-				wf.SetDynamicInst(newTrackedInst("flat_load_b128", insts.ExeUnitVMem))
+				inst := newTrackedInst("flat_load_b128", insts.ExeUnitVMem)
+				inst.FormatType = insts.FLAT
+				wf.SetDynamicInst(inst)
 				return wf
 			}(),
-			want: "vmem_wait",
+			want: "vmem_wait_global_load_b128",
 		},
 		{
 			name: "smem wait",
@@ -109,11 +133,33 @@ func TestWavefrontStateTrackerClassifiesRunningStates(t *testing.T) {
 			}(),
 			want: "special_clause",
 		},
+		{
+			name: "exec wmma",
+			wf: func() *wavefront.Wavefront {
+				wf := newTestTrackedWavefront()
+				wf.State = wavefront.WfRunning
+				wf.SetDynamicInst(newTrackedInst("v_wmma_f32_16x16x16_f16", insts.ExeUnitVALU))
+				return wf
+			}(),
+			want: "exec_wmma",
+		},
+		{
+			name: "exec vopd",
+			wf: func() *wavefront.Wavefront {
+				wf := newTestTrackedWavefront()
+				wf.State = wavefront.WfRunning
+				wf.SetDynamicInst(newTrackedInst("vopd", insts.ExeUnitVALU))
+				return wf
+			}(),
+			want: "exec_vopd",
+		},
 	}
 
 	tracker := NewWavefrontStateTracker(&ComputeUnit{})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := tracker.classify(tt.wf); got != tt.want {
 				t.Fatalf("classify() = %q, want %q", got, tt.want)
 			}
@@ -159,6 +205,19 @@ func TestWavefrontStateTrackerCountsWaveCycles(t *testing.T) {
 
 	if got, want := counts["waitcnt"], uint64(1); got != want {
 		t.Fatalf("waitcnt count = %d, want %d", got, want)
+	}
+}
+
+func TestWavefrontStateTrackerClassifiesGlobalVMemIssue(t *testing.T) {
+	t.Parallel()
+
+	wf := newTestTrackedWavefront()
+	wf.InstToIssue = newTrackedInst("flat_load_ushort", insts.ExeUnitVMem)
+	wf.InstToIssue.FormatType = insts.FLAT
+
+	tracker := NewWavefrontStateTracker(&ComputeUnit{})
+	if got, want := tracker.classify(wf), "issue_wait_global_load_u16"; got != want {
+		t.Fatalf("classify() = %q, want %q", got, want)
 	}
 }
 

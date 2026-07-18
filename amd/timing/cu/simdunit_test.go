@@ -71,7 +71,7 @@ var _ = Describe("SIMD Unit", func() {
 			WithEngine(cu.engine).
 			WithFreq(spec.Freq).
 			WithSpec(spec).
-			Build("CU-wave32")
+			Build("CUWave32")
 		wave := new(wavefront.Wavefront)
 		inst := wavefront.NewInst(insts.NewInst())
 		wave.SetDynamicInst(inst)
@@ -80,6 +80,26 @@ var _ = Describe("SIMD Unit", func() {
 
 		Expect(bu.toExec).To(BeIdenticalTo(wave))
 		Expect(bu.cycleLeft).To(Equal(2))
+	})
+
+	It("should size WMMA execution latency for wave32", func() {
+		spec := cu.comp.Spec()
+		spec.WavefrontSize = 32
+		cu.comp = modeling.NewBuilder[Spec, State, Resources]().
+			WithEngine(cu.engine).
+			WithFreq(spec.Freq).
+			WithSpec(spec).
+			Build("CUWave32WMMA")
+		wave := new(wavefront.Wavefront)
+		inst := wavefront.NewInst(insts.NewInst())
+		inst.InstName = "v_wmma_f32_16x16x16_f16"
+		inst.ExeUnit = insts.ExeUnitVALU
+		wave.SetDynamicInst(inst)
+
+		bu.AcceptWave(wave)
+
+		Expect(bu.toExec).To(BeIdenticalTo(wave))
+		Expect(bu.cycleLeft).To(Equal(32))
 	})
 
 	It("should run", func() {

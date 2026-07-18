@@ -179,21 +179,7 @@ func (u *VectorMemoryUnit) insertTransactionToPipeline() bool {
 func (u *VectorMemoryUnit) computeCoalescingPenalty(
 	txn VectorMemAccessInfo,
 ) int {
-	if txn.Read == nil {
-		return 0
-	}
-
-	maxLanes := 64 / 4 // 64B cacheline / 4B elements = 16
-	usedLanes := len(txn.laneInfo)
-
-	if usedLanes >= maxLanes {
-		return 0
-	}
-
-	wastedFraction := float64(maxLanes-usedLanes) / float64(maxLanes)
-	penalty := int(wastedFraction * float64(u.maxCoalescingPenalty))
-
-	return penalty
+	return computeVMemTransactionPenalty(txn, u.maxCoalescingPenalty)
 }
 
 func (u *VectorMemoryUnit) execute() (madeProgress bool) {
@@ -325,7 +311,7 @@ func scratchAddr(
 	byteSize int,
 ) uint32 {
 	if wave.LaneCount() == 0 || len(wave.Scratch)%wave.LaneCount() != 0 {
-		log.Panicf("invalid scratch layout for wavefront %s", wave.UID)
+		log.Panicf("invalid scratch layout for wavefront %d", wave.UID)
 	}
 
 	perLaneBytes := len(wave.Scratch) / wave.LaneCount()
@@ -333,7 +319,7 @@ func scratchAddr(
 	laneBase := laneID * perLaneBytes
 	if addr < laneBase || addr+byteSize > laneBase+perLaneBytes {
 		log.Panicf(
-			"scratch access out of range for wavefront %s: lane=%d offset=%d size=%d per-lane=%d scratch=%d",
+			"scratch access out of range for wavefront %d: lane=%d offset=%d size=%d per-lane=%d scratch=%d",
 			wave.UID,
 			laneID,
 			offset,

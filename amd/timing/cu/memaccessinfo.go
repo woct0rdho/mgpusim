@@ -10,6 +10,7 @@ type vectorMemAccessLaneInfo struct {
 	laneID                int
 	reg                   *insts.Reg
 	regCount              int
+	byteSize              int
 	addrOffsetInCacheLine uint64
 }
 

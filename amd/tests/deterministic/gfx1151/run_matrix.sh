@@ -51,10 +51,16 @@ run_case() {
     local name=$1
     shift
     local hardware_output="${tmp_dir}/${target}-${name}.bin"
+    local metric_base="${tmp_dir}/${target}-${name}-metrics"
 
     printf '\n== %s ==\n' "$name"
     "$hardware_oracle" -target "$target" -output "$hardware_output" "$@"
-    "$binary" -disable-rtm -arch rdna35 -hardware-output "$hardware_output" "$@"
+    "$binary" \
+        -disable-rtm \
+        -arch rdna35 \
+        -metric-file-name "$metric_base" \
+        -hardware-output "$hardware_output" \
+        "$@"
 }
 
 run_mm_fp16_cases() {

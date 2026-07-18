@@ -215,6 +215,7 @@ func (c defaultCoalescer) addLaneInfo(
 			continue
 		}
 
+		laneByteSize := vmemLaneByteSize(inst)
 		for j := 0; j < regCount; j++ {
 			addr := c.readFlatAddr(wf, int(i)) + uint64(j*4)
 			reg := insts.VReg(inst.Dst.Register.RegIndex() + j)
@@ -223,6 +224,7 @@ func (c defaultCoalescer) addLaneInfo(
 					laneID:                int(i),
 					reg:                   reg,
 					regCount:              1,
+					byteSize:              laneByteSize,
 					addrOffsetInCacheLine: c.addrOffsetInCacheLine(addr),
 				}
 				transaction.laneInfo = append(

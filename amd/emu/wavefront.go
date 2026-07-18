@@ -257,7 +257,7 @@ func (wf *Wavefront) VRegValue(lane int, i int) uint32 {
 
 // ReadReg returns the raw register value
 //
-//nolint:gocyclo,gocognit
+//nolint:gocyclo,gocognit,funlen
 func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 	numBytes := reg.ByteSize
 	if regCount >= 2 {
@@ -355,7 +355,7 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 
 // WriteReg returns the raw register value
 //
-//nolint:gocyclo,funlen
+//nolint:gocyclo,gocognit,funlen
 func (wf *Wavefront) WriteReg(
 	reg *insts.Reg,
 	regCount int,

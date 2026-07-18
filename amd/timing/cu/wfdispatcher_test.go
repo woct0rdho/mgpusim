@@ -85,7 +85,7 @@ var _ = Describe("WfDispatcher", func() {
 		packet := new(kernels.HsaKernelDispatchPacket)
 
 		wf := wavefront.NewWavefront(rawWf)
-		wg := wavefront.NewWorkGroup(rawWG, nil)
+		wg := wavefront.NewWorkGroup(rawWG, protocol.MapWGReq{})
 		wf.WG = wg
 		wf.CodeObject = co
 		wf.Packet = packet

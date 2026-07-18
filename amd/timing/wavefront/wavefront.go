@@ -77,6 +77,25 @@ type Wavefront struct {
 	// When register scoreboard is enabled, this contains a *cu.Scoreboard
 	// (stored as interface{} to avoid circular imports).
 	ScoreboardData interface{}
+
+	UserPriority uint8
+
+	PendingClauseLength int
+	ActiveClauseLength  int
+	ActiveClauseExeUnit insts.ExeUnit
+
+	DelayALURules []DelayALURule
+
+	RecentVALUIssueCycles [4]uint64
+	RecentVALUIssueCount  int
+	LastScalarIssueCycle  uint64
+	HasScalarIssue        bool
+}
+
+// DelayALURule describes when a future issued instruction may proceed.
+type DelayALURule struct {
+	InstructionOffset int
+	ReadyCycle        uint64
 }
 
 // NewWavefront creates a new Wavefront of the timing package, wrapping the

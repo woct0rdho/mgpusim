@@ -577,7 +577,12 @@ func TestVectorMemDataMilestoneWaitsForLastResponse(t *testing.T) {
 	tracing.CollectTrace(cu.comp, rec)
 
 	inst := wavefront.NewInst(insts.NewInst())
+	inst.ByteSize = 4
 	wf := wavefront.NewWavefront(kernels.NewWavefront())
+	wf.SetDynamicInst(inst)
+	wf.OutstandingVectorMemAccess = 1
+	wf.OutstandingScalarMemAccess = 1
+	pending := 2
 
 	readSibling := &memprotocol.ReadReq{
 		MsgMeta:            messaging.MsgMeta{ID: timing.GetIDGenerator().Generate()},
@@ -587,8 +592,8 @@ func TestVectorMemDataMilestoneWaitsForLastResponse(t *testing.T) {
 		MsgMeta: messaging.MsgMeta{ID: timing.GetIDGenerator().Generate()},
 	}
 	cu.InFlightVectorMemAccess = []VectorMemAccessInfo{
-		{Read: readSibling, Inst: inst, Wavefront: wf},
-		{Read: readLastGenerated, Inst: inst, Wavefront: wf},
+		{Read: readSibling, Inst: inst, Wavefront: wf, pending: &pending},
+		{Read: readLastGenerated, Inst: inst, Wavefront: wf, pending: &pending},
 	}
 
 	// The last-generated transaction returns first (out of order); its sibling
@@ -626,19 +631,22 @@ func TestVectorMemDataMilestoneWaitsForShadowSiblings(t *testing.T) {
 
 	inst := wavefront.NewInst(insts.NewInst())
 	wf := wavefront.NewWavefront(kernels.NewWavefront())
+	wf.OutstandingVectorMemAccess = 1
+	wf.OutstandingScalarMemAccess = 1
+	pending := 2
 
 	resent := &memprotocol.ReadReq{
 		MsgMeta: messaging.MsgMeta{ID: timing.GetIDGenerator().Generate()},
 	}
 	cu.InFlightVectorMemAccess = []VectorMemAccessInfo{
-		{Read: resent, Inst: inst, Wavefront: wf},
+		{Read: resent, Inst: inst, Wavefront: wf, pending: &pending},
 	}
 	// A coalesced sibling still parked in the shadow buffer, not yet re-sent.
 	shadowSibling := &memprotocol.ReadReq{
 		MsgMeta: messaging.MsgMeta{ID: timing.GetIDGenerator().Generate()},
 	}
 	cu.shadowInFlightVectorMemAccess = []VectorMemAccessInfo{
-		{Read: shadowSibling, Inst: inst, Wavefront: wf},
+		{Read: shadowSibling, Inst: inst, Wavefront: wf, pending: &pending},
 	}
 
 	cu.handleVectorDataLoadReturn(memprotocol.DataReadyRsp{

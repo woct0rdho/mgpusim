@@ -25,7 +25,12 @@ type CUResourceImpl struct {
 
 	ldsByteSize    int
 	ldsGranularity int
+	maxWGByteSize  int
 	ldsMask        resourceMask
+
+	maxBarrierWorkGroups      int
+	reservedBarrierWorkGroups int
+	singleWaveWGBypassBarrier bool
 
 	nextSIMD    int
 	reservedWGs map[*kernels.WorkGroup][]WfLocation
@@ -51,6 +56,10 @@ func (r *CUResourceImpl) ReserveResourceForWG(wg *kernels.WorkGroup) (
 	}
 
 	if !r.withinSGPRLimitation(wg, locations) {
+		ok = false
+	}
+
+	if ok && !r.withinBarrierLimitation(wg) {
 		ok = false
 	}
 
@@ -84,11 +93,23 @@ func (r *CUResourceImpl) withinSGPRLimitation(
 		if !ok {
 			return false
 		}
-		location.SGPROffset = offset * 16 * 4 // 16 reg, 4 byte each
+		location.SGPROffset = offset * r.sregGranularity * 4
 		r.sregMask.setStatus(offset, required, allocStatusToReserve)
 	}
 
 	return true
+}
+
+func (r *CUResourceImpl) withinBarrierLimitation(wg *kernels.WorkGroup) bool {
+	if r.maxBarrierWorkGroups <= 0 {
+		return true
+	}
+
+	if !r.wgNeedsBarrierResource(wg) {
+		return true
+	}
+
+	return r.reservedBarrierWorkGroups < r.maxBarrierWorkGroups
 }
 
 func (r *CUResourceImpl) withinLDSLimitation(
@@ -96,6 +117,10 @@ func (r *CUResourceImpl) withinLDSLimitation(
 	locations []WfLocation,
 ) bool {
 	co := wg.CodeObject
+	if r.maxWGByteSize > 0 && int(co.GroupSegmentByteSize) > r.maxWGByteSize {
+		return false
+	}
+
 	required := r.unitsOccupy(int(co.GroupSegmentByteSize), r.ldsGranularity)
 	offset, ok := r.ldsMask.nextRegion(required, allocStatusFree)
 	if !ok {
@@ -178,6 +203,10 @@ func (r *CUResourceImpl) reserveResources(
 		r.wfPoolFreeCount[location.SIMDID]--
 	}
 
+	if r.wgNeedsBarrierResource(wg) {
+		r.reservedBarrierWorkGroups++
+	}
+
 	r.sregMask.convertStatus(allocStatusToReserve, allocStatusReserved)
 	r.ldsMask.convertStatus(allocStatusToReserve, allocStatusReserved)
 	for i := 0; i < len(r.wfPoolFreeCount); i++ {
@@ -228,5 +257,17 @@ func (r *CUResourceImpl) FreeResourcesForWG(wg *kernels.WorkGroup) {
 			allocStatusFree)
 	}
 
+	if r.wgNeedsBarrierResource(wg) {
+		r.reservedBarrierWorkGroups--
+	}
+
 	delete(r.reservedWGs, wg)
+}
+
+func (r *CUResourceImpl) wgNeedsBarrierResource(wg *kernels.WorkGroup) bool {
+	if len(wg.Wavefronts) <= 1 && r.singleWaveWGBypassBarrier {
+		return false
+	}
+
+	return true
 }

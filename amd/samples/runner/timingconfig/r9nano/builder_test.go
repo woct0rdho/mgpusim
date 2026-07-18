@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/cu"
 )
 
 func TestBuilderUsesArchitectureTopologyDefaults(t *testing.T) {
@@ -22,5 +23,30 @@ func TestBuilderUsesArchitectureTopologyDefaults(t *testing.T) {
 
 	if got, want := b.numShaderArray, cfg.TimingNumShaderArrays; got != want {
 		t.Fatalf("shader arrays = %d, want %d", got, want)
+	}
+
+	spec := cu.SpecForArchitecture(b.archType)
+	if got, want := spec.SGPRAllocationGranularity, cfg.TimingSGPRAllocationGranularity; got != want {
+		t.Fatalf("CP SGPR granularity = %d, want %d", got, want)
+	}
+
+	if got, want := spec.VGPRAllocationGranularity, cfg.TimingVGPRAllocationGranularity; got != want {
+		t.Fatalf("CP VGPR granularity = %d, want %d", got, want)
+	}
+
+	if got, want := spec.LDSAllocationGranularity, cfg.TimingLDSAllocationGranularity; got != want {
+		t.Fatalf("CP LDS granularity = %d, want %d", got, want)
+	}
+
+	if got, want := spec.MaxLDSPerWorkGroup, cfg.TimingMaxLDSPerWorkGroup; got != want {
+		t.Fatalf("CP max LDS per work-group = %d, want %d", got, want)
+	}
+
+	if got, want := spec.MaxBarrierWorkGroups, cfg.TimingMaxBarrierWorkGroups; got != want {
+		t.Fatalf("CP max barrier work-groups = %d, want %d", got, want)
+	}
+
+	if got, want := spec.SingleWaveWGBypassBarrier, cfg.TimingSingleWaveWGBypassBarrier; got != want {
+		t.Fatalf("CP single-wave barrier bypass = %t, want %t", got, want)
 	}
 }

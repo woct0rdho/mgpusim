@@ -566,6 +566,10 @@ func (cu *ComputeUnit) initScratch(
 ) []byte {
 	privateSegmentSize := req.WorkGroup.Packet.PrivateSegmentSize
 	if privateSegmentSize == 0 {
+		if wf.CodeObject == nil {
+			return nil
+		}
+
 		privateSegmentSize = wf.CodeObject.PrivateSegmentByteSize
 	}
 	privateSegmentSize = cu.requiredScratchBytesPerLane(wf.CodeObject, privateSegmentSize)
@@ -841,8 +845,8 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 		cu.markInstDataReturned(info.Inst, "vmem")
 		cu.logInstTask(wf, info.Inst, true)
 		cu.UpdatePCAndSetReady(wf)
-		if cu.VectorMemUnit != nil {
-			cu.VectorMemUnit.(*VectorMemoryUnit).numInstInFlight--
+		if vectorMemUnit, ok := cu.VectorMemUnit.(*VectorMemoryUnit); ok {
+			vectorMemUnit.numInstInFlight--
 		}
 	}
 }
@@ -912,8 +916,8 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 		cu.markInstDataReturned(info.Inst, "vmem")
 		cu.logInstTask(wf, info.Inst, true)
 		cu.UpdatePCAndSetReady(wf)
-		if cu.VectorMemUnit != nil {
-			cu.VectorMemUnit.(*VectorMemoryUnit).numInstInFlight--
+		if vectorMemUnit, ok := cu.VectorMemUnit.(*VectorMemoryUnit); ok {
+			vectorMemUnit.numInstInFlight--
 		}
 	}
 }

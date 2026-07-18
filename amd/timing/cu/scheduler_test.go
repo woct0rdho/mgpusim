@@ -270,6 +270,83 @@ var _ = Describe("Scheduler", func() {
 		Expect(wf.State).To(Equal(wavefront.WfReady))
 	})
 
+	It("should treat single-wave barrier as nop", func() {
+		wg := new(wavefront.WorkGroup)
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.WG = wg
+		wg.Wfs = []*wavefront.Wavefront{wf}
+		wf.SetPC(0)
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_barrier"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().Opcode = 10
+		wf.DynamicInst().ByteSize = 4
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(BeEmpty())
+		Expect(wf.State).To(Equal(wavefront.WfReady))
+		Expect(wf.PC()).To(Equal(uint64(4)))
+	})
+
+	It("should update user priority when running setprio", func() {
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_setprio"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().SImm16 = insts.NewIntOperand(0, 3)
+		wf.DynamicInst().ByteSize = 4
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(BeEmpty())
+		Expect(wf.UserPriority).To(Equal(uint8(3)))
+		Expect(wf.State).To(Equal(wavefront.WfReady))
+	})
+
+	It("should arm a clause when running s_clause", func() {
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_clause"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().SImm16 = insts.NewIntOperand(0, 1)
+		wf.DynamicInst().ByteSize = 4
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(BeEmpty())
+		Expect(wf.PendingClauseLength).To(Equal(2))
+		Expect(wf.State).To(Equal(wavefront.WfReady))
+	})
+
+	It("should install delay_alu rules", func() {
+		wf := wavefront.NewWavefront(kernels.NewWavefront())
+		wf.RecentVALUIssueCycles[0] = 12
+		wf.RecentVALUIssueCycles[1] = 8
+		wf.RecentVALUIssueCycles[2] = 4
+		wf.RecentVALUIssueCount = 3
+		wf.SetDynamicInst(wavefront.NewInst(insts.NewInst()))
+		wf.DynamicInst().InstName = "s_delay_alu"
+		wf.DynamicInst().Format = insts.FormatTable[insts.SOPP]
+		wf.DynamicInst().SImm16 = insts.NewIntOperand(0, 3)
+		wf.DynamicInst().ByteSize = 4
+		wf.State = wavefront.WfRunning
+
+		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
+		scheduler.EvaluateInternalInst()
+
+		Expect(scheduler.internalExecuting).To(BeEmpty())
+		Expect(wf.DelayALURules).To(HaveLen(1))
+		Expect(wf.DelayALURules[0].InstructionOffset).To(Equal(0))
+		Expect(wf.DelayALURules[0].ReadyCycle).To(Equal(uint64(9)))
+	})
+
 	Context("when running END_PGM", func() {
 		It("should not terminate wavefront if there are pending memory "+
 			"requests", func() {

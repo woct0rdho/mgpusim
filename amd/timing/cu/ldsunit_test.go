@@ -4,6 +4,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -44,6 +45,24 @@ var _ = Describe("LDS Unit", func() {
 		wave2 := new(wavefront.Wavefront)
 		wave2.WG = wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
 		wave2.WG.LDS = make([]byte, 0)
+		wave2.Wavefront = kernels.NewWavefront(32)
+		wave2.SetEXEC(0xffffffff)
+		wave2.RegAccessor = newMockRegFileAccessor()
+		wave2Inst := wavefront.NewInst(insts.NewInst())
+		wave2Inst.InstName = "ds_load_b128"
+		wave2Inst.FormatType = insts.DS
+		wave2Inst.ExeUnit = insts.ExeUnitLDS
+		wave2Inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		wave2.SetDynamicInst(wave2Inst)
+		for lane := 0; lane < wave2.LaneCount(); lane++ {
+			wave2.RegAccessor.(*mockRegFileAccessor).setRegValue(
+				wave2Inst.Addr.Register,
+				wave2Inst.Addr.RegCount,
+				lane,
+				wave2.VRegOffset,
+				insts.Uint32ToBytes(uint32(lane*16)),
+			)
+		}
 		wave3 := new(wavefront.Wavefront)
 		inst := wavefront.NewInst(insts.NewInst())
 		inst.FormatType = insts.DS
@@ -70,24 +89,25 @@ var _ = Describe("LDS Unit", func() {
 		Expect(wave3.PC()).To(Equal(uint64(0x140)))
 		Expect(wave3.InstBuffer).To(HaveLen(192))
 
-		// wave2: ALU runs, cycleLeft set to 14, stays in toExec
+		// wave2: ALU runs, cycleLeft is derived from LDS bank access pressure
 		Expect(bu.toExec).To(BeIdenticalTo(wave2))
 		Expect(bu.toWrite).To(BeNil())
 		Expect(alu.wfExecuted).To(BeIdenticalTo(wave2))
+		Expect(bu.cycleLeft).To(Equal(2))
 
 		// wave1: can't move from toRead because toExec is occupied
 		Expect(bu.toRead).To(BeIdenticalTo(wave1))
 
-		// Run 14 more cycles to drain cycleLeft for wave2
-		for i := 0; i < 13; i++ {
+		// Run one more cycle to drain cycleLeft for wave2
+		for i := 0; i < 1; i++ {
 			bu.Run()
 		}
 
-		// After 13 more runs, cycleLeft should be 1, wave2 still in toExec
+		// After one more run, cycleLeft should be 1, wave2 still in toExec
 		Expect(bu.toExec).To(BeIdenticalTo(wave2))
 		Expect(bu.toWrite).To(BeNil())
 
-		// 14th run: cycleLeft reaches 0, wave2 moves to toWrite
+		// Next run: cycleLeft reaches 0, wave2 moves to toWrite
 		bu.Run()
 		Expect(bu.toWrite).To(BeIdenticalTo(wave2))
 		Expect(bu.toExec).To(BeIdenticalTo(wave1))
@@ -126,5 +146,55 @@ var _ = Describe("LDS Unit", func() {
 		Expect(bu.toExec).To(BeNil())
 		Expect(bu.cycleLeft).To(Equal(0))
 
+	})
+
+	It("should serialize LDS latency by bank conflicts", func() {
+		wave := wavefront.NewWavefront(kernels.NewWavefront(32))
+		wave.SetEXEC(0xffffffff)
+		wave.RegAccessor = newMockRegFileAccessor()
+
+		inst := wavefront.NewInst(insts.NewInst())
+		inst.InstName = "ds_store_b128"
+		inst.FormatType = insts.DS
+		inst.ExeUnit = insts.ExeUnitLDS
+		inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		wave.SetDynamicInst(inst)
+
+		for lane := 0; lane < wave.LaneCount(); lane++ {
+			wave.RegAccessor.(*mockRegFileAccessor).setRegValue(
+				inst.Addr.Register,
+				inst.Addr.RegCount,
+				lane,
+				wave.VRegOffset,
+				insts.Uint32ToBytes(0),
+			)
+		}
+
+		Expect(ldsExecLatency(wave)).To(Equal(32))
+	})
+
+	It("should size halfword LDS stores by bank reuse", func() {
+		wave := wavefront.NewWavefront(kernels.NewWavefront(32))
+		wave.SetEXEC(0xffffffff)
+		wave.RegAccessor = newMockRegFileAccessor()
+
+		inst := wavefront.NewInst(insts.NewInst())
+		inst.InstName = "ds_store_b16_d16_hi"
+		inst.FormatType = insts.DS
+		inst.ExeUnit = insts.ExeUnitLDS
+		inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		wave.SetDynamicInst(inst)
+
+		for lane := 0; lane < wave.LaneCount(); lane++ {
+			wave.RegAccessor.(*mockRegFileAccessor).setRegValue(
+				inst.Addr.Register,
+				inst.Addr.RegCount,
+				lane,
+				wave.VRegOffset,
+				insts.Uint32ToBytes(uint32(lane*2)),
+			)
+		}
+
+		Expect(ldsExecLatency(wave)).To(Equal(2))
 	})
 })
