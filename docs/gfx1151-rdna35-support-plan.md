@@ -3,120 +3,50 @@
 ## Goal
 
 - Run real `gfx1151` HIP kernels functionally in MGPUSim.
-- Bring up the FP16 kernel first, then the mixed-precision kernel.
-- After functional bring-up, build a timing model that is useful for bottleneck analysis.
+- Prove FP16 first, then mixed precision.
+- After functional coverage is stable, build a timing model that is useful for bottleneck analysis.
 
-## Current Status
+## Target
+
+- GPU target: Radeon 8060S
+- ISA target: `gfx1151` / RDNA3.5
+- Execution mode: wave32
+- First kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
+- Next kernel family: `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel.cu`
+
+## Current Baseline
 
 - Main bring-up harness: `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35`
-- Current FP16 kernel symbol:
-  - `_ZN12_GLOBAL__N_114mm_fp16_kernelILi1ELi1ELi2ELi1ELi2ELb0ELb0EEEvPK6__halfS3_S3_PS1_llli`
-- Current live status:
-  - kernel launch works
-  - early scalar setup works
-  - first global-memory staging path works
-  - first LDS staging block works
-  - first live `VOPD` block works
-  - live `VOP3P` decode reaches the first WMMA instruction
-  - first live WMMA pair executes
-  - emitted `v_pk_add_f16` follow-on executes
-  - post-WMMA `v_or3_b32` executes
-  - RDNA3.5 `s_cselect_b32` now executes in the FP16 epilogue path
-  - the default deterministic FP16 configuration runs end-to-end with expected zero output
-  - checker-pattern FP16 inputs now run end-to-end with exact half-output verification
-  - checker+bias and larger `32x64x32` multi-workgroup checker runs complete in the deterministic harness
-- Immediate focus has shifted from basic instruction bring-up to broader specialization coverage and mixed-precision follow-on.
+- The default `gfx1151` FP16 specialization now runs end to end in emulation.
+- The harness no longer only checks a zero-output smoke case; it now performs exact half-bit output verification.
+- The harness no longer hardcodes the default specialization's launch geometry; it now derives block size, grid shape, and chunking from the selected kernel specialization.
+- A repeatable FP16 regression matrix now exists at `amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`.
+- Immediate focus is now the next remaining FP16 widening blocker in the `repeat_m=2` family, then mixed precision.
 
-## What Already Works
+## Verified Coverage
 
-### Foundations
+- Default FP16 case with `-input-pattern zero` passes.
+- Default FP16 case with `-input-pattern checker` passes.
+- Default FP16 case with `-input-pattern checker -bias` passes.
+- Larger `32x64x32` multi-workgroup checker case passes.
+- Non-default `1,2,2,1,2,false,false` wide-N specialization passes with exact checker-pattern validation at `M=16, N=64, K=32`.
+- Non-default `1,1,4,1,2,false,false` specialization passes with exact checker-pattern validation at `M=16, N=32, K=64`.
+- The named FP16 regression matrix passes end to end.
+- The harness now pre-packs `B` into the kernel's expected layout and computes exact CPU-side expected outputs for comparison.
 
-- explicit `RDNA35` / `gfx1151` architecture target exists
-- wave32-aware launch and register-allocation groundwork exists
-- initial `gfx1151` timing skeleton exists
-- raw `[]byte` kernarg launch path works
-- deterministic external-HSACO runner exists
-- deterministic FP16 bring-up fixture exists
-- deterministic FP16 harness now supports both zero and nonzero checker-pattern validation
-- extracted V5 kernel symbols now normalize `KernelCodeEntryByteOffset` correctly
+## Implemented Support Proven By The Current FP16 Path
 
-### Functional Path Proven In The Live FP16 Kernel
-
-1. Control and launch path
-- `s_clause`
-- `s_delay_alu`
-- `s_waitcnt`
-- `s_setprio`
-- `s_barrier`
-- `buffer_gl0_inv`
-
-2. Operand and register handling
-- RDNA3.5 `null` operand mapping
-- RDNA3.5 `m0` mapping
-- RDNA3.5 `ttmp0-15` mapping
-- correct low-32-bit `exec_lo` writes in emulation
-
-3. Scalar memory and scalar ALU subset
-- `s_load_b128`
-- `s_load_b256`
-- `s_cselect_b32`
-- `s_lshl_b32`
-- `s_lshl_b64`
-- `s_lshr_b32`
-- `s_lshr_b64`
-- `s_ashr_i32`
-- `s_or_b32`
-- `s_mul_i32`
-- `s_mul_hi_u32`
-
-4. Vector ALU subset
-- VOP2:
-  - `v_lshlrev_b32_e32`
-  - `v_lshrrev_b32_e32`
-  - `v_ashrrev_i32_e32`
-  - `v_and_b32_e32`
-  - `v_or_b32_e32`
-  - `v_add_nc_u32_e32`
-- VOP3 / VOP3b:
-  - `v_mul_lo_u32`
-  - `v_mad_u64_u32`
-  - `v_add3_u32`
-  - `v_lshl_or_b32`
-  - `v_lshlrev_b64`
-  - `v_add_co_u32`
-  - `v_add_co_ci_u32_e64`
-- Compare path:
-  - `v_cmp_gt_u32_e64`
-  - `v_cmp_eq_u32_e64`
+- RDNA3.5 live decode and printing for `VOP3P` needed by the FP16 kernel.
+- Emulation support for the live `VOP3P` subset currently exercised:
+  - `v_wmma_f32_16x16x16_f16`
+  - `v_pk_add_f16`
+- Additional live instruction gaps closed on this path:
+  - RDNA3.5 `v_cndmask_b32_e64`
+  - `v_and_or_b32`
   - `v_or3_b32`
-
-5. Memory path
-- global / flat OFF handling for RDNA3.5
-- `global_load_b128`
-- `global_store_b128`
-- `ds_store_b128`
-- `ds_load_b128`
-- `ds_store_b16`
-- `ds_store_b16_d16_hi`
-
-6. VOPD and instruction fetch
-- first live `VOPD` block executes in the real FP16 kernel path
-- literal-bearing 12-byte instructions now decode in emulation fetch
-- currently supported live `VOPD` subset:
-  - `v_dual_mov_b32`
-  - `v_dual_add_nc_u32`
-  - `v_dual_lshlrev_b32`
-
-7. Live `VOP3P` decode and printing
-- `v_wmma_f32_16x16x16_f16`
-- `v_pk_add_f16`
-- the default FP16 kernel now decodes the live bytes at `CC404009 1C264B35` as:
-  - `v_wmma_f32_16x16x16_f16 v[9:16], v[53:60], v[37:44], v[9:16]`
-
-8. Minimal live `VOP3P` execution
-- `v_wmma_f32_16x16x16_f16`
-- `v_pk_add_f16`
-- the deterministic FP16 kernel now advances through the first WMMA pair before surfacing the next real decode gap
+  - RDNA3.5 `s_cselect_b32`
+- RDNA3.5 literal-bearing `VOP3a` decode now handles the emitted `v_and_or_b32` form used in widened FP16 kernels.
+- The verified FP16 path now covers the kernel launch path, global/LDS staging used by the baseline kernel, the live `VOPD` subset already exercised by that kernel, the WMMA loop body, and the packed FP16 epilogue used by the checked cases.
 
 ## Verification
 
@@ -127,86 +57,91 @@
 - `golangci-lint run ./amd/emu --tests=false --timeout=10m`
 - `golangci-lint run ./amd/tests/deterministic/mm_fp16_gfx1151 --timeout=10m`
 - `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35`
-  - the default deterministic FP16 configuration completes successfully
 - `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker`
 - `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker -bias`
 - `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -input-pattern checker -m 32 -n 64 -k 32`
+- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -kernel-config 1,2,2,1,2,false,false -m 16 -n 64 -k 32 -input-pattern checker`
+- `go run ./amd/tests/deterministic/mm_fp16_gfx1151 -arch rdna35 -kernel-config 1,1,4,1,2,false,false -m 16 -n 32 -k 64 -input-pattern checker`
+- `./amd/tests/deterministic/mm_fp16_gfx1151/run_regression_matrix.sh`
 
 Known unrelated limitation:
 
-- `go test ./amd/emu` is still blocked by missing generated `MockPageTable` definitions in existing test files
+- `go test ./amd/emu` is still blocked by missing generated `MockPageTable` definitions in existing test files.
+
+## Known Gaps
+
+- FP16 coverage now includes multiple non-default specializations, but taller `repeat_m=2` families are not yet promoted into the verified set.
+- `1,1,2,2,2,false,false` currently reaches an unimplemented `SOP2` opcode `22` after the `VOP3a` widening blockers were cleared.
+- Mixed-precision `gfx1151` kernels have not been run through the same end-to-end deterministic validation flow yet.
+- The current `gfx1151` timing model remains scaffolding, not a trustworthy RDNA3.5 performance model.
 
 ## Next Concrete Steps
 
-### 1. Broaden FP16 Coverage
-
-Goal:
-
-- move from one fixed FP16 bring-up case to a representative FP16 subset
+### 1. Close the next FP16 widening blockers from real runs
 
 Work:
 
-- run additional FP16 kernel specializations already present in the HSACO
-- validate more tile-specialization families from the HSACO, not just the default `ILi1ELi1ELi2ELi1ELi2...` kernel
-- keep extending deterministic cases that numerically exercise WMMA and the packed FP16 epilogue
-- keep the plan file current and commit each completed step
+- Map the new `SOP2` opcode `22` surfaced by `1,1,2,2,2,false,false` to the compiler-emitted instruction.
+- Implement the smallest scalar decode and emulation subset needed to advance the first `repeat_m=2` FP16 family.
+- Promote that family into the verified regression matrix if it validates.
 
 Success criteria:
 
-- representative FP16 configurations run correctly
+- At least one `repeat_m=2` FP16 family moves from blocker discovery into exact-checker validation.
 
-### 2. Mixed-Precision Follow-On
-
-Goal:
-
-- extend the FP16 substrate into the real mixed-precision kernel family
+### 2. Start mixed-precision blocker discovery from a real kernel run
 
 Work:
 
-- add `v_perm_b32`
-- add `global_load_u16`
-- handle the mixed-precision-specific FP8 unpack path
+- Run the mixed-precision kernel family through the deterministic or external-HSACO path.
+- Record the first failing instruction or semantic gap with the opcode bytes and PC, rather than guessing from source.
+- Use that first real blocker to define the next bring-up slice.
+
+Likely early candidates:
+
+- `v_perm_b32`
+- `global_load_u16`
+- FP8 unpack path support
 
 Success criteria:
 
-- one fixed mixed-precision configuration runs correctly
+- The first mixed-precision blocker is reproduced and documented in this plan.
 
-## Expected Near-Term Blockers After WMMA
+### 3. Bring up one fixed mixed-precision case
 
-- additional WMMA instructions in the loop body
-- packed FP16 accumulation and store path
-- later DS/global-memory semantic gaps
-- final output writeback validation
+Work:
 
-## Hardware And Workload Target
+- Implement the smallest missing instruction and data-path subset needed for the first mixed-precision kernel slice.
+- Add deterministic validation for that fixed case, following the FP16 harness pattern.
 
-- GPU: Radeon 8060S
-- ISA: `gfx1151` / RDNA3.5
-- execution mode: wave32
-- first full-kernel target:
-  - `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
-- next full-kernel target:
-  - `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel.cu`
+Success criteria:
 
-## Later Work
+- One mixed-precision configuration runs end to end with deterministic validation.
 
-### Functional Milestones
+## Longer-Term Milestones
 
-1. one FP16 configuration runs correctly
-2. representative FP16 configurations run correctly
-3. one mixed-precision configuration runs correctly
-4. representative mixed-precision configurations run correctly
+### Functional
 
-### Timing Milestones
+1. Representative FP16 specialization coverage runs correctly.
+2. One mixed-precision configuration runs correctly.
+3. Representative mixed-precision coverage runs correctly.
 
-1. replace the rough `gfx1151` timing skeleton with RDNA3.5-shaped resources
-2. add timing for WMMA, VOPD, LDS, and VMEM operations used by the kernels
-3. expose blocked reasons and utilization for bottleneck analysis
-4. calibrate against microkernels, then FP16, then mixed precision
+### Timing
+
+1. Replace the current `gfx1151` timing skeleton with RDNA3.5-shaped resources.
+2. Add timing for WMMA, `VOPD`, LDS, VMEM, and auxillary operations such as `set_prio` used by the target kernels.
+3. Expose blocked reasons and utilization for bottleneck analysis.
+4. Calibrate against microkernels, then FP16, then mixed precision.
+
+## References
+
+- `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel_fp16.cu`
+- `~/ComfyUI-FeatherOps/kernel/hip/hip_kernel.cu`
+- `~/rocm-libraries/`
+- `~/rdna35-isa-markdown/rdna35_instruction_set_architecture.md`
 
 ## Notes
 
-- RDNA3.5 should not be implemented as “more CDNA3”.
+- RDNA3.5 should not be implemented as "more CDNA3".
 - The compiler-emitted ISA matters more than source-level builtin lists.
-- The current timing skeleton is scaffolding only, not a trustworthy performance model.
-- Targeted builds and focused tests are currently more reliable than broad `go test` sweeps because some repository tests still depend on missing generated mocks.
+- Targeted builds and focused validation are currently more reliable than broad `go test` sweeps because some repository tests still depend on missing generated mocks.

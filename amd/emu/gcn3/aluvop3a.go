@@ -85,7 +85,7 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVCmpLtU64VOP3a(state)
 	case 264: // 0x108 v_mul_u32_u24 (VOP3a form)
 		u.runVMULU32U24(state)
-	case 256:
+	case 256, 257:
 		u.runVCNDMASKB32VOP3a(state)
 	case 258:
 		u.runVSUBF32VOP3a(state)
@@ -141,6 +141,8 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVADD3U32(state)
 	case 598:
 		u.runVLSHLORB32(state)
+	case 599:
+		u.runVANDORB32(state)
 	case 600:
 		u.runVOR3B32(state)
 	case 520:
@@ -556,6 +558,21 @@ func (u *ALU) runVLSHLORB32(state emu.InstEmuState) {
 		shift := uint32(state.ReadOperand(inst.Src1, i)) & 0x1F
 		src2 := uint32(state.ReadOperand(inst.Src2, i))
 		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)|src2))
+	}
+}
+
+func (u *ALU) runVANDORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0&src1)|src2))
 	}
 }
 

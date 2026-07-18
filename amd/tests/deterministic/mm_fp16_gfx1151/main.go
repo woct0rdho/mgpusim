@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
@@ -32,6 +35,12 @@ var kernelNameFlag = flag.String(
 	"Kernel symbol to launch.",
 )
 
+var kernelConfigFlag = flag.String(
+	"kernel-config",
+	"",
+	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,repeat_m,repeat_n,enable_a_wsgr,enable_b_prefetch.",
+)
+
 var mFlag = flag.Int64("m", 16, "Matrix M dimension.")
 var nFlag = flag.Int64("n", 32, "Matrix N dimension.")
 var kFlag = flag.Int64("k", 32, "Matrix K dimension.")
@@ -43,18 +52,83 @@ var inputPatternFlag = flag.String(
 )
 
 const (
-	kernelArgSize    = 60
-	threadsPerBlockX = 32
-	configBlockM     = 16
-	configBlockN     = 32
-	halfByteSize     = 2
+	kernelArgSize = 60
+	kWaveSize     = 32
+	kWmmaM        = 16
+	kWmmaN        = 16
+	kWmmaK        = 16
+	halfByteSize  = 2
 )
+
+var kernelConfigPattern = regexp.MustCompile(
+	`mm_fp16_kernelILi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELi(\d+)ELb([01])ELb([01])E`,
+)
+
+type kernelConfig struct {
+	blockWarpsM     int
+	blockWarpsN     int
+	unrollK         int
+	repeatM         int
+	repeatN         int
+	enableAWSGR     bool
+	enableBPrefetch bool
+}
+
+func (c kernelConfig) blockM() int64 {
+	return int64(kWmmaM * c.blockWarpsM * c.repeatM)
+}
+
+func (c kernelConfig) blockN() int64 {
+	return int64(kWmmaN * c.blockWarpsN * c.repeatN)
+}
+
+func (c kernelConfig) chunkK() int64 {
+	return int64(kWmmaK * c.unrollK)
+}
+
+func (c kernelConfig) threadsPerBlock() uint16 {
+	return uint16(kWaveSize * c.blockWarpsM * c.blockWarpsN)
+}
+
+func (c kernelConfig) kernelSymbol() string {
+	return fmt.Sprintf(
+		"_ZN12_GLOBAL__N_114mm_fp16_kernelILi%dELi%dELi%dELi%dELi%dELb%dELb%dEEEvPK6__halfS3_S3_PS1_llli",
+		c.blockWarpsM,
+		c.blockWarpsN,
+		c.unrollK,
+		c.repeatM,
+		c.repeatN,
+		boolToInt(c.enableAWSGR),
+		boolToInt(c.enableBPrefetch),
+	)
+}
+
+func (c kernelConfig) String() string {
+	return fmt.Sprintf(
+		"%d,%d,%d,%d,%d,%t,%t",
+		c.blockWarpsM,
+		c.blockWarpsN,
+		c.unrollK,
+		c.repeatM,
+		c.repeatN,
+		c.enableAWSGR,
+		c.enableBPrefetch,
+	)
+}
+
+type kernelSelection struct {
+	name   string
+	config kernelConfig
+}
 
 // Benchmark launches one concrete FP16 gfx1151 kernel specialization.
 type Benchmark struct {
 	driver  *driver.Driver
 	context *driver.Context
 	gpu     int
+
+	kernelName string
+	config     kernelConfig
 
 	hsaco *insts.KernelCodeObject
 
@@ -69,10 +143,12 @@ type Benchmark struct {
 
 var _ benchmarks.Benchmark = (*Benchmark)(nil)
 
-func NewBenchmark(driver *driver.Driver) *Benchmark {
+func NewBenchmark(driver *driver.Driver, selection kernelSelection) *Benchmark {
 	return &Benchmark{
-		driver:  driver,
-		context: driver.Init(),
+		driver:     driver,
+		context:    driver.Init(),
+		kernelName: selection.name,
+		config:     selection.config,
 	}
 }
 
@@ -116,14 +192,14 @@ func (b *Benchmark) Run() {
 
 func (b *Benchmark) loadProgram() {
 	if *hsacoPathFlag != "" {
-		b.hsaco = insts.LoadKernelCodeObjectFromFS(*hsacoPathFlag, *kernelNameFlag)
+		b.hsaco = insts.LoadKernelCodeObjectFromFS(*hsacoPathFlag, b.kernelName)
 		return
 	}
 
 	elfBytes := extractEmbeddedELF(*fatbinObjectFlag)
-	b.hsaco = insts.LoadKernelCodeObjectFromBytes(elfBytes, *kernelNameFlag)
+	b.hsaco = insts.LoadKernelCodeObjectFromBytes(elfBytes, b.kernelName)
 	if b.hsaco == nil {
-		panic("failed to load kernel code object")
+		panic(fmt.Sprintf("failed to load kernel code object %q", b.kernelName))
 	}
 	if b.hsaco.KernargSegmentByteSize != kernelArgSize {
 		panic(fmt.Sprintf(
@@ -214,8 +290,16 @@ func (b *Benchmark) exec() {
 	bPtr := b.allocateAndCopy(b.bPrepacked)
 	biasPtr := b.allocateAndCopy(b.biasData)
 	outPtr := b.allocateOutput(uint64(len(b.outData)))
+	gridX := uint32(*nFlag / b.config.blockN())
+	gridY := uint32(*mFlag / b.config.blockM())
 	fmt.Printf(
-		"mm_fp16_gfx1151: a=%#x (%dB) b=%#x (%dB) bias=%#x (%dB) out=%#x (%dB)\n",
+		"mm_fp16_gfx1151: kernel=%s config=%s grid=(%d,%d,1) block=(%d,1,1) "+
+			"a=%#x (%dB) b=%#x (%dB) bias=%#x (%dB) out=%#x (%dB)\n",
+		b.kernelName,
+		b.config,
+		gridX,
+		gridY,
+		b.config.threadsPerBlock(),
 		aPtr, len(b.aData),
 		bPtr, len(b.bPrepacked),
 		biasPtr, len(b.biasData),
@@ -223,14 +307,12 @@ func (b *Benchmark) exec() {
 	)
 
 	args := makeKernelArgs(aPtr, bPtr, biasPtr, outPtr)
-	gridX := uint32(*nFlag / configBlockN)
-	gridY := uint32(*mFlag / configBlockM)
 
 	b.driver.LaunchKernel(
 		b.context,
 		b.hsaco,
 		[3]uint32{gridX, gridY, 1},
-		[3]uint16{threadsPerBlockX, 1, 1},
+		[3]uint16{b.config.threadsPerBlock(), 1, 1},
 		args,
 	)
 
@@ -362,16 +444,168 @@ func float32ToHalfBits(f float32) uint16 {
 	return (sign << 15) | (halfExp << 10) | halfFrac
 }
 
+func mustResolveKernelSelection() kernelSelection {
+	if *kernelConfigFlag != "" {
+		config, err := parseKernelConfigCSV(*kernelConfigFlag)
+		if err != nil {
+			panic(err)
+		}
+		if err := validateKernelConfig(config); err != nil {
+			panic(err)
+		}
+
+		return kernelSelection{
+			name:   config.kernelSymbol(),
+			config: config,
+		}
+	}
+
+	config, err := parseKernelConfigFromSymbol(*kernelNameFlag)
+	if err != nil {
+		panic(err)
+	}
+	if err := validateKernelConfig(config); err != nil {
+		panic(err)
+	}
+
+	return kernelSelection{
+		name:   *kernelNameFlag,
+		config: config,
+	}
+}
+
+func parseKernelConfigCSV(raw string) (kernelConfig, error) {
+	parts := strings.Split(raw, ",")
+	if len(parts) != 7 {
+		return kernelConfig{}, fmt.Errorf(
+			"invalid -kernel-config %q: want 7 comma-separated fields",
+			raw,
+		)
+	}
+
+	ints := make([]int, 5)
+	for i := range 5 {
+		value, err := strconv.Atoi(strings.TrimSpace(parts[i]))
+		if err != nil {
+			return kernelConfig{}, fmt.Errorf(
+				"invalid -kernel-config %q: field %d is not an integer: %w",
+				raw,
+				i,
+				err,
+			)
+		}
+		ints[i] = value
+	}
+
+	enableAWSGR, err := parseConfigBool(parts[5])
+	if err != nil {
+		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
+	}
+
+	enableBPrefetch, err := parseConfigBool(parts[6])
+	if err != nil {
+		return kernelConfig{}, fmt.Errorf("invalid -kernel-config %q: %w", raw, err)
+	}
+
+	return kernelConfig{
+		blockWarpsM:     ints[0],
+		blockWarpsN:     ints[1],
+		unrollK:         ints[2],
+		repeatM:         ints[3],
+		repeatN:         ints[4],
+		enableAWSGR:     enableAWSGR,
+		enableBPrefetch: enableBPrefetch,
+	}, nil
+}
+
+func parseKernelConfigFromSymbol(symbol string) (kernelConfig, error) {
+	matches := kernelConfigPattern.FindStringSubmatch(symbol)
+	if matches == nil {
+		return kernelConfig{}, fmt.Errorf(
+			"failed to derive launch config from kernel symbol %q; pass -kernel-config explicitly",
+			symbol,
+		)
+	}
+
+	ints := make([]int, 5)
+	for i := 0; i < 5; i++ {
+		value, err := strconv.Atoi(matches[i+1])
+		if err != nil {
+			return kernelConfig{}, fmt.Errorf(
+				"failed to parse kernel symbol %q field %d: %w",
+				symbol,
+				i,
+				err,
+			)
+		}
+		ints[i] = value
+	}
+
+	return kernelConfig{
+		blockWarpsM:     ints[0],
+		blockWarpsN:     ints[1],
+		unrollK:         ints[2],
+		repeatM:         ints[3],
+		repeatN:         ints[4],
+		enableAWSGR:     matches[6] == "1",
+		enableBPrefetch: matches[7] == "1",
+	}, nil
+}
+
+func validateKernelConfig(config kernelConfig) error {
+	if config.blockWarpsM <= 0 || config.blockWarpsN <= 0 ||
+		config.unrollK <= 0 || config.repeatM <= 0 || config.repeatN <= 0 {
+		return fmt.Errorf("kernel config %s must use positive integer fields", config)
+	}
+
+	return nil
+}
+
+func parseConfigBool(raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "0", "false":
+		return false, nil
+	case "1", "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("boolean field %q must be one of 0, 1, false, true", raw)
+	}
+}
+
+func boolToInt(value bool) int {
+	if value {
+		return 1
+	}
+
+	return 0
+}
+
 func main() {
 	flag.Parse()
+	selection := mustResolveKernelSelection()
+	blockM := selection.config.blockM()
+	blockN := selection.config.blockN()
+	chunkK := selection.config.chunkK()
 
-	if *mFlag%configBlockM != 0 || *nFlag%configBlockN != 0 || *kFlag%32 != 0 {
-		fmt.Fprintf(os.Stderr, "M must be a multiple of %d, N of %d, and K of 32\n", configBlockM, configBlockN)
+	if selection.config.threadsPerBlock() > 1024 {
+		fmt.Fprintf(os.Stderr, "kernel config %s exceeds 1024 threads per block\n", selection.config)
+		os.Exit(2)
+	}
+
+	if *mFlag%blockM != 0 || *nFlag%blockN != 0 || *kFlag%chunkK != 0 {
+		fmt.Fprintf(
+			os.Stderr,
+			"M must be a multiple of %d, N of %d, and K of %d for kernel config %s\n",
+			blockM,
+			blockN,
+			chunkK,
+			selection.config,
+		)
 		os.Exit(2)
 	}
 
 	r := new(runner.Runner).Init()
-	b := NewBenchmark(r.Driver())
+	b := NewBenchmark(r.Driver(), selection)
 	r.AddBenchmark(b)
 	r.Run()
 }

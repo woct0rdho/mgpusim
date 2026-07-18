@@ -50,10 +50,12 @@ func (d *Disassembler) applyRDNA35DecodeTableOverrides() {
 	d.addInstType(&InstType{"v_add_nc_u32_e32", 37, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 
 	// Minimal RDNA3.5 VOP3/VOP3SD subset currently emitted before the first VOPD block.
+	d.addInstType(&InstType{"v_cndmask_b32_e64", 257, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_cmp_eq_u32_e64", 74, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_cmp_gt_u32_e64", 76, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_add3_u32", 597, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_lshl_or_b32", 598, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_and_or_b32", 599, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_or3_b32", 600, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_mul_lo_u32", 812, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_lshlrev_b64", 828, FormatTable[VOP3a], 0, ExeUnitVALU, 64, 64, 64, 0, 0})

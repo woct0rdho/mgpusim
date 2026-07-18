@@ -743,6 +743,10 @@ func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 		}
 	}
 
+	if err := d.decodeVOP3LiteralConstant(inst, buf); err != nil {
+		return err
+	}
+
 	inst.Omod = int(extractBits(bytesHi, 27, 28))
 	inst.Neg = int(extractBits(bytesHi, 29, 31))
 	d.parseNeg(inst, inst.Neg)
@@ -796,24 +800,34 @@ func (d *Disassembler) decodeVOP3P(inst *Inst, buf []byte) error {
 		d.setRegCountFromWidth(inst.Src2, inst.SRC2Width)
 	}
 
-	if inst.Src0.OperandType == LiteralConstant ||
-		inst.Src1.OperandType == LiteralConstant ||
-		(inst.Src2 != nil && inst.Src2.OperandType == LiteralConstant) {
-		if len(buf) < 12 {
-			return errors.New("no enough bytes")
-		}
+	if err := d.decodeVOP3LiteralConstant(inst, buf); err != nil {
+		return err
+	}
 
-		inst.ByteSize += 4
-		literal := BytesToUint32(buf[8:12])
-		if inst.Src0.OperandType == LiteralConstant {
-			inst.Src0.LiteralConstant = literal
-		}
-		if inst.Src1.OperandType == LiteralConstant {
-			inst.Src1.LiteralConstant = literal
-		}
-		if inst.Src2 != nil && inst.Src2.OperandType == LiteralConstant {
-			inst.Src2.LiteralConstant = literal
-		}
+	return nil
+}
+
+func (d *Disassembler) decodeVOP3LiteralConstant(inst *Inst, buf []byte) error {
+	if inst.Src0.OperandType != LiteralConstant &&
+		inst.Src1.OperandType != LiteralConstant &&
+		(inst.Src2 == nil || inst.Src2.OperandType != LiteralConstant) {
+		return nil
+	}
+
+	if len(buf) < 12 {
+		return errors.New("no enough bytes")
+	}
+
+	inst.ByteSize += 4
+	literal := BytesToUint32(buf[8:12])
+	if inst.Src0.OperandType == LiteralConstant {
+		inst.Src0.LiteralConstant = literal
+	}
+	if inst.Src1.OperandType == LiteralConstant {
+		inst.Src1.LiteralConstant = literal
+	}
+	if inst.Src2 != nil && inst.Src2.OperandType == LiteralConstant {
+		inst.Src2.LiteralConstant = literal
 	}
 
 	return nil

@@ -613,6 +613,25 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(inst.FormatType).To(Equal(insts.VOP3P))
 		Expect(printer.Print(inst)).To(Equal("v_pk_add_f16 v21, v25, v21"))
 	})
+
+	It("should decode RDNA35 v_cndmask_b32_e64 remap", func() {
+		buf := []byte{0x17, 0x00, 0x01, 0xd5, 0x80, 0x02, 0x05, 0x00}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(printer.Print(inst)).To(Equal("v_cndmask_b32_e64 v23, 0, 1, s1"))
+	})
+
+	It("should decode RDNA35 v_and_or_b32", func() {
+		buf := []byte{0x0a, 0x00, 0x57, 0xd6, 0xff, 0x36, 0x4a, 0x04, 0xe0, 0x00, 0x00, 0x00}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.ByteSize).To(Equal(12))
+		Expect(printer.Print(inst)).To(Equal("v_and_or_b32 v10, 0xe0, v27, v18"))
+	})
 })
 
 var _ = Describe("CDNA3 Disassembler", func() {
