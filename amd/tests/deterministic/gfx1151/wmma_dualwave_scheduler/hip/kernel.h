@@ -1,0 +1,7 @@
+#pragma once
+
+#include <hip/hip_runtime.h>
+
+extern "C" __global__ void wmma_dualwave_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups);

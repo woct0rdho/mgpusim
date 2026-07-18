@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // CodeObjectVersion represents the AMDGPU code object version
@@ -180,6 +182,11 @@ func loadKernelCodeObjectFromELF(executable *elf.File, kernelName string, machID
 		rodataSectionData, _ = rodataSection.Data()
 	}
 
+	var noteSectionData []byte
+	if noteSection := executable.Section(".note"); noteSection != nil {
+		noteSectionData, _ = noteSection.Data()
+	}
+
 	// Get symbols to find kernels
 	symbols, err := executable.Symbols()
 	if err != nil {
@@ -260,9 +267,12 @@ func loadKernelCodeObjectFromELF(executable *elf.File, kernelName string, machID
 				// may have incorrect granulated counts for V5 (AMDHSA
 				// Code Object V4+) kernels. The authoritative register
 				// counts come from the assembler-generated metadata
-				// symbols: <kernel>.numbered_sgpr and <kernel>.num_vgpr.
+				// symbols and note metadata.
 				overrideRegisterCountsFromSymbols(
 					v5Meta, kernelName, symbols,
+				)
+				overrideRegisterCountsFromMetadataNote(
+					v5Meta, kernelName, noteSectionData,
 				)
 
 				// The kernel_code_entry_byte_offset in the .kd descriptor
@@ -330,19 +340,246 @@ func overrideRegisterCountsFromSymbols(
 			// sym.Value = number of SGPRs used. Add 2 for VCC which
 			// is always implicitly allocated on top of numbered SGPRs.
 			sgprCount := uint16(sym.Value) + 2
-			// Round up to multiple of 8 (allocation granularity)
-			sgprCount = ((sgprCount + 7) / 8) * 8
-			if sgprCount > meta.WFSgprCount {
-				meta.WFSgprCount = sgprCount
-			}
+			meta.WFSgprCount = sgprCount
 		case vgprSymName:
 			vgprCount := uint16(sym.Value)
-			// Round up to multiple of 4 (allocation granularity)
-			vgprCount = ((vgprCount + 3) / 4) * 4
-			if vgprCount > meta.WIVgprCount {
-				meta.WIVgprCount = vgprCount
+			meta.WIVgprCount = vgprCount
+		}
+	}
+}
+
+func overrideRegisterCountsFromMetadataNote(
+	meta *KernelCodeObjectMeta,
+	kernelName string,
+	noteSectionData []byte,
+) {
+	sgprCount, vgprCount, ok := parseAMDGPURegisterCountsFromNote(
+		noteSectionData,
+		kernelName,
+	)
+	if !ok {
+		return
+	}
+
+	meta.WFSgprCount = sgprCount
+	meta.WIVgprCount = vgprCount
+}
+
+func parseAMDGPURegisterCountsFromNote(
+	noteSectionData []byte,
+	kernelName string,
+) (sgprCount uint16, vgprCount uint16, ok bool) {
+	if len(noteSectionData) == 0 {
+		return 0, 0, false
+	}
+
+	if bytes.Contains(noteSectionData, []byte("amdhsa.kernels:")) {
+		return parseAMDGPURegisterCountsFromTextNote(noteSectionData, kernelName)
+	}
+
+	return parseAMDGPURegisterCountsFromBinaryNote(noteSectionData, kernelName)
+}
+
+//nolint:funlen
+func parseAMDGPURegisterCountsFromTextNote(
+	noteSectionData []byte,
+	kernelName string,
+) (sgprCount uint16, vgprCount uint16, ok bool) {
+	start := bytes.Index(noteSectionData, []byte("amdhsa.kernels:"))
+	if start < 0 {
+		return 0, 0, false
+	}
+
+	text := strings.TrimRight(string(noteSectionData[start:]), "\x00")
+	lines := strings.Split(text, "\n")
+
+	var (
+		currentKernel string
+		currentSGPR   = -1
+		currentVGPR   = -1
+		inKernel      bool
+	)
+
+	resetKernel := func() {
+		currentKernel = ""
+		currentSGPR = -1
+		currentVGPR = -1
+	}
+
+	for _, rawLine := range lines {
+		indent := len(rawLine) - len(strings.TrimLeft(rawLine, " "))
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+
+		if strings.HasPrefix(line, "amdhsa.target:") {
+			break
+		}
+
+		if strings.HasPrefix(line, "-") && indent <= 2 {
+			if inKernel && currentKernel == kernelName &&
+				currentSGPR >= 0 && currentVGPR >= 0 {
+				return uint16(currentSGPR), uint16(currentVGPR), true
+			}
+
+			inKernel = true
+			resetKernel()
+			line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
+		}
+
+		if !inKernel {
+			continue
+		}
+
+		switch {
+		case strings.HasPrefix(line, ".name:"):
+			currentKernel = strings.TrimSpace(strings.TrimPrefix(line, ".name:"))
+		case strings.HasPrefix(line, ".sgpr_count:"):
+			value, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, ".sgpr_count:")))
+			if err == nil {
+				currentSGPR = value
+			}
+		case strings.HasPrefix(line, ".vgpr_count:"):
+			value, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, ".vgpr_count:")))
+			if err == nil {
+				currentVGPR = value
 			}
 		}
+
+		if currentKernel == kernelName && currentSGPR >= 0 && currentVGPR >= 0 {
+			return uint16(currentSGPR), uint16(currentVGPR), true
+		}
+	}
+
+	if inKernel && currentKernel == kernelName && currentSGPR >= 0 && currentVGPR >= 0 {
+		return uint16(currentSGPR), uint16(currentVGPR), true
+	}
+
+	return 0, 0, false
+}
+
+func parseAMDGPURegisterCountsFromBinaryNote(
+	noteSectionData []byte,
+	kernelName string,
+) (sgprCount uint16, vgprCount uint16, ok bool) {
+	nameKey := []byte(".name")
+	sgprKey := []byte(".sgpr_count")
+	vgprKey := []byte(".vgpr_count")
+
+	searchPos := 0
+	for searchPos < len(noteSectionData) {
+		idx := bytes.Index(noteSectionData[searchPos:], nameKey)
+		if idx < 0 {
+			return 0, 0, false
+		}
+		idx += searchPos
+
+		name, _, ok := parseMsgPackString(noteSectionData, idx+len(nameKey))
+		if !ok {
+			searchPos = idx + len(nameKey)
+			continue
+		}
+
+		windowStart := idx + len(nameKey)
+		nextName := bytes.Index(noteSectionData[windowStart:], nameKey)
+		windowEnd := len(noteSectionData)
+		if nextName >= 0 {
+			windowEnd = windowStart + nextName
+		}
+
+		if name == kernelName {
+			sgprIdx := bytes.Index(noteSectionData[windowStart:windowEnd], sgprKey)
+			vgprIdx := bytes.Index(noteSectionData[windowStart:windowEnd], vgprKey)
+			if sgprIdx >= 0 && vgprIdx >= 0 {
+				sgprValue, _, sgprOK := parseMsgPackUint(
+					noteSectionData,
+					windowStart+sgprIdx+len(sgprKey),
+				)
+				vgprValue, _, vgprOK := parseMsgPackUint(
+					noteSectionData,
+					windowStart+vgprIdx+len(vgprKey),
+				)
+				if sgprOK && vgprOK {
+					return uint16(sgprValue), uint16(vgprValue), true
+				}
+			}
+		}
+
+		searchPos = windowStart
+	}
+
+	return 0, 0, false
+}
+
+func parseMsgPackString(data []byte, start int) (value string, next int, ok bool) {
+	if start >= len(data) {
+		return "", start, false
+	}
+
+	header := data[start]
+	switch {
+	case header >= 0xa0 && header <= 0xbf:
+		length := int(header & 0x1f)
+		bodyStart := start + 1
+		bodyEnd := bodyStart + length
+		if bodyEnd > len(data) {
+			return "", start, false
+		}
+		return string(data[bodyStart:bodyEnd]), bodyEnd, true
+	case header == 0xd9:
+		if start+2 > len(data) {
+			return "", start, false
+		}
+		length := int(data[start+1])
+		bodyStart := start + 2
+		bodyEnd := bodyStart + length
+		if bodyEnd > len(data) {
+			return "", start, false
+		}
+		return string(data[bodyStart:bodyEnd]), bodyEnd, true
+	case header == 0xda:
+		if start+3 > len(data) {
+			return "", start, false
+		}
+		length := int(binary.BigEndian.Uint16(data[start+1 : start+3]))
+		bodyStart := start + 3
+		bodyEnd := bodyStart + length
+		if bodyEnd > len(data) {
+			return "", start, false
+		}
+		return string(data[bodyStart:bodyEnd]), bodyEnd, true
+	default:
+		return "", start, false
+	}
+}
+
+func parseMsgPackUint(data []byte, start int) (value uint64, next int, ok bool) {
+	if start >= len(data) {
+		return 0, start, false
+	}
+
+	header := data[start]
+	switch {
+	case header <= 0x7f:
+		return uint64(header), start + 1, true
+	case header == 0xcc:
+		if start+2 > len(data) {
+			return 0, start, false
+		}
+		return uint64(data[start+1]), start + 2, true
+	case header == 0xcd:
+		if start+3 > len(data) {
+			return 0, start, false
+		}
+		return uint64(binary.BigEndian.Uint16(data[start+1 : start+3])), start + 3, true
+	case header == 0xce:
+		if start+5 > len(data) {
+			return 0, start, false
+		}
+		return uint64(binary.BigEndian.Uint32(data[start+1 : start+5])), start + 5, true
+	default:
+		return 0, start, false
 	}
 }
 

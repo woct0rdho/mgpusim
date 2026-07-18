@@ -1,6 +1,7 @@
 package insts
 
 import (
+	"debug/elf"
 	"encoding/binary"
 	"testing"
 )
@@ -203,5 +204,67 @@ func TestLoadKernelCodeObjectFromFS_V2V3(t *testing.T) {
 	if len(co.Data) != expectedLen {
 		t.Errorf("expected Data length %d (symbol size %d - 256), got %d",
 			expectedLen, co.Symbol.Size, len(co.Data))
+	}
+}
+
+func TestParseAMDGPURegisterCountsFromNote(t *testing.T) {
+	note := []byte(`noise
+amdhsa.kernels:
+  - .name: other_kernel
+    .sgpr_count: 40
+    .vgpr_count: 80
+  - .name: wanted_kernel
+    .sgpr_count: 14
+    .vgpr_count: 17
+amdhsa.target: amdgcn-amd-amdhsa--gfx1151
+`)
+
+	sgprCount, vgprCount, ok := parseAMDGPURegisterCountsFromNote(note, "wanted_kernel")
+	if !ok {
+		t.Fatal("expected kernel counts to be found in metadata note")
+	}
+
+	if sgprCount != 14 || vgprCount != 17 {
+		t.Fatalf("unexpected counts: got sgpr=%d vgpr=%d", sgprCount, vgprCount)
+	}
+}
+
+func TestParseAMDGPURegisterCountsFromBinaryNote(t *testing.T) {
+	note := []byte{
+		0xa5, '.', 'n', 'a', 'm', 'e',
+		0xad, 'o', 't', 'h', 'e', 'r', '_', 'k', 'e', 'r', 'n', 'e', 'l',
+		0xab, '.', 's', 'g', 'p', 'r', '_', 'c', 'o', 'u', 'n', 't', 40,
+		0xab, '.', 'v', 'g', 'p', 'r', '_', 'c', 'o', 'u', 'n', 't', 80,
+		0xa5, '.', 'n', 'a', 'm', 'e',
+		0xbe, 'w', 'm', 'm', 'a', '_', 'd', 'u', 'a', 'l', 'w', 'a', 'v', 'e', '_',
+		's', 'c', 'h', 'e', 'd', 'u', 'l', 'e', 'r', '_', 'k', 'e', 'r', 'n', 'e', 'l',
+		0xab, '.', 's', 'g', 'p', 'r', '_', 'c', 'o', 'u', 'n', 't', 14,
+		0xab, '.', 'v', 'g', 'p', 'r', '_', 'c', 'o', 'u', 'n', 't', 17,
+	}
+
+	sgprCount, vgprCount, ok := parseAMDGPURegisterCountsFromNote(
+		note,
+		"wmma_dualwave_scheduler_kernel",
+	)
+	if !ok {
+		t.Fatal("expected binary note counts to be found")
+	}
+
+	if sgprCount != 14 || vgprCount != 17 {
+		t.Fatalf("unexpected counts from binary note: got sgpr=%d vgpr=%d", sgprCount, vgprCount)
+	}
+}
+
+func TestOverrideRegisterCountsFromSymbolsUsesAuthoritativeValue(t *testing.T) {
+	meta := &KernelCodeObjectMeta{WFSgprCount: 120, WIVgprCount: 196}
+	symbols := []elf.Symbol{{
+		Name:  "wmma_dualwave_scheduler_kernel.num_vgpr",
+		Value: 17,
+	}}
+
+	overrideRegisterCountsFromSymbols(meta, "wmma_dualwave_scheduler_kernel", symbols)
+
+	if meta.WIVgprCount != 17 {
+		t.Fatalf("expected num_vgpr symbol to override to 17, got %d", meta.WIVgprCount)
 	}
 }

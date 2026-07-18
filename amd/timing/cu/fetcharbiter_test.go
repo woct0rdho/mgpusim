@@ -52,4 +52,24 @@ var _ = Describe("FetchArbiter", func() {
 		Expect(len(wfs)).To(Equal(1))
 		Expect(wfs[0].LastFetchTime).To(Equal(timing.VTimeInPicoSec(9500)))
 	})
+
+	It("should not retain a read lock on unfetchable waves", func() {
+		blocked := new(wavefront.Wavefront)
+		blocked.Wavefront = new(kernels.Wavefront)
+		blocked.State = wavefront.WfCompleted
+		wfPools[0].AddWf(blocked)
+
+		fetchable := new(wavefront.Wavefront)
+		fetchable.Wavefront = new(kernels.Wavefront)
+		fetchable.State = wavefront.WfReady
+		fetchable.LastFetchTime = 1
+		wfPools[1].AddWf(fetchable)
+
+		wfs := arbiter.Arbitrate(wfPools)
+
+		Expect(wfs).To(HaveLen(1))
+		Expect(wfs[0]).To(BeIdenticalTo(fetchable))
+		Expect(blocked.TryLock()).To(BeTrue())
+		blocked.Unlock()
+	})
 })

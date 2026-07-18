@@ -23,13 +23,18 @@ func (a *FetchArbiter) Arbitrate(
 	var toFetch *wavefront.Wavefront
 	for _, wfPool := range wfPools {
 		for _, wf := range wfPool.wfs {
-			if !a.canFetchFromWF(wf) {
+			wf.RLock()
+			canFetch := a.canFetchFromWF(wf)
+			lastFetchTime := wf.LastFetchTime
+			wf.RUnlock()
+
+			if !canFetch {
 				continue
 			}
 
-			if wf.LastFetchTime < oldestTime {
+			if lastFetchTime < oldestTime {
 				toFetch = wf
-				oldestTime = wf.LastFetchTime
+				oldestTime = lastFetchTime
 			}
 		}
 	}
