@@ -7,42 +7,52 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
-const (
-	rdna35WMMALatency                = 32
-	wave32WMMAPeerLoadLatency        = 112
-	postDepCtrLoadConsumerBonusCount = 5
-)
-
-func valuExecLatency(cu *ComputeUnit, inst *insts.Inst, numSinglePrecisionUnit int) int {
-	laneCount := 64
-	if cu != nil && cu.comp.Spec().WavefrontSize > 0 {
-		laneCount = cu.comp.Spec().WavefrontSize
-	}
-
+func valuExecLatency(
+	timingSpec VALUTimingSpec,
+	wavefrontSize int,
+	inst *insts.Inst,
+) int {
 	switch {
 	case isWMMAInst(inst):
-		return rdna35WMMALatency * max(1, divideRoundUp(laneCount, 32))
-	case isVOPDInst(inst):
-		return divideRoundUp(laneCount, max(1, numSinglePrecisionUnit))
+		return timingSpec.WMMALatency * max(1, divideRoundUp(wavefrontSize, 32))
 	case isFP64VALUInst(inst):
-		return divideRoundUp(laneCount, max(1, numSinglePrecisionUnit/2))
+		return divideRoundUp(
+			wavefrontSize,
+			max(1, timingSpec.NumSinglePrecisionUnits/2),
+		)
 	default:
-		return divideRoundUp(laneCount, max(1, numSinglePrecisionUnit))
+		return divideRoundUp(
+			wavefrontSize,
+			max(1, timingSpec.NumSinglePrecisionUnits),
+		)
 	}
 }
 
-func valuScoreboardLatency(inst *insts.Inst) int {
+func scoreboardLatency(timingSpec ScoreboardTimingSpec, inst *insts.Inst) int {
+	switch inst.ExeUnit {
+	case insts.ExeUnitVALU:
+		return valuScoreboardLatency(timingSpec, inst)
+	case insts.ExeUnitScalar:
+		return timingSpec.ScalarResultLatency
+	case insts.ExeUnitBranch:
+		return timingSpec.BranchResultLatency
+	default:
+		return 0
+	}
+}
+
+func valuScoreboardLatency(timingSpec ScoreboardTimingSpec, inst *insts.Inst) int {
 	switch {
 	case isWMMAInst(inst):
-		return rdna35WMMALatency
+		return timingSpec.WMMAResultLatency
 	case isVOPDInst(inst):
-		return 2
+		return timingSpec.VOPDResultLatency
 	case isFP64VALUInst(inst):
-		return 8
+		return timingSpec.FP64ResultLatency
 	case isInt32AddVALUInst(inst):
-		return 5
+		return timingSpec.Int32AddResultLatency
 	default:
-		return 4
+		return timingSpec.DefaultVALUResultLatency
 	}
 }
 
@@ -83,14 +93,15 @@ func isInt32AddVALUInst(inst *insts.Inst) bool {
 }
 
 func additionalOutstandingLoadDependentIntAddLatency(
+	timingSpec VALUTimingSpec,
 	wf *wavefront.Wavefront,
 	inst *insts.Inst,
 ) int {
-	if wf == nil || inst == nil {
+	if !timingSpec.EnableOutstandingLoadDependentIntAdd || wf == nil || inst == nil {
 		return 0
 	}
 
-	if wf.OutstandingVectorMemAccess <= 0 || wf.LaneCount() != 32 {
+	if wf.OutstandingVectorMemAccess <= 0 {
 		wf.OutstandingLoadDependentIntAddIssueCount = 0
 		return 0
 	}
@@ -106,9 +117,9 @@ func additionalOutstandingLoadDependentIntAddLatency(
 }
 
 // The gfx1151 load-use probe shows that the outstanding-load dependent-add
-// chain does not follow a single steady bubble period. Keep this schedule narrow
-// to wave32 self-dependent integer-add chains while a vector load is still
-// outstanding so it can fit the probe without turning into a generic VALU rule.
+// chain does not follow a single steady bubble period. Keep this schedule behind
+// the gfx1151 timing profile and limited to self-dependent integer-add chains
+// while a vector load is outstanding rather than making it a generic VALU rule.
 func outstandingLoadDependentIntAddAdjustment(issueCount int) int {
 	switch issueCount {
 	case 1, 3:

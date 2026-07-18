@@ -13,8 +13,6 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
-const waitCntDepCtrVaVdstLatency = 3
-
 // Scheduler does its job
 type Scheduler interface {
 	Run() bool
@@ -38,8 +36,6 @@ type SchedulerImpl struct {
 	cyclesNoProgress                  int
 	stopTickingAfterNCyclesNoProgress int
 
-	scoreboardEnabled bool
-
 	isPaused bool
 }
 
@@ -55,10 +51,11 @@ func NewScheduler(
 	s.fetchArbiter = fetchArbiter
 	s.issueArbiter = issueArbiter
 
-	s.barrierBufferSize = 16
+	s.barrierBufferSize = cu.comp.Spec().Timing.Scheduler.BarrierBufferSize
 	s.barrierBuffer = make([]*wavefront.Wavefront, 0, s.barrierBufferSize)
 
-	s.stopTickingAfterNCyclesNoProgress = 4
+	s.stopTickingAfterNCyclesNoProgress =
+		cu.comp.Spec().Timing.Scheduler.StopTickingAfterNoProgress
 
 	return s
 }
@@ -67,7 +64,7 @@ func NewScheduler(
 func (s *SchedulerImpl) Run() bool {
 	madeProgress := false
 	if s.isPaused == false {
-		if s.scoreboardEnabled {
+		if s.cu.comp.Spec().Timing.Scoreboard.Enabled {
 			madeProgress = s.tickScoreboards() || madeProgress
 		}
 		madeProgress = s.EvaluateInternalInst() || madeProgress
@@ -91,12 +88,9 @@ func (s *SchedulerImpl) tickScoreboards() bool {
 	ticked := false
 	for _, wfPool := range s.cu.WfPools {
 		for _, wf := range wfPool.wfs {
-			if wf.ScoreboardData != nil {
-				sb := wf.ScoreboardData.(*Scoreboard)
-				if sb.AnyBusy() {
-					sb.Tick()
-					ticked = true
-				}
+			if wf.Scoreboard != nil && wf.Scoreboard.AnyBusy() {
+				wf.Scoreboard.Tick()
+				ticked = true
 			}
 		}
 	}
@@ -149,7 +143,7 @@ func (s *SchedulerImpl) DoFetch() bool {
 	madeProgress := false
 	wfs := s.fetchArbiter.Arbitrate(s.cu.WfPools)
 
-	fetchLimit := min(4, len(wfs))
+	fetchLimit := min(s.cu.comp.Spec().Timing.Frontend.FetchWidth, len(wfs))
 	for idx := 0; idx < fetchLimit; idx++ {
 		wf := wfs[idx]
 
@@ -237,15 +231,19 @@ func (s *SchedulerImpl) DoIssue() bool {
 
 				s.cu.logInstTask(wf, wf.DynamicInst(), false)
 
-				if s.scoreboardEnabled && wf.ScoreboardData != nil {
-					latency := GetScoreboardLatency(wf.DynamicInst().Inst)
+				if wf.Scoreboard != nil {
+					timingSpec := s.cu.comp.Spec().Timing
+					latency := scoreboardLatency(
+						timingSpec.Scoreboard,
+						wf.DynamicInst().Inst,
+					)
 					latency += additionalOutstandingLoadDependentIntAddLatency(
+						timingSpec.VALU,
 						wf,
 						wf.DynamicInst().Inst,
 					)
 					if latency > 0 {
-						wf.ScoreboardData.(*Scoreboard).MarkBusy(
-							wf.DynamicInst().Inst, latency)
+						wf.Scoreboard.MarkBusy(wf.DynamicInst().Inst, latency)
 					}
 				}
 
@@ -680,8 +678,8 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 	wf *wavefront.Wavefront,
 ) (madeProgress bool, instCompleted bool) {
 	usesOnlyVaVdst := false
-	if wf.ScoreboardData != nil {
-		sb := wf.ScoreboardData.(*Scoreboard)
+	if wf.Scoreboard != nil {
+		sb := wf.Scoreboard
 		inst := wf.Inst()
 		usesOnlyVaVdst = inst.DepCtrHoldCnt == 1 &&
 			inst.DepCtrSaSdst == 1 &&
@@ -703,7 +701,8 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 
 	if usesOnlyVaVdst && wf.Inst().DepCtrVaVdst == 0 {
 		if wf.WaitCntDepCtrDelay == 0 {
-			wf.WaitCntDepCtrDelay = waitCntDepCtrVaVdstLatency
+			wf.WaitCntDepCtrDelay =
+				s.cu.comp.Spec().Timing.Scheduler.WaitCntDepCtrVaVdstLatency
 			return false, false
 		}
 
@@ -715,7 +714,8 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 
 	wf.WaitCntDepCtrDelay = 0
 	if usesOnlyVaVdst && wf.Inst().DepCtrVaVdst == 0 && wf.HasLastVectorLoadDst {
-		wf.PostDepCtrLoadConsumerBonusCount = postDepCtrLoadConsumerBonusCount
+		wf.PostDepCtrLoadConsumerBonusCount =
+			s.cu.comp.Spec().Timing.VALU.PostDepCtrLoadConsumerBonusCount
 	}
 
 	s.cu.UpdatePCAndSetReady(wf)
@@ -785,7 +785,8 @@ func (s *SchedulerImpl) recordWaveIssue(wf *wavefront.Wavefront, inst *wavefront
 		wf.HasScalarIssue = true
 	}
 
-	if isGlobalLoadB128Inst(inst.Inst) {
+	if s.cu.comp.Spec().Timing.VectorMemory.EnableGlobalLoadB128HotReload &&
+		isGlobalLoadB128Inst(inst.Inst) {
 		if wf.HasIssuedGlobalLoadB128 {
 			wf.LastGlobalLoadB128IssueGap = wf.IssuedInstsSinceLastGlobalLoadB128Issue
 			wf.HasLastGlobalLoadB128IssueGap = true
@@ -877,13 +878,15 @@ func (s *SchedulerImpl) delayALUReadyCycle(wf *wavefront.Wavefront, depCode int)
 		if depCode > wf.RecentVALUIssueCount {
 			return 0, false
 		}
-		return wf.RecentVALUIssueCycles[depCode-1] + 5, true
+		latency := s.cu.comp.Spec().Timing.Scheduler.DelayALUVectorDependencyLatency
+		return wf.RecentVALUIssueCycles[depCode-1] + uint64(latency), true
 	case depCode >= 5 && depCode <= 7:
 		index := depCode - 4
 		if index > wf.RecentVALUIssueCount {
 			return 0, false
 		}
-		return wf.RecentVALUIssueCycles[index-1] + 5, true
+		latency := s.cu.comp.Spec().Timing.Scheduler.DelayALUVectorDependencyLatency
+		return wf.RecentVALUIssueCycles[index-1] + uint64(latency), true
 	case depCode >= 9 && depCode <= 11:
 		if !wf.HasScalarIssue {
 			return 0, false

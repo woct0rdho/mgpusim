@@ -152,18 +152,12 @@ func (t *WavefrontStateTracker) hasScoreboardHazard(
 		return false
 	}
 
-	scheduler, ok := t.cu.Scheduler.(*SchedulerImpl)
-	if !ok || !scheduler.scoreboardEnabled || wf.ScoreboardData == nil ||
-		wf.InstToIssue == nil || wf.InstToIssue.Inst == nil {
+	if wf.Scoreboard == nil || wf.InstToIssue == nil ||
+		wf.InstToIssue.Inst == nil {
 		return false
 	}
 
-	sb, ok := wf.ScoreboardData.(*Scoreboard)
-	if !ok {
-		return false
-	}
-
-	return sb.HasHazard(wf.InstToIssue.Inst)
+	return wf.Scoreboard.HasHazard(wf.InstToIssue.Inst)
 }
 
 func (t *WavefrontStateTracker) waveBlockedByDelayALU(

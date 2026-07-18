@@ -25,17 +25,8 @@ type SIMDUnit struct {
 
 	alu emu.ALU
 
-	toExec     *wavefront.Wavefront
-	cycleLeft  int
-	execTaskID uint64
-
-	// Pipeline mode fields (used when scoreboardEnabled)
 	pipelineSlots    []*simdPipelineSlot
 	pipelineCapacity int
-
-	scoreboardEnabled bool
-
-	NumSinglePrecisionUnit int
 
 	isIdle bool
 }
@@ -51,57 +42,48 @@ func NewSIMDUnit(
 	u.name = name
 	u.cu = cu
 	u.alu = alu
-
-	u.NumSinglePrecisionUnit = 16
+	u.pipelineCapacity = cu.comp.Spec().Timing.VALU.PipelineCapacity
+	u.pipelineSlots = make([]*simdPipelineSlot, 0, u.pipelineCapacity)
 
 	return u
 }
 
 // CanAcceptWave checks if the buffer of the read stage is occupied or not
 func (u *SIMDUnit) CanAcceptWave() bool {
-	if u.scoreboardEnabled {
-		return len(u.pipelineSlots) < u.pipelineCapacity
-	}
-	return u.toExec == nil
+	return len(u.pipelineSlots) < u.pipelineCapacity
 }
 
 // IsIdle checks if the buffer of the read stage is occupied or not
 func (u *SIMDUnit) IsIdle() bool {
-	if u.scoreboardEnabled {
-		u.isIdle = len(u.pipelineSlots) == 0
-		return u.isIdle
-	}
-	u.isIdle = (u.toExec == nil)
+	u.isIdle = len(u.pipelineSlots) == 0
 	return u.isIdle
 }
 
 // AcceptWave moves one wavefront into the read buffer of the branch unit
 func (u *SIMDUnit) AcceptWave(wave *wavefront.Wavefront) {
-	cycleLeft := valuExecLatency(u.cu, wave.Inst(), u.NumSinglePrecisionUnit)
+	spec := u.cu.comp.Spec()
+	cycleLeft := valuExecLatency(spec.Timing.VALU, spec.WavefrontSize, wave.Inst())
 	cycleLeft += u.additionalSameSIMDWMMAExecLatency(wave)
 	cycleLeft += additionalPostDepCtrLoadConsumerExecAdjustment(wave, wave.Inst())
 	if cycleLeft < 1 {
 		cycleLeft = 1
 	}
 
-	if u.scoreboardEnabled {
-		slot := &simdPipelineSlot{
-			wf:        wave,
-			cycleLeft: cycleLeft,
-		}
-		u.pipelineSlots = append(u.pipelineSlots, slot)
-		slot.taskID = u.logPipelineTaskStart(wave.DynamicInst())
-		return
+	slot := &simdPipelineSlot{
+		wf:        wave,
+		cycleLeft: cycleLeft,
 	}
-
-	u.toExec = wave
-	u.cycleLeft = cycleLeft
-	u.execTaskID = u.logPipelineTaskStart(u.toExec.DynamicInst())
+	u.pipelineSlots = append(u.pipelineSlots, slot)
+	slot.taskID = u.logPipelineTaskStart(wave.DynamicInst())
 }
 
 func (u *SIMDUnit) additionalSameSIMDWMMAExecLatency(wf *wavefront.Wavefront) int {
-	if wf == nil || !isWMMAInst(wf.Inst()) || u.cu == nil ||
-		u.cu.comp.Spec().WavefrontSize != 32 {
+	if wf == nil || !isWMMAInst(wf.Inst()) || u.cu == nil {
+		return 0
+	}
+
+	peerLatency := u.cu.comp.Spec().Timing.VALU.WMMAPeerLoadLatency
+	if peerLatency <= 0 {
 		return 0
 	}
 
@@ -117,7 +99,7 @@ func (u *SIMDUnit) additionalSameSIMDWMMAExecLatency(wf *wavefront.Wavefront) in
 		if isGlobalLoadB128Inst(other.Inst()) ||
 			(other.InstToIssue != nil && isGlobalLoadB128Inst(other.InstToIssue.Inst)) ||
 			(other.OutstandingVectorMemAccess > 0 && isGlobalLoadB128Inst(other.Inst())) {
-			return wave32WMMAPeerLoadLatency
+			return peerLatency
 		}
 	}
 
@@ -134,10 +116,7 @@ func divideRoundUp(n, d int) int {
 
 // Run executes three pipeline stages that are controlled by the SIMDUnit
 func (u *SIMDUnit) Run() bool {
-	if u.scoreboardEnabled {
-		return u.runPipelined()
-	}
-	return u.runExecStage()
+	return u.runPipelined()
 }
 
 func (u *SIMDUnit) runPipelined() bool {
@@ -167,39 +146,15 @@ func (u *SIMDUnit) runPipelined() bool {
 	return madeProgress
 }
 
-func (u *SIMDUnit) runExecStage() bool {
-	if u.toExec == nil {
-		return false
-	}
-
-	u.cycleLeft--
-	if u.cycleLeft > 0 {
-		return true
-	}
-
-	u.alu.Run(u.toExec)
-	u.cu.UpdatePCAndSetReady(u.toExec)
-
-	u.logPipelineTaskEnd(u.execTaskID)
-	u.cu.logInstTask(u.toExec, u.toExec.DynamicInst(), true)
-
-	u.toExec = nil
-	return true
-}
-
 // Flush flushes
 func (u *SIMDUnit) Flush() {
 	// End the per-SIMD "pipeline" tasks of the instructions dropped from the
 	// pipeline, so they do not leak as started-never-ended. (The instructions'
 	// parent "inst" tasks are ended by ComputeUnit.endInflightTracingTasks.)
-	if u.toExec != nil {
-		tracing.EndTaskOnReset(u, u.execTaskID)
-	}
 	for _, slot := range u.pipelineSlots {
 		tracing.EndTaskOnReset(u, slot.taskID)
 	}
 
-	u.toExec = nil
 	u.pipelineSlots = u.pipelineSlots[:0]
 }
 

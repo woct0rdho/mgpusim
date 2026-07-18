@@ -3,7 +3,7 @@ package cu
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/sarchlab/akita/v5/modeling"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
@@ -45,13 +45,12 @@ var _ = Describe("SIMD Unit", func() {
 	})
 
 	It("should allow accepting wavefront", func() {
-		// wave := new(Wavefront)
-		bu.toExec = nil
+		bu.pipelineSlots = nil
 		Expect(bu.CanAcceptWave()).To(BeTrue())
 	})
 
 	It("should not allow accepting wavefront if the SIMD is executing an instruction", func() {
-		bu.toExec = new(wavefront.Wavefront)
+		bu.pipelineSlots = []*simdPipelineSlot{{wf: new(wavefront.Wavefront)}}
 		Expect(bu.CanAcceptWave()).To(BeFalse())
 	})
 
@@ -60,36 +59,25 @@ var _ = Describe("SIMD Unit", func() {
 		inst := wavefront.NewInst(insts.NewInst())
 		wave.SetDynamicInst(inst)
 		bu.AcceptWave(wave)
-		Expect(bu.toExec).To(BeIdenticalTo(wave))
-		Expect(bu.cycleLeft).To(Equal(4))
+		Expect(bu.pipelineSlots).To(HaveLen(1))
+		Expect(bu.pipelineSlots[0].wf).To(BeIdenticalTo(wave))
+		Expect(bu.pipelineSlots[0].cycleLeft).To(Equal(4))
 	})
 
-	It("should size execution latency for wave32", func() {
-		spec := cu.comp.Spec()
-		spec.WavefrontSize = 32
-		cu.comp = modeling.NewBuilder[Spec, State, Resources]().
-			WithEngine(cu.engine).
-			WithFreq(spec.Freq).
-			WithSpec(spec).
-			Build("CUWave32")
+	It("should size execution latency for RDNA35", func() {
+		setTestCUArchitecture(cu, arch.RDNA35)
 		wave := new(wavefront.Wavefront)
 		inst := wavefront.NewInst(insts.NewInst())
 		wave.SetDynamicInst(inst)
 
 		bu.AcceptWave(wave)
 
-		Expect(bu.toExec).To(BeIdenticalTo(wave))
-		Expect(bu.cycleLeft).To(Equal(2))
+		Expect(bu.pipelineSlots[0].wf).To(BeIdenticalTo(wave))
+		Expect(bu.pipelineSlots[0].cycleLeft).To(Equal(2))
 	})
 
-	It("should size WMMA execution latency for wave32", func() {
-		spec := cu.comp.Spec()
-		spec.WavefrontSize = 32
-		cu.comp = modeling.NewBuilder[Spec, State, Resources]().
-			WithEngine(cu.engine).
-			WithFreq(spec.Freq).
-			WithSpec(spec).
-			Build("CUWave32WMMA")
+	It("should size WMMA execution latency for RDNA35", func() {
+		setTestCUArchitecture(cu, arch.RDNA35)
 		wave := new(wavefront.Wavefront)
 		inst := wavefront.NewInst(insts.NewInst())
 		inst.InstName = "v_wmma_f32_16x16x16_f16"
@@ -98,12 +86,12 @@ var _ = Describe("SIMD Unit", func() {
 
 		bu.AcceptWave(wave)
 
-		Expect(bu.toExec).To(BeIdenticalTo(wave))
-		Expect(bu.cycleLeft).To(Equal(32))
+		Expect(bu.pipelineSlots[0].wf).To(BeIdenticalTo(wave))
+		Expect(bu.pipelineSlots[0].cycleLeft).To(Equal(32))
 	})
 
-	It("should add WMMA peer load latency for wave32", func() {
-		setTestCUWavefrontSize(cu, 32)
+	It("should add WMMA peer load latency for RDNA35", func() {
+		setTestCUArchitecture(cu, arch.RDNA35)
 		wave := new(wavefront.Wavefront)
 		wave.SIMDID = 0
 		inst := wavefront.NewInst(insts.NewInst())
@@ -125,7 +113,8 @@ var _ = Describe("SIMD Unit", func() {
 
 		bu.AcceptWave(wave)
 
-		Expect(bu.cycleLeft).To(Equal(32 + wave32WMMAPeerLoadLatency))
+		peerLatency := cu.comp.Spec().Timing.VALU.WMMAPeerLoadLatency
+		Expect(bu.pipelineSlots[0].cycleLeft).To(Equal(32 + peerLatency))
 	})
 
 	It("should run", func() {
@@ -143,16 +132,14 @@ var _ = Describe("SIMD Unit", func() {
 
 		wave.State = wavefront.WfRunning
 
-		bu.toExec = wave
-		bu.cycleLeft = 1
+		bu.pipelineSlots = []*simdPipelineSlot{{wf: wave, cycleLeft: 1}}
 
 		bu.Run()
 
 		Expect(wave.State).To(Equal(wavefront.WfReady))
 		Expect(wave.PC()).To(Equal(uint64(0x140)))
 
-		Expect(bu.toExec).To(BeNil())
-		Expect(bu.cycleLeft).To(Equal(0))
+		Expect(bu.pipelineSlots).To(BeEmpty())
 
 		Expect(alu.wfExecuted).To(BeIdenticalTo(wave))
 
@@ -174,10 +161,10 @@ var _ = Describe("SIMD Unit", func() {
 
 		wave.State = wavefront.WfRunning
 
-		bu.toExec = wave
+		bu.pipelineSlots = []*simdPipelineSlot{{wf: wave}}
 
 		bu.Flush()
 
-		Expect(bu.toExec).To(BeNil())
+		Expect(bu.pipelineSlots).To(BeEmpty())
 	})
 })

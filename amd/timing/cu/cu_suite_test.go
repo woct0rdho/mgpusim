@@ -13,6 +13,7 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
 func TestSimulator(t *testing.T) {
@@ -21,16 +22,18 @@ func TestSimulator(t *testing.T) {
 	RunSpecs(t, "GCN3 Timing Simulator")
 }
 
-func setTestCUWavefrontSize(cu *ComputeUnit, size int) {
-	spec := cu.comp.Spec()
-	spec.WavefrontSize = size
-	cu.comp = newTestCUComp(cu, spec, "CUTestWavefrontSize")
-}
-
 func setTestCUArchitecture(cu *ComputeUnit, architectureType arch.Type) {
+	architectureSpec := SpecForArchitecture(architectureType)
 	spec := cu.comp.Spec()
 	spec.ArchitectureType = architectureType
+	spec.WavefrontSize = architectureSpec.WavefrontSize
+	spec.Timing = architectureSpec.Timing
 	cu.comp = newTestCUComp(cu, spec, "CUTestArchitecture")
+}
+
+func newTestScoreboard() *wavefront.Scoreboard {
+	timingSpec := TimingSpecForArchitecture(arch.RDNA35).Scoreboard
+	return wavefront.NewScoreboard(timingSpec.VGPRCount, timingSpec.SGPRCount)
 }
 
 func newTestCUComp(cu *ComputeUnit, spec Spec, name string) *Comp {
@@ -159,10 +162,8 @@ func newTestComputeUnit(
 		comp:                  comp,
 		engine:                engine,
 		wfCompletionHandlerID: name + ".WfCompletion",
-		wfDispatchHandlerID:   name + ".WfDispatch",
 		wftime:                make(map[uint64]timing.VTimeInPicoSec),
 	}
-	cuMW.InFlightVectorMemAccessLimit = 512
 
 	return cuMW
 }

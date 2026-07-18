@@ -32,7 +32,8 @@ func NewDecodeUnit(cu *ComputeUnit) *DecodeUnit {
 	du.cu = cu
 	du.decoded = false
 	du.stage = "decode"
-	du.toDecode = make([]*wavefront.Wavefront, 0, 4)
+	bufferSize := cu.comp.Spec().Timing.Frontend.DecodeBufferSize
+	du.toDecode = make([]*wavefront.Wavefront, 0, bufferSize)
 	du.decodeTaskIDs = make(map[uint64]uint64)
 	du.decodeDone = make(map[uint64]bool)
 	return du
@@ -48,7 +49,7 @@ func (du *DecodeUnit) AddExecutionUnit(cuComponent SubComponent) {
 // CanAcceptWave checks if the DecodeUnit is ready to decode another
 // instruction
 func (du *DecodeUnit) CanAcceptWave() bool {
-	return len(du.toDecode) < 4
+	return len(du.toDecode) < du.cu.comp.Spec().Timing.Frontend.DecodeBufferSize
 }
 
 // IsIdle checks idleness
@@ -61,7 +62,7 @@ func (du *DecodeUnit) IsIdle() bool {
 func (du *DecodeUnit) AcceptWave(
 	wave *wavefront.Wavefront,
 ) {
-	if len(du.toDecode) >= 4 {
+	if !du.CanAcceptWave() {
 		log.Panicf("Decode unit busy, please run CanAcceptWave before accepting a wave")
 	}
 

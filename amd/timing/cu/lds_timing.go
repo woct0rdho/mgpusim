@@ -5,47 +5,31 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
-const (
-	rdna35LDSBankCount     = 64
-	rdna35LDSBankWordBytes = 4
-	rdna35LDSMaxLatency    = 64
-)
-
 type ldsAccess struct {
 	addr     uint32
 	byteSize int
 }
 
-var ldsTimingInstNames = map[insts.Opcode]string{
-	13:  "ds_write_b32",
-	14:  "ds_write2_b32",
-	30:  "ds_write_b8",
-	31:  "ds_store_b16",
-	54:  "ds_read_b32",
-	55:  "ds_read2_b32",
-	66:  "ds_store_b16_d16_hi",
-	77:  "ds_write_b64",
-	78:  "ds_write2_b64",
-	118: "ds_read_b64",
-	119: "ds_read2_b64",
-	190: "ds_store_b128",
-	254: "ds_load_b128",
-}
-
-func ldsExecLatency(wf *wavefront.Wavefront) int {
+func ldsExecLatency(
+	timingSpec LDSTimingSpec,
+	wf *wavefront.Wavefront,
+) int {
 	if wf == nil || wf.Inst() == nil {
 		return 1
 	}
 
-	maxBankAccesses := ldsMaxBankAccesses(wf)
+	maxBankAccesses := ldsMaxBankAccesses(timingSpec, wf)
 	if maxBankAccesses < 1 {
 		return 1
 	}
 
-	return min(rdna35LDSMaxLatency, maxBankAccesses)
+	return min(timingSpec.MaxLatency, maxBankAccesses)
 }
 
-func ldsMaxBankAccesses(wf *wavefront.Wavefront) int {
+func ldsMaxBankAccesses(
+	timingSpec LDSTimingSpec,
+	wf *wavefront.Wavefront,
+) int {
 	if wf == nil || wf.Inst() == nil || wf.Inst().Addr == nil || wf.RegAccessor == nil {
 		return 0
 	}
@@ -56,14 +40,14 @@ func ldsMaxBankAccesses(wf *wavefront.Wavefront) int {
 	}
 
 	exec := wf.EXEC()
-	bankAccesses := make([]int, rdna35LDSBankCount)
+	bankAccesses := make([]int, timingSpec.BankCount)
 	for lane := 0; lane < laneCount; lane++ {
 		if exec&(uint64(1)<<lane) == 0 {
 			continue
 		}
 
 		for _, access := range ldsLaneAccesses(wf, lane) {
-			ldsRecordBankAccesses(bankAccesses, access)
+			ldsRecordBankAccesses(timingSpec, bankAccesses, access)
 		}
 	}
 
@@ -82,7 +66,7 @@ func ldsLaneAccesses(wf *wavefront.Wavefront, lane int) []ldsAccess {
 	}
 
 	baseAddr := uint32(wf.ReadOperand(inst.Addr, lane))
-	instName := ldsTimingInstName(inst)
+	instName := inst.InstName
 
 	switch instName {
 	case "ds_write2_b32", "ds_read2_b32":
@@ -103,13 +87,19 @@ func ldsLaneAccesses(wf *wavefront.Wavefront, lane int) []ldsAccess {
 	}
 }
 
-func ldsRecordBankAccesses(bankAccesses []int, access ldsAccess) {
+func ldsRecordBankAccesses(
+	timingSpec LDSTimingSpec,
+	bankAccesses []int,
+	access ldsAccess,
+) {
 	if access.byteSize <= 0 {
 		return
 	}
 
-	for offset := 0; offset < access.byteSize; offset += rdna35LDSBankWordBytes {
-		bank := int((access.addr + uint32(offset)) / rdna35LDSBankWordBytes % rdna35LDSBankCount)
+	wordBytes := uint32(timingSpec.BankWordBytes)
+	bankCount := uint32(timingSpec.BankCount)
+	for offset := 0; offset < access.byteSize; offset += timingSpec.BankWordBytes {
+		bank := int((access.addr + uint32(offset)) / wordBytes % bankCount)
 		bankAccesses[bank]++
 	}
 }
@@ -127,7 +117,7 @@ func ldsSingleAccessByteSize(inst *insts.Inst) int {
 		return max(1, inst.SRC0Width/8)
 	}
 
-	switch ldsTimingInstName(inst) {
+	switch inst.InstName {
 	case "ds_write_b8":
 		return 1
 	case "ds_store_b16", "ds_store_b16_d16_hi":
@@ -139,16 +129,4 @@ func ldsSingleAccessByteSize(inst *insts.Inst) int {
 	default:
 		return 4
 	}
-}
-
-func ldsTimingInstName(inst *insts.Inst) string {
-	if inst == nil {
-		return ""
-	}
-
-	if inst.InstName != "" {
-		return inst.InstName
-	}
-
-	return ldsTimingInstNames[inst.Opcode]
 }

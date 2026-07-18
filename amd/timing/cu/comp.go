@@ -1,6 +1,8 @@
 package cu
 
 import (
+	"encoding/json"
+
 	"github.com/sarchlab/akita/v5/mem"
 	"github.com/sarchlab/akita/v5/messaging"
 	"github.com/sarchlab/akita/v5/modeling"
@@ -80,42 +82,28 @@ type Spec struct {
 	// Log2CachelineSize is the cacheline size as a power of 2.
 	Log2CachelineSize uint64 `json:"log2_cacheline_size"`
 
-	// NumSinglePrecisionUnits is the number of single-precision units per
-	// SIMD. GCN3 uses 16, CDNA3 uses 32.
-	NumSinglePrecisionUnits int `json:"num_single_precision_units"`
+	// Timing contains the immutable timing-model configuration selected for
+	// this compute unit.
+	Timing TimingSpec `json:"timing"`
+}
 
-	// VecMemInstPipelineStages is the number of stages in the vector memory
-	// instruction pipeline (v4 used CyclePerStage=1, so the total latency in
-	// cycles equals the stage count).
-	VecMemInstPipelineStages int `json:"vec_mem_inst_pipeline_stages"`
+// MarshalJSON explicitly defines the checkpoint representation of Spec. Akita
+// v5 otherwise rejects nested structs in component specifications.
+func (s Spec) MarshalJSON() ([]byte, error) {
+	type checkpointSpec Spec
+	return json.Marshal(checkpointSpec(s))
+}
 
-	// VecMemTransPipelineStages is the number of stages in the vector memory
-	// transaction pipeline.
-	VecMemTransPipelineStages int `json:"vec_mem_trans_pipeline_stages"`
+// UnmarshalJSON restores a Spec from its checkpoint representation.
+func (s *Spec) UnmarshalJSON(data []byte) error {
+	type checkpointSpec Spec
+	var decoded checkpointSpec
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
 
-	// VecMemTransPipelineWidth is the number of transactions that can enter
-	// the transaction pipeline per cycle.
-	VecMemTransPipelineWidth int `json:"vec_mem_trans_pipeline_width"`
-
-	// MemPipelineBufferSize is the capacity of the post-pipeline buffer for
-	// vector memory transactions.
-	MemPipelineBufferSize int `json:"mem_pipeline_buffer_size"`
-
-	// MaxCoalescingPenalty is the maximum coalescing penalty in cycles for
-	// poorly-coalesced read transactions. 0 disables the penalty.
-	MaxCoalescingPenalty int `json:"max_coalescing_penalty"`
-
-	// RegisterScoreboard enables the register scoreboard and SIMD pipelining
-	// feature.
-	RegisterScoreboard bool `json:"register_scoreboard"`
-
-	// InFlightVectorMemAccessLimit caps the number of outstanding vector
-	// memory transactions.
-	InFlightVectorMemAccessLimit int `json:"in_flight_vector_mem_access_limit"`
-
-	// InstBufByteSize is the per-wavefront instruction buffer size that the
-	// fetch arbiter fills up to.
-	InstBufByteSize int `json:"inst_buf_byte_size"`
+	*s = Spec(decoded)
+	return nil
 }
 
 // State is the pure, serializable runtime state of a timing ComputeUnit.

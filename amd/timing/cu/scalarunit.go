@@ -47,7 +47,7 @@ func NewScalarUnit(
 	u := new(ScalarUnit)
 	u.cu = cu
 	u.alu = alu
-	u.readBufSize = 16
+	u.readBufSize = cu.comp.Spec().Timing.ScalarMemory.ReadBufferSize
 	u.readBuf = make([]memprotocol.ReadReq, 0, u.readBufSize)
 	u.issueTaskIDs = make(map[uint64]uint64)
 	return u
@@ -290,7 +290,8 @@ func (u *ScalarUnit) runWriteStage() bool {
 
 func (u *ScalarUnit) sendRequest() bool {
 	madeProgress := false
-	for i := 0; i < 4 && len(u.readBuf) > 0; i++ {
+	requestWidth := u.cu.comp.Spec().Timing.ScalarMemory.RequestIssueWidth
+	for i := 0; i < requestWidth && len(u.readBuf) > 0; i++ {
 		req := u.readBuf[0]
 		if !u.cu.scalarMemPort().CanSend() {
 			break

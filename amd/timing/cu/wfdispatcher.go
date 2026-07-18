@@ -20,16 +20,12 @@ type WfDispatcher interface {
 // initialize all the registers
 type WfDispatcherImpl struct {
 	cu *ComputeUnit
-
-	Latency           int
-	scoreboardEnabled bool
 }
 
 // NewWfDispatcher creates a default WfDispatcher
 func NewWfDispatcher(cu *ComputeUnit) *WfDispatcherImpl {
 	d := new(WfDispatcherImpl)
 	d.cu = cu
-	d.Latency = 0
 	return d
 }
 
@@ -41,8 +37,12 @@ func (d *WfDispatcherImpl) DispatchWf(
 	d.setWfInfo(wf, location)
 	d.initRegisters(wf)
 
-	if d.scoreboardEnabled {
-		wf.ScoreboardData = NewScoreboard()
+	scoreboardTiming := d.cu.comp.Spec().Timing.Scoreboard
+	if scoreboardTiming.Enabled {
+		wf.Scoreboard = wavefront.NewScoreboard(
+			scoreboardTiming.VGPRCount,
+			scoreboardTiming.SGPRCount,
+		)
 	}
 }
 

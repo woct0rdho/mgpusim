@@ -64,34 +64,29 @@ type ShaderArray struct {
 type Builder struct {
 	simulation *simulation.Simulation
 
-	gpuID                     uint64
-	name                      string
-	numCUs                    int
-	archType                  arch.Type
-	freq                      timing.Freq
-	log2CacheLineSize         uint64
-	log2PageSize              uint64
-	wfPoolSize                int
-	vgprCount                 []int
-	simdCount                 int
-	sgprCount                 int
-	ldsByteSize               int
-	wavefrontSize             int
-	numSinglePrecisionUnits   int
-	vecMemInstPipelineStages  int
-	vecMemTransPipelineStages int
-	vecMemTransPipelineWidth  int
-	cuMemPipelineBufferSize   int
-	l1vCacheSize              uint64
-	l1vBankLatency            int
-	memPipelineBufferSize     int
-	maxCoalescingPenalty      int
-	registerScoreboard        bool
-	enableISADebugging        bool
-	l1AddressMapper           mem.AddressToPortMapper
-	l1TLBAddressMapper        mem.AddressToPortMapper
-	aluBuilder                func() emu.ALU
-	decoderBuilder            func() emu.Decoder
+	gpuID                 uint64
+	name                  string
+	numCUs                int
+	archType              arch.Type
+	freq                  timing.Freq
+	log2CacheLineSize     uint64
+	log2PageSize          uint64
+	wfPoolSize            int
+	vgprCount             []int
+	simdCount             int
+	sgprCount             int
+	ldsByteSize           int
+	wavefrontSize         int
+	cuTimingSpec          cu.TimingSpec
+	hasCUTimingSpec       bool
+	l1vCacheSize          uint64
+	l1vBankLatency        int
+	memPipelineBufferSize int
+	enableISADebugging    bool
+	l1AddressMapper       mem.AddressToPortMapper
+	l1TLBAddressMapper    mem.AddressToPortMapper
+	aluBuilder            func() emu.ALU
+	decoderBuilder        func() emu.Decoder
 
 	sa *ShaderArray
 
@@ -228,38 +223,10 @@ func (b Builder) WithDecoderBuilder(f func() emu.Decoder) Builder {
 	return b
 }
 
-// WithNumSinglePrecisionUnits sets the number of single-precision units per
-// SIMD in each CU.
-func (b Builder) WithNumSinglePrecisionUnits(n int) Builder {
-	b.numSinglePrecisionUnits = n
-	return b
-}
-
-// WithVecMemInstPipelineStages sets the vector memory instruction pipeline
-// depth for each CU.
-func (b Builder) WithVecMemInstPipelineStages(n int) Builder {
-	b.vecMemInstPipelineStages = n
-	return b
-}
-
-// WithVecMemTransPipelineStages sets the vector memory transaction pipeline
-// depth for each CU.
-func (b Builder) WithVecMemTransPipelineStages(n int) Builder {
-	b.vecMemTransPipelineStages = n
-	return b
-}
-
-// WithVecMemTransPipelineWidth sets the width (items per cycle) of the
-// vector memory transaction pipeline for each CU. Default is 1.
-func (b Builder) WithVecMemTransPipelineWidth(n int) Builder {
-	b.vecMemTransPipelineWidth = n
-	return b
-}
-
-// WithCUMemPipelineBufferSize sets the CU-internal post-pipeline buffer
-// size for vector memory transactions. Default is 8.
-func (b Builder) WithCUMemPipelineBufferSize(n int) Builder {
-	b.cuMemPipelineBufferSize = n
+// WithCUTimingSpec sets the complete timing profile used by each CU.
+func (b Builder) WithCUTimingSpec(spec cu.TimingSpec) Builder {
+	b.cuTimingSpec = spec
+	b.hasCUTimingSpec = true
 	return b
 }
 
@@ -280,20 +247,6 @@ func (b Builder) WithL1VBankLatency(latency int) Builder {
 // memory transactions, improving throughput for bandwidth-limited workloads.
 func (b Builder) WithMemPipelineBufferSize(size int) Builder {
 	b.memPipelineBufferSize = size
-	return b
-}
-
-// WithMaxCoalescingPenalty sets the maximum coalescing penalty in cycles
-// for poorly-coalesced read transactions in each CU.
-func (b Builder) WithMaxCoalescingPenalty(n int) Builder {
-	b.maxCoalescingPenalty = n
-	return b
-}
-
-// WithRegisterScoreboard enables or disables the register scoreboard and
-// SIMD pipelining feature in each CU.
-func (b Builder) WithRegisterScoreboard(enabled bool) Builder {
-	b.registerScoreboard = enabled
 	return b
 }
 
@@ -474,31 +427,9 @@ func (b *Builder) cuSpec() cu.Spec {
 		spec.WavefrontSize = b.wavefrontSize
 	}
 
-	if b.numSinglePrecisionUnits > 0 {
-		spec.NumSinglePrecisionUnits = b.numSinglePrecisionUnits
+	if b.hasCUTimingSpec {
+		spec.Timing = b.cuTimingSpec
 	}
-
-	if b.vecMemInstPipelineStages > 0 {
-		spec.VecMemInstPipelineStages = b.vecMemInstPipelineStages
-	}
-
-	if b.vecMemTransPipelineStages > 0 {
-		spec.VecMemTransPipelineStages = b.vecMemTransPipelineStages
-	}
-
-	if b.vecMemTransPipelineWidth > 0 {
-		spec.VecMemTransPipelineWidth = b.vecMemTransPipelineWidth
-	}
-
-	if b.cuMemPipelineBufferSize > 0 {
-		spec.MemPipelineBufferSize = b.cuMemPipelineBufferSize
-	}
-
-	if b.maxCoalescingPenalty > 0 {
-		spec.MaxCoalescingPenalty = b.maxCoalescingPenalty
-	}
-
-	spec.RegisterScoreboard = b.registerScoreboard
 
 	return spec
 }
@@ -524,7 +455,6 @@ func (b *Builder) buildCUs() {
 		computeUnit := cu.MakeBuilder().
 			WithRegistrar(b.simulation).
 			WithSpec(spec).
-			WithArchitecture(b.archType).
 			WithResources(resources).
 			Build(cuName)
 

@@ -2,28 +2,6 @@ package cu
 
 import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
-const (
-	vmemCacheLineBytes                                = 64
-	defaultVMemUnderutilizationPenalty                = 4
-	defaultGlobalLoadB128Penalty                      = 2
-	wave32GlobalLoadB128Penalty                       = 12
-	wave32GlobalLoadB128CompletionLatency             = 179
-	wave32GlobalLoadB128HotReloadReadyLatency         = 8
-	wave32GlobalLoadB128RecentHotReloadReadyLatency   = 3
-	wave32GlobalLoadB128RecentHotReloadMaxIssuedInsts = 16
-	globalStoreB128Penalty                            = 2
-	globalLoadU16Penalty                              = 1
-	wave32GlobalLoadB128ResultReadyLatency            = 11
-	wave32GlobalLoadB128PeerWaveLatency               = 48
-	wave32GlobalLoadB128PeerVMemLatency               = 16
-	wave32GlobalLoadB128PeerLoadLatency               = 16
-	wave32GlobalLoadB128PeerLoadInflightLatency       = 8
-	wave32GlobalLoadB128WGPOverloadLatency            = 192
-	wave32GlobalLoadB128SparsePairOneIdleSIMDBonus    = 32
-	wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus    = 13
-	genericGlobalVMemPenalty                          = 1
-)
-
 func vmemMetricName(inst *insts.Inst) string {
 	if !isGlobalVMemInst(inst) {
 		return "vmem"
@@ -51,31 +29,31 @@ func vmemWaitMetricName(inst *insts.Inst) string {
 }
 
 func computeVMemTransactionPenalty(
+	timingSpec VectorMemoryTimingSpec,
+	cacheLineBytes int,
 	txn VectorMemAccessInfo,
-	configuredMaxPenalty int,
 ) int {
 	if !txn.ApplyPenalty {
 		return 0
 	}
 
-	basePenalty := vmemBasePenalty(txn)
-	usefulBytes := min(vmemCacheLineBytes, vmemUsefulByteCount(txn))
-	if usefulBytes >= vmemCacheLineBytes {
+	basePenalty := vmemBasePenalty(timingSpec, txn)
+	usefulBytes := min(cacheLineBytes, vmemUsefulByteCount(txn))
+	if usefulBytes >= cacheLineBytes {
 		return basePenalty
 	}
 
-	maxPenalty := configuredMaxPenalty
-	if maxPenalty <= 0 {
-		maxPenalty = defaultVMemUnderutilizationPenalty
-	}
+	wastedFraction := float64(cacheLineBytes-usefulBytes) /
+		float64(cacheLineBytes)
 
-	wastedFraction := float64(vmemCacheLineBytes-usefulBytes) /
-		float64(vmemCacheLineBytes)
-
-	return basePenalty + int(wastedFraction*float64(maxPenalty))
+	return basePenalty +
+		int(wastedFraction*float64(timingSpec.UnderutilizationPenalty))
 }
 
-func vmemBasePenalty(txn VectorMemAccessInfo) int {
+func vmemBasePenalty(
+	timingSpec VectorMemoryTimingSpec,
+	txn VectorMemAccessInfo,
+) int {
 	var inst *insts.Inst
 	if txn.Inst != nil {
 		inst = txn.Inst.Inst
@@ -83,38 +61,38 @@ func vmemBasePenalty(txn VectorMemAccessInfo) int {
 
 	switch {
 	case isGlobalLoadB128Inst(inst):
-		if txn.Wavefront != nil && txn.Wavefront.LaneCount() == 32 {
-			return wave32GlobalLoadB128Penalty
-		}
-
-		return defaultGlobalLoadB128Penalty
+		return timingSpec.GlobalLoadB128Penalty
 	case isGlobalStoreB128Inst(inst):
-		return globalStoreB128Penalty
+		return timingSpec.GlobalStoreB128Penalty
 	case isGlobalLoadU16Inst(inst):
-		return globalLoadU16Penalty
+		return timingSpec.GlobalLoadU16Penalty
 	case isGlobalVMemInst(inst):
-		return genericGlobalVMemPenalty
+		return timingSpec.GenericGlobalPenalty
 	default:
 		return 0
 	}
 }
 
-func vmemResultReadyLatency(wavefrontSize int, inst *insts.Inst) int {
-	switch {
-	case isGlobalLoadB128Inst(inst) && wavefrontSize == 32:
-		return wave32GlobalLoadB128ResultReadyLatency
-	default:
-		return 0
+func vmemResultReadyLatency(
+	timingSpec VectorMemoryTimingSpec,
+	inst *insts.Inst,
+) int {
+	if isGlobalLoadB128Inst(inst) {
+		return timingSpec.GlobalLoadB128ResultLatency
 	}
+
+	return 0
 }
 
-func vmemCompletionLatency(wavefrontSize int, inst *insts.Inst) int {
-	switch {
-	case isGlobalLoadB128Inst(inst) && wavefrontSize == 32:
-		return wave32GlobalLoadB128CompletionLatency
-	default:
-		return 0
+func vmemCompletionLatency(
+	timingSpec VectorMemoryTimingSpec,
+	inst *insts.Inst,
+) int {
+	if isGlobalLoadB128Inst(inst) {
+		return timingSpec.GlobalLoadB128CompletionDelay
 	}
+
+	return 0
 }
 
 func vmemUsefulByteCount(txn VectorMemAccessInfo) int {
@@ -145,18 +123,15 @@ func isGlobalVMemInst(inst *insts.Inst) bool {
 }
 
 func isGlobalLoadB128Inst(inst *insts.Inst) bool {
-	return isGlobalVMemInst(inst) &&
-		(inst.InstName == "flat_load_b128" || inst.Opcode == 23)
+	return isGlobalVMemInst(inst) && inst.InstName == "flat_load_b128"
 }
 
 func isGlobalStoreB128Inst(inst *insts.Inst) bool {
-	return isGlobalVMemInst(inst) &&
-		(inst.InstName == "flat_store_b128" || inst.Opcode == 29)
+	return isGlobalVMemInst(inst) && inst.InstName == "flat_store_b128"
 }
 
 func isGlobalLoadU16Inst(inst *insts.Inst) bool {
-	return isGlobalVMemInst(inst) &&
-		(inst.InstName == "flat_load_ushort" || inst.Opcode == 18)
+	return isGlobalVMemInst(inst) && inst.InstName == "flat_load_ushort"
 }
 
 func vmemLaneByteSize(inst *insts.Inst) int {
@@ -164,10 +139,10 @@ func vmemLaneByteSize(inst *insts.Inst) int {
 		return 4
 	}
 
-	switch inst.Opcode {
-	case 16, 17:
+	switch inst.InstName {
+	case "flat_load_ubyte", "flat_load_sbyte", "flat_store_byte":
 		return 1
-	case 18, 19:
+	case "flat_load_ushort", "flat_load_sshort", "flat_store_short":
 		return 2
 	default:
 		return 4

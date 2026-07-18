@@ -9,6 +9,7 @@ import (
 	"github.com/sarchlab/akita/v5/modeling"
 	"github.com/sarchlab/akita/v5/queueing"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
@@ -37,7 +38,7 @@ func newHotReloadTestWave() *wavefront.Wavefront {
 	inst.Dst = insts.NewVRegOperand(0, 20, 4)
 	wave.SetDynamicInst(inst)
 	wave.State = wavefront.WfRunning
-	wave.ScoreboardData = NewScoreboard()
+	wave.Scoreboard = newTestScoreboard()
 	return wave
 }
 
@@ -66,10 +67,12 @@ var _ = Describe("Vector Memory Unit", func() {
 
 	BeforeEach(func() {
 		engine := newFakeEngine()
+		spec := DefaultSpec()
+		spec.Timing.VectorMemory.InFlightTransactionLimit = 128
 		comp := modeling.NewBuilder[Spec, State, Resources]().
 			WithEngine(engine).
 			WithFreq(1 * timing.GHz).
-			WithSpec(DefaultSpec()).
+			WithSpec(spec).
 			WithResources(Resources{
 				VectorMemModules: &mem.SinglePortMapper{Port: "VectorMem"},
 			}).
@@ -80,7 +83,6 @@ var _ = Describe("Vector Memory Unit", func() {
 			engine: engine,
 			wftime: make(map[uint64]timing.VTimeInPicoSec),
 		}
-		cu.InFlightVectorMemAccessLimit = 128
 
 		coalescer = new(fakeCoalescer)
 		vecMemUnit = NewVectorMemoryUnit(cu, coalescer)
@@ -196,9 +198,9 @@ var _ = Describe("Vector Memory Unit", func() {
 		Expect(vecMemUnit.transactionsWaiting).To(HaveLen(4))
 	})
 
-	It("should bypass same-address hot reloads for wave32 global_load_b128", func() {
+	It("should bypass same-address RDNA35 global_load_b128 reloads", func() {
 		wave := newHotReloadTestWave()
-		setTestCUWavefrontSize(cu, 32)
+		setTestCUArchitecture(cu, arch.RDNA35)
 
 		transactions := newGlobalLoadB128TestTransactions()
 		wave.LastGlobalLoadB128Signature = vecMemUnit.globalLoadB128Signature(transactions)
@@ -219,9 +221,9 @@ var _ = Describe("Vector Memory Unit", func() {
 		Expect(wave.OutstandingScalarMemAccess).To(Equal(0))
 		Expect(cu.InFlightVectorMemAccess).To(BeEmpty())
 		Expect(vecMemUnit.transactionsWaiting).To(BeEmpty())
-		sb := wave.ScoreboardData.(*Scoreboard)
+		sb := wave.Scoreboard
 		Expect(sb.VGPRLoadBusyUntil[20]).To(Equal(
-			wave32GlobalLoadB128HotReloadReadyLatency,
+			cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128HotReloadLatency,
 		))
 	})
 
@@ -229,7 +231,7 @@ var _ = Describe("Vector Memory Unit", func() {
 		wave := newHotReloadTestWave()
 		wave.HasLastGlobalLoadB128IssueGap = true
 		wave.LastGlobalLoadB128IssueGap = 4
-		setTestCUWavefrontSize(cu, 32)
+		setTestCUArchitecture(cu, arch.RDNA35)
 
 		transactions := newGlobalLoadB128TestTransactions()
 		wave.LastGlobalLoadB128Signature = vecMemUnit.globalLoadB128Signature(transactions)
@@ -245,9 +247,9 @@ var _ = Describe("Vector Memory Unit", func() {
 		madeProgress := vecMemUnit.instToTransaction()
 
 		Expect(madeProgress).To(BeTrue())
-		sb := wave.ScoreboardData.(*Scoreboard)
+		sb := wave.Scoreboard
 		Expect(sb.VGPRLoadBusyUntil[20]).To(Equal(
-			wave32GlobalLoadB128RecentHotReloadReadyLatency,
+			cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128RecentReloadLatency,
 		))
 	})
 

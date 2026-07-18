@@ -283,11 +283,12 @@ var _ = Describe("Scheduler", func() {
 		wf.DynamicInst().DepCtrVaVcc = 1
 		wf.DynamicInst().DepCtrVmVsrc = 7
 		wf.DynamicInst().DepCtrVaVdst = 0
-		wf.ScoreboardData = NewScoreboard()
+		wf.Scoreboard = newTestScoreboard()
 		wf.State = wavefront.WfRunning
 
 		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
-		for i := 0; i < waitCntDepCtrVaVdstLatency; i++ {
+		latency := cu.comp.Spec().Timing.Scheduler.WaitCntDepCtrVaVdstLatency
+		for i := 0; i < latency; i++ {
 			scheduler.EvaluateInternalInst()
 			Expect(scheduler.internalExecuting).To(ContainElement(wf))
 			Expect(wf.State).To(Equal(wavefront.WfRunning))
@@ -312,8 +313,8 @@ var _ = Describe("Scheduler", func() {
 		wf.DynamicInst().DepCtrVaVcc = 1
 		wf.DynamicInst().DepCtrVmVsrc = 7
 		wf.DynamicInst().DepCtrVaVdst = 0
-		wf.ScoreboardData = NewScoreboard()
-		wf.ScoreboardData.(*Scoreboard).VGPRLoadBusyUntil[0] = 1
+		wf.Scoreboard = newTestScoreboard()
+		wf.Scoreboard.VGPRLoadBusyUntil[0] = 1
 		wf.State = wavefront.WfRunning
 
 		scheduler.internalExecuting = []*wavefront.Wavefront{wf}
@@ -322,11 +323,12 @@ var _ = Describe("Scheduler", func() {
 		Expect(scheduler.internalExecuting).To(ContainElement(wf))
 		Expect(wf.WaitCntDepCtrDelay).To(Equal(0))
 
-		wf.ScoreboardData.(*Scoreboard).VGPRLoadBusyUntil[0] = 0
+		wf.Scoreboard.VGPRLoadBusyUntil[0] = 0
 		scheduler.EvaluateInternalInst()
 
 		Expect(scheduler.internalExecuting).To(ContainElement(wf))
-		Expect(wf.WaitCntDepCtrDelay).To(Equal(waitCntDepCtrVaVdstLatency))
+		latency := cu.comp.Spec().Timing.Scheduler.WaitCntDepCtrVaVdstLatency
+		Expect(wf.WaitCntDepCtrDelay).To(Equal(latency))
 	})
 
 	It("should treat single-wave barrier as nop", func() {

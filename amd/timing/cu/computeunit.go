@@ -20,8 +20,7 @@ import (
 // A ComputeUnit provides a detailed and accurate simulation of a GCN3
 // ComputeUnit. It is the (single) middleware of the timing compute-unit
 // component: its Tick method reproduces the v4 ComputeUnit.Tick body, and it
-// also serves as the timing.Handler for the CU's custom events
-// (WfCompletionEvent, WfDispatchEvent).
+// also serves as the timing.Handler for wavefront-completion events.
 //
 // TODO(akita5): state purity — the fields below (wavefront pools, in-flight
 // access records, sub-units, register files) hold pointers and cannot live in
@@ -32,7 +31,6 @@ type ComputeUnit struct {
 
 	// Handler IDs that the custom events of this CU dispatch on.
 	wfCompletionHandlerID string
-	wfDispatchHandlerID   string
 
 	WfDispatcher WfDispatcher
 	Decoder      emu.Decoder
@@ -42,7 +40,6 @@ type ComputeUnit struct {
 	InFlightScalarMemAccess      []*ScalarMemAccessInfo
 	InFlightVectorMemAccess      []VectorMemAccessInfo
 	pendingVectorLoadCompletions []pendingVectorLoadCompletion
-	InFlightVectorMemAccessLimit int
 
 	shadowInFlightInstFetch       []*InstFetchReqInfo
 	shadowInFlightScalarMemAccess []*ScalarMemAccessInfo
@@ -431,9 +428,6 @@ func (cu *ComputeUnit) Handle(evt timing.Event) error {
 	switch evt := evt.(type) {
 	case wavefront.WfCompletionEvent:
 		cu.handleWfCompletionEvent(evt)
-	case WfDispatchEvent:
-		// The v4 code defined this event but never scheduled it. The handler
-		// is registered for completeness; nothing needs to happen.
 	default:
 		log.Panicf("Unable to process event of type %s",
 			reflect.TypeOf(evt))
@@ -549,15 +543,6 @@ func (cu *ComputeUnit) clearWGResource(wg *wavefront.WorkGroup) {
 		wfPool := cu.WfPools[wf.SIMDID]
 		wfPool.RemoveWf(wf)
 	}
-}
-
-func (cu *ComputeUnit) isAllWfInWGCompleted(wg *wavefront.WorkGroup) bool {
-	for _, wf := range wg.Wfs {
-		if wf.State != wavefront.WfCompleted {
-			return false
-		}
-	}
-	return true
 }
 
 func (cu *ComputeUnit) hasMoreWfsToRun() bool {
@@ -802,7 +787,7 @@ func (cu *ComputeUnit) hasInFlightScalarMemFor(inst *wavefront.Inst) bool {
 
 func (cu *ComputeUnit) processInputFromVectorMem() bool {
 	madeProgress := false
-	for i := 0; i < 16; i++ {
+	for i := 0; i < cu.comp.Spec().Timing.VectorMemory.ResponseProcessWidth; i++ {
 		rsp := cu.vectorMemPort().RetrieveIncoming()
 		if rsp == nil {
 			break
@@ -862,7 +847,7 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 
 	if cu.allTransactionsReturned(info.pending) {
 		completionLatency := vmemCompletionLatency(
-			cu.comp.Spec().WavefrontSize,
+			cu.comp.Spec().Timing.VectorMemory,
 			info.Inst.Inst,
 		)
 		if info.IssuedAsync && completionLatency > 0 {
@@ -921,7 +906,7 @@ func (cu *ComputeUnit) applyVectorLoadResultLatency(
 	cu.applyVectorLoadResultLatencyWithBase(
 		wf,
 		inst,
-		vmemResultReadyLatency(cu.comp.Spec().WavefrontSize, inst),
+		vmemResultReadyLatency(cu.comp.Spec().Timing.VectorMemory, inst),
 	)
 }
 
@@ -930,12 +915,7 @@ func (cu *ComputeUnit) applyVectorLoadResultLatencyWithBase(
 	inst *insts.Inst,
 	baseLatency int,
 ) {
-	if wf == nil || inst == nil || wf.ScoreboardData == nil {
-		return
-	}
-
-	sb, ok := wf.ScoreboardData.(*Scoreboard)
-	if !ok {
+	if wf == nil || inst == nil || wf.Scoreboard == nil {
 		return
 	}
 
@@ -945,39 +925,29 @@ func (cu *ComputeUnit) applyVectorLoadResultLatencyWithBase(
 		return
 	}
 
-	sb.MarkLoadBusy(inst, latency)
+	wf.Scoreboard.MarkLoadBusy(inst, latency)
 }
 
 func (cu *ComputeUnit) markVectorLoadPending(
 	wf *wavefront.Wavefront,
 	inst *insts.Inst,
 ) {
-	if wf == nil || inst == nil || wf.ScoreboardData == nil {
+	if wf == nil || inst == nil || wf.Scoreboard == nil {
 		return
 	}
 
-	sb, ok := wf.ScoreboardData.(*Scoreboard)
-	if !ok {
-		return
-	}
-
-	sb.MarkPending(inst)
+	wf.Scoreboard.MarkPending(inst)
 }
 
 func (cu *ComputeUnit) clearVectorLoadPending(
 	wf *wavefront.Wavefront,
 	inst *insts.Inst,
 ) {
-	if wf == nil || inst == nil || wf.ScoreboardData == nil {
+	if wf == nil || inst == nil || wf.Scoreboard == nil {
 		return
 	}
 
-	sb, ok := wf.ScoreboardData.(*Scoreboard)
-	if !ok {
-		return
-	}
-
-	sb.ClearPending(inst)
+	wf.Scoreboard.ClearPending(inst)
 }
 
 func (cu *ComputeUnit) recordLastVectorLoadDst(
@@ -1010,11 +980,11 @@ func (cu *ComputeUnit) shouldIssueVectorLoadAsynchronously(
 		return false
 	}
 
-	if wf.ScoreboardData == nil {
+	if wf.Scoreboard == nil {
 		return false
 	}
 
-	return vmemCompletionLatency(cu.comp.Spec().WavefrontSize, inst) > 0
+	return vmemCompletionLatency(cu.comp.Spec().Timing.VectorMemory, inst) > 0
 }
 
 func (cu *ComputeUnit) additionalVectorLoadPeerLatency(
@@ -1025,16 +995,54 @@ func (cu *ComputeUnit) additionalVectorLoadPeerLatency(
 		return 0
 	}
 
-	if cu.comp.Spec().WavefrontSize != 32 || wf.SIMDID < 0 || wf.SIMDID >= len(cu.WfPools) {
+	vmemTiming := cu.comp.Spec().Timing.VectorMemory
+	if !vmemTiming.EnableGlobalLoadB128PeerModel ||
+		wf.SIMDID < 0 || wf.SIMDID >= len(cu.WfPools) {
 		return 0
 	}
 
 	overloadedWGP := cu.isGlobalLoadB128WGPOverloaded(wf)
+	peerState := cu.globalLoadB128PeerState(wf)
 
-	hasPeerNonLoadWave := false
-	hasPeerVectorMem := false
-	hasPeerLoadWave := false
-	hasPeerInflightLoadWave := false
+	latency := 0
+	if peerState.hasNonLoadWave {
+		latency += vmemTiming.GlobalLoadB128PeerWaveLatency
+	}
+	if overloadedWGP && peerState.hasVectorMem {
+		latency += vmemTiming.GlobalLoadB128PeerVMemLatency
+	}
+	if overloadedWGP && peerState.hasLoadWave {
+		latency += vmemTiming.GlobalLoadB128PeerLoadLatency
+	}
+	if overloadedWGP && peerState.hasInflightLoadWave {
+		latency += vmemTiming.GlobalLoadB128PeerInflightLatency
+	}
+	if overloadedWGP {
+		latency += vmemTiming.GlobalLoadB128WGPOverloadLatency
+	}
+	if !overloadedWGP && peerState.hasLoadWave && !peerState.hasNonLoadWave &&
+		cu.globalLoadB128PeerWaveCountInWG(wf.WG) == len(cu.WfPools) {
+		idleLoadSIMDs := len(cu.WfPools) - cu.activeGlobalLoadB128SIMDCountInWG(wf.WG)
+		latency -= globalLoadB128SparsePairIdleSIMDBonus(
+			vmemTiming,
+			idleLoadSIMDs,
+		)
+	}
+
+	return latency
+}
+
+type globalLoadB128PeerState struct {
+	hasNonLoadWave      bool
+	hasVectorMem        bool
+	hasLoadWave         bool
+	hasInflightLoadWave bool
+}
+
+func (cu *ComputeUnit) globalLoadB128PeerState(
+	wf *wavefront.Wavefront,
+) globalLoadB128PeerState {
+	state := globalLoadB128PeerState{}
 	for _, other := range cu.WfPools[wf.SIMDID].wfs {
 		if other == wf || other.State == wavefront.WfCompleted {
 			continue
@@ -1042,42 +1050,20 @@ func (cu *ComputeUnit) additionalVectorLoadPeerLatency(
 
 		otherIsLoadWave := cu.isGlobalLoadB128PeerWave(other)
 		if otherIsLoadWave {
-			hasPeerLoadWave = true
+			state.hasLoadWave = true
 		} else {
-			hasPeerNonLoadWave = true
+			state.hasNonLoadWave = true
 		}
 
 		if other.OutstandingVectorMemAccess > 0 {
-			hasPeerVectorMem = true
+			state.hasVectorMem = true
 			if otherIsLoadWave {
-				hasPeerInflightLoadWave = true
+				state.hasInflightLoadWave = true
 			}
 		}
 	}
 
-	latency := 0
-	if hasPeerNonLoadWave {
-		latency += wave32GlobalLoadB128PeerWaveLatency
-	}
-	if overloadedWGP && hasPeerVectorMem {
-		latency += wave32GlobalLoadB128PeerVMemLatency
-	}
-	if overloadedWGP && hasPeerLoadWave {
-		latency += wave32GlobalLoadB128PeerLoadLatency
-	}
-	if overloadedWGP && hasPeerInflightLoadWave {
-		latency += wave32GlobalLoadB128PeerLoadInflightLatency
-	}
-	if overloadedWGP {
-		latency += wave32GlobalLoadB128WGPOverloadLatency
-	}
-	if !overloadedWGP && hasPeerLoadWave && !hasPeerNonLoadWave &&
-		cu.globalLoadB128PeerWaveCountInWG(wf.WG) == len(cu.WfPools) {
-		idleLoadSIMDs := len(cu.WfPools) - cu.activeGlobalLoadB128SIMDCountInWG(wf.WG)
-		latency -= globalLoadB128SparsePairIdleSIMDBonus(idleLoadSIMDs)
-	}
-
-	return latency
+	return state
 }
 
 func (cu *ComputeUnit) isGlobalLoadB128PeerWave(wf *wavefront.Wavefront) bool {
@@ -1097,7 +1083,8 @@ func (cu *ComputeUnit) isGlobalLoadB128PeerWave(wf *wavefront.Wavefront) bool {
 		return true
 	}
 
-	return cu.hasUpcomingGlobalLoadB128(wf, 16)
+	lookahead := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128PeerLookaheadInsts
+	return cu.hasUpcomingGlobalLoadB128(wf, lookahead)
 }
 
 func (cu *ComputeUnit) hasUpcomingGlobalLoadB128(wf *wavefront.Wavefront, maxInsts int) bool {
@@ -1240,18 +1227,27 @@ func (cu *ComputeUnit) globalLoadB128PeerWaveCountInWG(wg *wavefront.WorkGroup) 
 	return count
 }
 
-func globalLoadB128SparsePairIdleSIMDBonus(idleLoadSIMDs int) int {
+func globalLoadB128SparsePairIdleSIMDBonus(
+	timingSpec VectorMemoryTimingSpec,
+	idleLoadSIMDs int,
+) int {
 	switch idleLoadSIMDs {
 	case 1:
-		return wave32GlobalLoadB128SparsePairOneIdleSIMDBonus
+		return timingSpec.GlobalLoadB128SparseOneSIMDBonus
 	case 2:
-		return wave32GlobalLoadB128SparsePairTwoIdleSIMDBonus
+		return timingSpec.GlobalLoadB128SparseTwoSIMDBonus
 	default:
 		return 0
 	}
 }
 
 func (cu *ComputeUnit) observeGlobalLoadB128Activity(wf *wavefront.Wavefront) {
+	timingSpec := cu.comp.Spec().Timing.VectorMemory
+	if !timingSpec.EnableGlobalLoadB128HotReload &&
+		!timingSpec.EnableGlobalLoadB128PeerModel {
+		return
+	}
+
 	if wf == nil || !isGlobalLoadB128Inst(wf.Inst()) {
 		return
 	}
@@ -1286,11 +1282,11 @@ func vectorLoadData(
 	offset uint64,
 	regCount int,
 ) []byte {
-	if inst.FormatType == insts.FLAT && inst.Opcode == 16 { // FLAT_LOAD_UBYTE
+	if inst.FormatType == insts.FLAT && inst.InstName == "flat_load_ubyte" {
 		return insts.Uint32ToBytes(uint32(data[offset]))
 	}
 
-	if inst.FormatType == insts.FLAT && inst.Opcode == 18 { // FLAT_LOAD_USHORT
+	if inst.FormatType == insts.FLAT && inst.InstName == "flat_load_ushort" {
 		lo := uint32(data[offset])
 		hi := uint32(0)
 		if offset+1 < uint64(len(data)) {

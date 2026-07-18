@@ -114,16 +114,19 @@ Functional correctness is now the regression baseline. Timing changes must not w
 
 ### Timing-model foundation
 
-- Added RDNA 3.5-only register scoreboarding.
-- Added SIMD pipelining and instruction-ready tracking.
+- Added architecture-selected, immutable CU timing profiles for GCN3, CDNA3, and RDNA 3.5.
+- Moved front-end, scheduler, branch, scoreboard, VALU, LDS, scalar-memory, and VMEM timing policy into serializable `cu.Spec` configuration.
+- Replaced wave32-as-gfx1151 timing selection with explicit profile capabilities.
+- Added architecture-sized per-wave scoreboards and a single SIMD pipeline path.
 - Added timing behavior for clauses, `s_delay_alu`, `s_setprio`, `s_waitcnt_depctr`, and branch writeback.
 - Added VMEM result-ready latency, asynchronous load completion, and grouped-transaction penalties.
 - Added LDS bank-conflict timing.
 - Added initial WMMA, load-use, and load/WMMA peer penalties.
-- Added wavefront-state, front-end, and scheduler-population diagnostics.
+- Added wavefront-state, front-end, scheduler-population, and active-timing-profile diagnostics.
 - Added a stable SQLite metric filename path and timing-probe summaries.
+- Removed obsolete timing flags, event paths, opcode fallbacks, and dormant builder configuration.
 
-These mechanisms provide a calibration framework, but they do not yet establish precise cycle accuracy. Precise timing calibration is intentionally deferred until it is resumed as a separate task.
+The completed infrastructure and its calibration boundary are described in [timing-infrastructure.md](timing-infrastructure.md). These mechanisms provide a calibration framework, but they do not yet establish precise cycle accuracy. Precise timing calibration is intentionally deferred until it is resumed as a separate task.
 
 ### Known functional limitations
 
@@ -182,7 +185,7 @@ The existing timing baseline runner remains available for future calibration wor
 ./amd/tests/deterministic/gfx1151/run_timing_probe.sh scaled_mm /tmp/gfx1151-scaled-mm-probe
 ```
 
-It records raw SQLite metrics plus wavefront, front-end, scheduler, and launch summaries. These runs are diagnostic only until precise timing work resumes.
+It records raw SQLite metrics plus wavefront, front-end, scheduler, active timing-profile, and launch summaries. These runs are diagnostic only until precise timing work resumes.
 
 ## Roadmap
 

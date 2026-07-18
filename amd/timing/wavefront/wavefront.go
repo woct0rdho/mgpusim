@@ -38,11 +38,10 @@ type Wavefront struct {
 
 	WG *WorkGroup
 
-	pid            vm.PID
-	State          WfState
-	inst           *Inst                 // The instruction that is being executed
-	LastFetchTime  timing.VTimeInPicoSec // The time that the last instruction was fetched
-	CompletedLanes int                   // The number of lanes that is completed in the SIMD unit
+	pid           vm.PID
+	State         WfState
+	inst          *Inst                 // The instruction that is being executed
+	LastFetchTime timing.VTimeInPicoSec // The time that the last instruction was fetched
 
 	InstBuffer        []byte
 	InstBufferStartPC uint64
@@ -82,10 +81,9 @@ type Wavefront struct {
 	// silent (the wavefront is making progress, so it is not blocked).
 	InFlightInsts int
 
-	// ScoreboardData holds per-wavefront register scoreboard state.
-	// When register scoreboard is enabled, this contains a *cu.Scoreboard
-	// (stored as interface{} to avoid circular imports).
-	ScoreboardData interface{}
+	// Scoreboard holds per-wavefront register dependency state when the
+	// selected timing profile enables dependency tracking.
+	Scoreboard *Scoreboard
 
 	UserPriority uint8
 

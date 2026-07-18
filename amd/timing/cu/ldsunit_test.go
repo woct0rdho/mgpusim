@@ -170,7 +170,7 @@ var _ = Describe("LDS Unit", func() {
 			)
 		}
 
-		Expect(ldsExecLatency(wave)).To(Equal(32))
+		Expect(ldsExecLatency(DefaultSpec().Timing.LDS, wave)).To(Equal(32))
 	})
 
 	It("should size halfword LDS stores by bank reuse", func() {
@@ -195,6 +195,6 @@ var _ = Describe("LDS Unit", func() {
 			)
 		}
 
-		Expect(ldsExecLatency(wave)).To(Equal(2))
+		Expect(ldsExecLatency(DefaultSpec().Timing.LDS, wave)).To(Equal(2))
 	})
 })

@@ -27,7 +27,6 @@ type VectorMemoryUnit struct {
 	numTransactionInFlight  uint64
 	maxInstructionsInFlight uint64
 
-	maxCoalescingPenalty     int
 	coalescingStallRemaining int
 
 	instructionPipeline           queueing.Pipeline[vectorMemInst]
@@ -180,7 +179,13 @@ func (u *VectorMemoryUnit) insertTransactionToPipeline() bool {
 func (u *VectorMemoryUnit) computeCoalescingPenalty(
 	txn VectorMemAccessInfo,
 ) int {
-	return computeVMemTransactionPenalty(txn, u.maxCoalescingPenalty)
+	spec := u.cu.comp.Spec()
+	cacheLineBytes := 1 << spec.Log2CachelineSize
+	return computeVMemTransactionPenalty(
+		spec.Timing.VectorMemory,
+		cacheLineBytes,
+		txn,
+	)
 }
 
 func (u *VectorMemoryUnit) execute() (madeProgress bool) {
@@ -357,7 +362,7 @@ func (u *VectorMemoryUnit) executeFlatLoad(
 	}
 
 	if len(transactions)+len(u.cu.InFlightVectorMemAccess) >
-		u.cu.InFlightVectorMemAccessLimit {
+		u.cu.comp.Spec().Timing.VectorMemory.InFlightTransactionLimit {
 		return false
 	}
 
@@ -419,7 +424,7 @@ func (u *VectorMemoryUnit) completeHotReloadGlobalLoadB128(
 	wave *wavefront.Wavefront,
 	reloadSig uint64,
 ) bool {
-	readyLatency := hotGlobalLoadB128ReloadReadyLatency(wave)
+	readyLatency := u.hotGlobalLoadB128ReloadReadyLatency(wave)
 	wave.LastGlobalLoadB128Signature = reloadSig
 	wave.HasLastGlobalLoadB128Sig = true
 	u.cu.observeGlobalLoadB128Activity(wave)
@@ -434,14 +439,17 @@ func (u *VectorMemoryUnit) completeHotReloadGlobalLoadB128(
 	return true
 }
 
-func hotGlobalLoadB128ReloadReadyLatency(wave *wavefront.Wavefront) int {
+func (u *VectorMemoryUnit) hotGlobalLoadB128ReloadReadyLatency(
+	wave *wavefront.Wavefront,
+) int {
+	timingSpec := u.cu.comp.Spec().Timing.VectorMemory
 	if wave != nil && wave.HasLastGlobalLoadB128IssueGap &&
 		wave.LastGlobalLoadB128IssueGap <=
-			wave32GlobalLoadB128RecentHotReloadMaxIssuedInsts {
-		return wave32GlobalLoadB128RecentHotReloadReadyLatency
+			timingSpec.GlobalLoadB128RecentReloadMaxInsts {
+		return timingSpec.GlobalLoadB128RecentReloadLatency
 	}
 
-	return wave32GlobalLoadB128HotReloadReadyLatency
+	return timingSpec.GlobalLoadB128HotReloadLatency
 }
 
 func (u *VectorMemoryUnit) isHotGlobalLoadB128Reload(
@@ -449,7 +457,8 @@ func (u *VectorMemoryUnit) isHotGlobalLoadB128Reload(
 	transactions []VectorMemAccessInfo,
 	signature uint64,
 ) bool {
-	if wave == nil || !isGlobalLoadB128Inst(wave.Inst()) || len(transactions) == 0 {
+	if !u.cu.comp.Spec().Timing.VectorMemory.EnableGlobalLoadB128HotReload ||
+		wave == nil || !isGlobalLoadB128Inst(wave.Inst()) || len(transactions) == 0 {
 		return false
 	}
 
@@ -505,7 +514,7 @@ func (u *VectorMemoryUnit) executeFlatStore(
 	}
 
 	if len(transactions)+len(u.cu.InFlightVectorMemAccess) >
-		u.cu.InFlightVectorMemAccessLimit {
+		u.cu.comp.Spec().Timing.VectorMemory.InFlightTransactionLimit {
 		return false
 	}
 
@@ -543,7 +552,8 @@ func (u *VectorMemoryUnit) executeFlatStore(
 
 func (u *VectorMemoryUnit) sendRequest() bool {
 	madeProgress := false
-	for i := 0; i < 16; i++ {
+	requestWidth := u.cu.comp.Spec().Timing.VectorMemory.RequestIssueWidth
+	for i := 0; i < requestWidth; i++ {
 		if u.postTransactionPipelineBuffer.Size() == 0 {
 			break
 		}

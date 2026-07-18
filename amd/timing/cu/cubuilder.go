@@ -13,27 +13,19 @@ import (
 )
 
 var defaultSpec = Spec{
-	Freq:                         1 * timing.GHz,
-	ArchitectureType:             arch.GCN3,
-	SIMDCount:                    4,
-	WfPoolSize:                   10,
-	VGPRCounts:                   []int{16384, 16384, 16384, 16384},
-	SGPRCount:                    3200,
-	LDSBytes:                     64 * 1024,
-	SGPRAllocationGranularity:    16,
-	VGPRAllocationGranularity:    4,
-	LDSAllocationGranularity:     256,
-	WavefrontSize:                64,
-	Log2CachelineSize:            6,
-	NumSinglePrecisionUnits:      16,
-	VecMemInstPipelineStages:     6,
-	VecMemTransPipelineStages:    10,
-	VecMemTransPipelineWidth:     1,
-	MemPipelineBufferSize:        8,
-	MaxCoalescingPenalty:         0,
-	RegisterScoreboard:           false,
-	InFlightVectorMemAccessLimit: 512,
-	InstBufByteSize:              256,
+	Freq:                      1 * timing.GHz,
+	ArchitectureType:          arch.GCN3,
+	SIMDCount:                 4,
+	WfPoolSize:                10,
+	VGPRCounts:                []int{16384, 16384, 16384, 16384},
+	SGPRCount:                 3200,
+	LDSBytes:                  64 * 1024,
+	SGPRAllocationGranularity: 16,
+	VGPRAllocationGranularity: 4,
+	LDSAllocationGranularity:  256,
+	WavefrontSize:             64,
+	Log2CachelineSize:         6,
+	Timing:                    TimingSpecForArchitecture(arch.GCN3),
 }
 
 // DefaultSpec returns a copy of the default compute-unit configuration.
@@ -62,6 +54,7 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
 	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
 	spec.WavefrontSize = cfg.WavefrontSize
+	spec.Timing = TimingSpecForArchitecture(archType)
 	return spec
 }
 
@@ -77,12 +70,11 @@ type Builder struct {
 	spec      Spec
 	resources Resources
 	registrar modeling.Registrar
-	archType  arch.Type
 }
 
 // MakeBuilder returns a builder seeded with the default spec.
 func MakeBuilder() Builder {
-	return Builder{spec: DefaultSpec(), archType: arch.GCN3}
+	return Builder{spec: DefaultSpec()}
 }
 
 // WithRegistrar wires the builder to a registrar (a *simulation.Simulation
@@ -96,13 +88,6 @@ func (b Builder) WithRegistrar(reg modeling.Registrar) Builder {
 // WithSpec sets the entire configuration. Start from DefaultSpec() and tweak.
 func (b Builder) WithSpec(spec Spec) Builder {
 	b.spec = spec
-	return b
-}
-
-// WithArchitecture sets the architecture used by the CU disassembler.
-func (b Builder) WithArchitecture(archType arch.Type) Builder {
-	b.archType = archType
-	b.spec.ArchitectureType = archType
 	return b
 }
 
@@ -135,15 +120,10 @@ func (b Builder) Build(name string) *Comp {
 		comp:                  comp,
 		engine:                b.registrar.GetEngine(),
 		wfCompletionHandlerID: name + ".WfCompletion",
-		wfDispatchHandlerID:   name + ".WfDispatch",
 		Decoder:               b.resources.Decoder,
 		wftime:                make(map[uint64]timing.VTimeInPicoSec),
 	}
-	cuMW.InFlightVectorMemAccessLimit = b.spec.InFlightVectorMemAccessLimit
-
-	wfDispatcher := NewWfDispatcher(cuMW)
-	wfDispatcher.scoreboardEnabled = b.spec.RegisterScoreboard
-	cuMW.WfDispatcher = wfDispatcher
+	cuMW.WfDispatcher = NewWfDispatcher(cuMW)
 
 	for i := 0; i < b.spec.SIMDCount; i++ {
 		cuMW.WfPools = append(cuMW.WfPools, NewWavefrontPool(b.spec.WfPoolSize))
@@ -166,7 +146,6 @@ func (b Builder) Build(name string) *Comp {
 
 	if hr, ok := b.registrar.GetEngine().(timing.HandlerRegistrar); ok {
 		hr.RegisterHandler(cuMW.wfCompletionHandlerID, cuMW)
-		hr.RegisterHandler(cuMW.wfDispatchHandlerID, cuMW)
 	}
 
 	b.registrar.RegisterComponent(comp)
@@ -178,12 +157,14 @@ func (b *Builder) mustHaveValidSpec() {
 	if len(b.spec.VGPRCounts) != b.spec.SIMDCount {
 		panic("cu: VGPRCounts must have a length that equals to the SIMDCount")
 	}
+
+	b.spec.Timing.mustBeValid()
 }
 
 func (b *Builder) fillResourceDefaults() {
 	if b.resources.Decoder == nil {
 		disassembler := insts.NewDisassembler()
-		disassembler.SetArchitecture(b.archType)
+		disassembler.SetArchitecture(b.spec.ArchitectureType)
 		b.resources.Decoder = disassembler
 	}
 
@@ -194,13 +175,10 @@ func (b *Builder) fillResourceDefaults() {
 
 func (b *Builder) equipScheduler(cu *ComputeUnit) {
 	fetchArbitor := new(FetchArbiter)
-	fetchArbitor.InstBufByteSize = b.spec.InstBufByteSize
+	fetchArbitor.InstBufByteSize = b.spec.Timing.Frontend.InstructionBufferByteSize
 	issueArbitor := new(IssueArbiter)
 	issueArbitor.cu = cu
-	issueArbitor.scoreboardEnabled = b.spec.RegisterScoreboard
-	scheduler := NewScheduler(cu, fetchArbitor, issueArbitor)
-	scheduler.scoreboardEnabled = b.spec.RegisterScoreboard
-	cu.Scheduler = scheduler
+	cu.Scheduler = NewScheduler(cu, fetchArbitor, issueArbitor)
 }
 
 func (b *Builder) equipScalarUnits(cu *ComputeUnit) {
@@ -224,12 +202,6 @@ func (b *Builder) equipSIMDUnits(cu *ComputeUnit, name string) {
 	for i := 0; i < b.spec.SIMDCount; i++ {
 		simdName := fmt.Sprintf(name+".SIMD%d", i)
 		simdUnit := NewSIMDUnit(cu, simdName, b.resources.ALU)
-		simdUnit.NumSinglePrecisionUnit = b.spec.NumSinglePrecisionUnits
-		simdUnit.scoreboardEnabled = b.spec.RegisterScoreboard
-		if b.spec.RegisterScoreboard {
-			simdUnit.pipelineCapacity = 1
-			simdUnit.pipelineSlots = make([]*simdPipelineSlot, 0, 1)
-		}
 		vectorDecoder.AddExecutionUnit(simdUnit)
 		cu.SIMDUnit = append(cu.SIMDUnit, simdUnit)
 	}
@@ -257,32 +229,25 @@ func (b *Builder) equipVectorMemoryUnit(cu *ComputeUnit, name string) {
 		log2CacheLineSize: b.spec.Log2CachelineSize,
 	}
 	vectorMemoryUnit := NewVectorMemoryUnit(cu, coalescer)
-	vectorMemoryUnit.maxCoalescingPenalty = b.spec.MaxCoalescingPenalty
 	cu.VectorMemUnit = vectorMemoryUnit
 
+	vmemTiming := b.spec.Timing.VectorMemory
+	postInstructionBufferSize :=
+		vmemTiming.PostInstructionBufferPerSIMD * b.spec.SIMDCount
 	vectorMemoryUnit.postInstructionPipelineBuffer =
 		queueing.NewBuffer[vectorMemInst](
 			name+".VectorMemoryUnit.PostInstPipelineBuffer",
-			4*b.spec.SIMDCount)
-	// v4 used CyclePerStage=1, so the v5 stage count equals the v4 stage
-	// count and the total latency is preserved.
+			postInstructionBufferSize)
 	vectorMemoryUnit.instructionPipeline = queueing.NewPipeline[vectorMemInst](
-		b.spec.SIMDCount, b.spec.VecMemInstPipelineStages)
-
-	pipelineWidth := b.spec.VecMemTransPipelineWidth
-	if pipelineWidth < 1 {
-		pipelineWidth = 1
-	}
-	bufSize := b.spec.MemPipelineBufferSize
-	if bufSize < 8 {
-		bufSize = 8
-	}
+		b.spec.SIMDCount, vmemTiming.InstructionPipelineStages)
 	vectorMemoryUnit.postTransactionPipelineBuffer =
 		queueing.NewBuffer[VectorMemAccessInfo](
-			name+".VectorMemoryUnit.PostTransPipelineBuffer", bufSize)
+			name+".VectorMemoryUnit.PostTransPipelineBuffer",
+			vmemTiming.PostTransactionBufferSize)
 	vectorMemoryUnit.transactionPipeline =
 		queueing.NewPipeline[VectorMemAccessInfo](
-			pipelineWidth, b.spec.VecMemTransPipelineStages)
+			vmemTiming.TransactionPipelineWidth,
+			vmemTiming.TransactionPipelineStages)
 
 	for i := 0; i < b.spec.SIMDCount; i++ {
 		vectorMemDecoder.AddExecutionUnit(vectorMemoryUnit)

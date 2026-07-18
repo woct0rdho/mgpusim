@@ -16,6 +16,7 @@ import (
 	"github.com/sarchlab/akita/v5/noc/directconnection"
 	"github.com/sarchlab/akita/v5/simulation"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/emu/cdna3"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
@@ -562,9 +563,22 @@ func (b *Builder) connectL1TLBToL2TLB() {
 	}
 }
 
+func mi300xCUTimingSpec() cu.TimingSpec {
+	timingSpec := cu.TimingSpecForArchitecture(arch.CDNA3)
+	timingSpec.Scoreboard.Enabled = true
+	timingSpec.VectorMemory.InstructionPipelineStages = 2
+	timingSpec.VectorMemory.TransactionPipelineStages = 4
+	timingSpec.VectorMemory.TransactionPipelineWidth = 8
+	timingSpec.VectorMemory.PostTransactionBufferSize = 64
+	timingSpec.VectorMemory.UnderutilizationPenalty = 3
+	return timingSpec
+}
+
 func (b *Builder) buildSAs() {
 	saBuilder := shaderarray.MakeBuilder().
+		WithCUTimingSpec(mi300xCUTimingSpec()).
 		WithSimulation(b.simulation).
+		WithArchitecture(arch.CDNA3).
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
 		WithNumCUs(b.numCUPerShaderArray).
@@ -582,18 +596,9 @@ func (b *Builder) buildSAs() {
 			d.IsCDNA3 = true
 			return d
 		}).
-		WithWfPoolSize(8).
-		WithVGPRCount([]int{32768, 32768, 32768, 32768}).
-		WithNumSinglePrecisionUnits(16).
-		WithVecMemInstPipelineStages(2).
-		WithVecMemTransPipelineStages(4).
-		WithVecMemTransPipelineWidth(8).
-		WithCUMemPipelineBufferSize(64).
 		WithL1VCacheSize(32 * mem.KB).
 		WithL1VBankLatency(9). // ~4.3 ns at 2.1 GHz (was 7 cyc / 1.7 GHz)
-		WithMemPipelineBufferSize(64).
-		WithMaxCoalescingPenalty(3).
-		WithRegisterScoreboard(true)
+		WithMemPipelineBufferSize(64)
 
 	for i := 0; i < b.numShaderArray; i++ {
 		saName := fmt.Sprintf("%s.SA[%d]", b.name, i)

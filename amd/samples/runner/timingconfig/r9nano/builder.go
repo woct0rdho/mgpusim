@@ -7,7 +7,6 @@ import (
 
 	"github.com/sarchlab/akita/v5/mem"
 	"github.com/sarchlab/akita/v5/mem/cache/writeback"
-	"github.com/sarchlab/akita/v5/mem/dram"
 	"github.com/sarchlab/akita/v5/mem/idealmemcontroller"
 	"github.com/sarchlab/akita/v5/mem/vm/mmu"
 	"github.com/sarchlab/akita/v5/mem/vm/tlb"
@@ -61,7 +60,6 @@ type Builder struct {
 	saSGPRCount                    int
 	saLDSByteSize                  int
 	saWavefrontSize                int
-	saNumSinglePrecisionUnits      int
 	enableISADebugging             bool
 	globalStorage                  *mem.Storage
 	mmu                            *mmu.Comp
@@ -221,12 +219,6 @@ func (b Builder) WithShaderArrayLDSByteSize(n int) Builder {
 // WithShaderArrayWavefrontSize sets the wavefront size in each CU.
 func (b Builder) WithShaderArrayWavefrontSize(n int) Builder {
 	b.saWavefrontSize = n
-	return b
-}
-
-// WithShaderArrayNumSinglePrecisionUnits sets the single-precision units per SIMD.
-func (b Builder) WithShaderArrayNumSinglePrecisionUnits(n int) Builder {
-	b.saNumSinglePrecisionUnits = n
 	return b
 }
 
@@ -519,10 +511,6 @@ func (b *Builder) connectL1TLBToL2TLB() {
 	}
 }
 
-func (b Builder) shouldEnableRegisterScoreboard() bool {
-	return b.archType == arch.RDNA35
-}
-
 func (b *Builder) buildSAs() {
 	saBuilder := shaderarray.MakeBuilder().
 		WithSimulation(b.simulation).
@@ -534,10 +522,6 @@ func (b *Builder) buildSAs() {
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
 		WithL1TLBAddressMapper(b.l1TLBAddressMapper)
-
-	if b.shouldEnableRegisterScoreboard() {
-		saBuilder = saBuilder.WithRegisterScoreboard(true)
-	}
 
 	if b.saSIMDCount > 0 {
 		saBuilder = saBuilder.WithSIMDCount(b.saSIMDCount)
@@ -557,15 +541,6 @@ func (b *Builder) buildSAs() {
 	if b.saWavefrontSize > 0 {
 		saBuilder = saBuilder.WithWavefrontSize(b.saWavefrontSize)
 	}
-	if b.saNumSinglePrecisionUnits > 0 {
-		saBuilder = saBuilder.WithNumSinglePrecisionUnits(
-			b.saNumSinglePrecisionUnits)
-	}
-
-	if b.archType == arch.RDNA35 {
-		saBuilder = saBuilder.WithVecMemInstPipelineStages(4)
-	}
-
 	if b.enableISADebugging {
 		saBuilder = saBuilder.WithISADebugging()
 	}
@@ -614,11 +589,8 @@ func (b *Builder) buildL2Caches() {
 	}
 }
 
-// buildDRAMControllers builds the memory controllers. Like the v4
-// configuration, the active model is the ideal memory controller with a
-// fixed 100-cycle latency; hbmDRAMSpec provides the detailed
-// HBM timing model for experiments (v4 kept the same alternative as dead
-// code in createDramControllerBuilder).
+// buildDRAMControllers builds the memory controllers with the active ideal
+// memory model and its fixed 100-cycle latency.
 func (b *Builder) buildDRAMControllers() {
 	b.dmaLocalDataSource = mem.NewInterleavedAddressPortMapper(
 		1 << b.log2MemoryBankInterleavingSize)
@@ -642,72 +614,6 @@ func (b *Builder) buildDRAMControllers() {
 
 		b.drams = append(b.drams, dramComp)
 	}
-}
-
-// hbmDRAMSpec returns the spec of a detailed HBM memory controller that
-// matches the v4 dram.HBM configuration. It starts from the v5 HBM2Spec
-// preset (the closest preset to v4's dram.HBM protocol) and applies the
-// exact geometry and timing numbers the v4 configuration used. It is not
-// used by default (the v4 configuration used the ideal memory controller),
-// but is kept so the detailed model can be swapped in.
-//
-//nolint:unused
-func (b *Builder) hbmDRAMSpec() dram.Spec {
-	memBankSize := 4 * mem.GB / uint64(b.numMemoryBank)
-	if 4*mem.GB%uint64(b.numMemoryBank) != 0 {
-		panic("GPU memory size is not a multiple of the number of memory banks")
-	}
-
-	dramCol := 64
-	dramRow := 16384
-	dramDeviceWidth := 128
-	dramBankSize := dramCol * dramRow * dramDeviceWidth
-	dramBank := 4
-	dramBankGroup := 4
-	dramBusWidth := 256
-	dramDevicePerRank := dramBusWidth / dramDeviceWidth
-	dramRankSize := dramBankSize * dramDevicePerRank * dramBank
-	dramRank := int(memBankSize * 8 / uint64(dramRankSize))
-
-	spec := dram.HBM2Spec
-	spec.Freq = 500 * timing.MHz
-	spec.BurstLength = 4
-	spec.DeviceWidth = dramDeviceWidth
-	spec.BusWidth = dramBusWidth
-	spec.NumChannel = 1
-	spec.NumRank = dramRank
-	spec.NumBankGroup = dramBankGroup
-	spec.NumBank = dramBank
-	spec.NumCol = dramCol
-	spec.NumRow = dramRow
-	spec.CommandQueueCapacity = 8
-	spec.TransactionQueueSize = 32
-	applyHBMTimings(&spec)
-
-	return spec
-}
-
-// applyHBMTimings applies the v4 dram.HBM timing parameters onto spec.
-//
-//nolint:unused
-func applyHBMTimings(spec *dram.Spec) {
-	spec.TCL = 7
-	spec.TCWL = 2
-	spec.TRCDRD = 7
-	spec.TRCDWR = 7
-	spec.TRP = 7
-	spec.TRAS = 17
-	spec.TREFI = 1950
-	spec.TRRDS = 2
-	spec.TRRDL = 3
-	spec.TWTRS = 3
-	spec.TWTRL = 4
-	spec.TWR = 8
-	spec.TCCDS = 1
-	spec.TCCDL = 1
-	spec.TRTRS = 0
-	spec.TRTP = 3
-	spec.TPPD = 2
 }
 
 func (b *Builder) buildRDMAEngine() {

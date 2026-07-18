@@ -3,6 +3,7 @@ package cu
 import (
 	"testing"
 
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
@@ -23,7 +24,8 @@ func TestAdditionalOutstandingLoadDependentIntAddLatency(t *testing.T) {
 
 	want := []int{2, 3, 2, 3, 0, 1, 0, 1, 2, 3, 2, 3, -2, -1, -2, -1, -1, 0, -1, 0}
 	for i, wantLatency := range want {
-		if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != wantLatency {
+		if got := additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != wantLatency {
 			t.Fatalf("issue %d latency = %d, want %d", i, got, wantLatency)
 		}
 	}
@@ -43,29 +45,35 @@ func TestAdditionalOutstandingLoadDependentIntAddLatencyLaterWindows(t *testing.
 	inst.Src1 = insts.NewVRegOperand(1, 4, 1)
 
 	for i := 0; i < 24; i++ {
-		_ = additionalOutstandingLoadDependentIntAddLatency(wf, inst)
+		_ = additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst)
 	}
 
 	want := []int{-1, 1, -1, 1, -1, 1, -1, 1, 1, 1, 0, 1, 1, 1}
 	for i, wantLatency := range want {
-		if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != wantLatency {
+		if got := additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != wantLatency {
 			t.Fatalf("later issue %d latency = %d, want %d", i+25, got, wantLatency)
 		}
 	}
 
 	for i := 0; i < 10; i++ {
-		_ = additionalOutstandingLoadDependentIntAddLatency(wf, inst)
+		_ = additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst)
 	}
 
-	if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != 1 {
+	if got := additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != 1 {
 		t.Fatalf("issue 49 latency = %d, want 1", got)
 	}
 
 	for i := 0; i < 7; i++ {
-		_ = additionalOutstandingLoadDependentIntAddLatency(wf, inst)
+		_ = additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst)
 	}
 
-	if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != 1 {
+	if got := additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != 1 {
 		t.Fatalf("issue 57 latency = %d, want 1", got)
 	}
 }
@@ -83,16 +91,20 @@ func TestAdditionalOutstandingLoadDependentIntAddLatencyReset(t *testing.T) {
 	inst.Src0 = insts.NewIntOperand(128, 1)
 	inst.Src1 = insts.NewVRegOperand(1, 4, 1)
 
-	_ = additionalOutstandingLoadDependentIntAddLatency(wf, inst)
-	_ = additionalOutstandingLoadDependentIntAddLatency(wf, inst)
+	_ = additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst)
+	_ = additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst)
 
 	wf.OutstandingVectorMemAccess = 0
-	if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != 0 {
+	if got := additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != 0 {
 		t.Fatalf("latency after reset = %d, want 0", got)
 	}
 
 	wf.OutstandingVectorMemAccess = 1
-	if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != 2 {
+	if got := additionalOutstandingLoadDependentIntAddLatency(
+		TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != 2 {
 		t.Fatalf("latency after restart = %d, want 2", got)
 	}
 }
@@ -111,7 +123,8 @@ func TestAdditionalOutstandingLoadDependentIntAddLatencyIgnoresIndependentAdd(t 
 	inst.Src1 = insts.NewVRegOperand(1, 7, 1)
 
 	for i := 0; i < 4; i++ {
-		if got := additionalOutstandingLoadDependentIntAddLatency(wf, inst); got != 0 {
+		if got := additionalOutstandingLoadDependentIntAddLatency(
+			TimingSpecForArchitecture(arch.RDNA35).VALU, wf, inst); got != 0 {
 			t.Fatalf("issue %d latency = %d, want 0", i, got)
 		}
 	}

@@ -1,7 +1,6 @@
 package cu
 
 import (
-	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -79,7 +78,7 @@ func (u *BranchUnit) runExecStage() bool {
 
 	if u.toWrite == nil {
 		u.alu.Run(u.toExec)
-		if u.hasRDNA35FastWriteback() {
+		if u.cu.comp.Spec().Timing.Branch.FastWriteback {
 			u.completeWrite(u.toExec)
 			u.toExec = nil
 			return true
@@ -101,10 +100,6 @@ func (u *BranchUnit) runWriteStage() bool {
 	u.toWrite = nil
 	u.isIdle = false
 	return true
-}
-
-func (u *BranchUnit) hasRDNA35FastWriteback() bool {
-	return u.cu != nil && u.cu.comp.Spec().ArchitectureType == arch.RDNA35
 }
 
 func (u *BranchUnit) completeWrite(wf *wavefront.Wavefront) {

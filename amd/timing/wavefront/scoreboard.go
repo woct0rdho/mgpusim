@@ -1,22 +1,27 @@
-package cu
+package wavefront
 
 import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
 // Scoreboard tracks per-wavefront register availability for hazard detection.
 // Each entry stores the number of cycles until the register becomes available.
 type Scoreboard struct {
-	VGPRBusyUntil     [256]int // cycle counter for each VGPR
-	VGPRLoadBusyUntil [256]int // post-vmcnt load-result-ready counters
-	VGPRPending       [256]int // outstanding async load dependencies
-	SGPRBusyUntil     [102]int // cycle counter for each SGPR
+	VGPRBusyUntil     []int // cycle counter for each VGPR
+	VGPRLoadBusyUntil []int // post-vmcnt load-result-ready counters
+	VGPRPending       []int // outstanding async load dependencies
+	SGPRBusyUntil     []int // cycle counter for each SGPR
 	SCCBusyUntil      int
 	VCCBusyUntil      int
 	EXECBusyUntil     int
 }
 
-// NewScoreboard creates a new Scoreboard with all counters at zero.
-func NewScoreboard() *Scoreboard {
-	return &Scoreboard{}
+// NewScoreboard creates a scoreboard sized for the selected architecture.
+func NewScoreboard(vgprCount, sgprCount int) *Scoreboard {
+	return &Scoreboard{
+		VGPRBusyUntil:     make([]int, vgprCount),
+		VGPRLoadBusyUntil: make([]int, vgprCount),
+		VGPRPending:       make([]int, vgprCount),
+		SGPRBusyUntil:     make([]int, sgprCount),
+	}
 }
 
 // Tick decrements all non-zero counters by 1 each cycle.
@@ -108,7 +113,7 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int) {
 
 	if reg.IsVReg() {
 		base := reg.RegIndex()
-		for i := 0; i < regCount && base+i < 256; i++ {
+		for i := 0; i < regCount && base+i < len(s.VGPRBusyUntil); i++ {
 			s.VGPRBusyUntil[base+i] = max(s.VGPRBusyUntil[base+i], latency)
 		}
 		return
@@ -116,7 +121,7 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int) {
 
 	if reg.IsSReg() {
 		base := reg.RegIndex()
-		for i := 0; i < regCount && base+i < 102; i++ {
+		for i := 0; i < regCount && base+i < len(s.SGPRBusyUntil); i++ {
 			s.SGPRBusyUntil[base+i] = max(s.SGPRBusyUntil[base+i], latency)
 		}
 		return
@@ -306,7 +311,7 @@ func (s *Scoreboard) operandHasHazard(op *insts.Operand) bool {
 
 	if reg.IsVReg() {
 		base := reg.RegIndex()
-		for i := 0; i < regCount && base+i < 256; i++ {
+		for i := 0; i < regCount && base+i < len(s.VGPRBusyUntil); i++ {
 			if s.VGPRBusyUntil[base+i] > 0 || s.VGPRLoadBusyUntil[base+i] > 0 ||
 				s.VGPRPending[base+i] > 0 {
 				return true
@@ -317,7 +322,7 @@ func (s *Scoreboard) operandHasHazard(op *insts.Operand) bool {
 
 	if reg.IsSReg() {
 		base := reg.RegIndex()
-		for i := 0; i < regCount && base+i < 102; i++ {
+		for i := 0; i < regCount && base+i < len(s.SGPRBusyUntil); i++ {
 			if s.SGPRBusyUntil[base+i] > 0 {
 				return true
 			}
@@ -402,27 +407,11 @@ func (s *Scoreboard) AnyLoadBusy() bool {
 
 // Clear resets all counters to 0.
 func (s *Scoreboard) Clear() {
-	s.VGPRBusyUntil = [256]int{}
-	s.VGPRLoadBusyUntil = [256]int{}
-	s.VGPRPending = [256]int{}
-	s.SGPRBusyUntil = [102]int{}
+	clear(s.VGPRBusyUntil)
+	clear(s.VGPRLoadBusyUntil)
+	clear(s.VGPRPending)
+	clear(s.SGPRBusyUntil)
 	s.SCCBusyUntil = 0
 	s.VCCBusyUntil = 0
 	s.EXECBusyUntil = 0
-}
-
-// GetScoreboardLatency returns the scoreboard latency for an instruction based
-// on its execution unit. LDS/VMem instructions return 0 (not tracked by
-// scoreboard; handled by s_waitcnt).
-func GetScoreboardLatency(inst *insts.Inst) int {
-	switch inst.ExeUnit {
-	case insts.ExeUnitVALU:
-		return valuScoreboardLatency(inst)
-	case insts.ExeUnitScalar:
-		return 2
-	case insts.ExeUnitBranch:
-		return 3
-	default:
-		return 0 // LDS/VMem/Special - don't track
-	}
 }

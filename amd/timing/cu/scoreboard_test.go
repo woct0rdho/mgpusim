@@ -3,14 +3,22 @@ package cu
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
 var _ = Describe("Scoreboard", func() {
-	var sb *Scoreboard
+	var sb *wavefront.Scoreboard
 
 	BeforeEach(func() {
-		sb = NewScoreboard()
+		sb = newTestScoreboard()
+	})
+
+	It("should use architecture-sized register arrays", func() {
+		timingSpec := TimingSpecForArchitecture(arch.RDNA35).Scoreboard
+		Expect(sb.VGPRBusyUntil).To(HaveLen(timingSpec.VGPRCount))
+		Expect(sb.SGPRBusyUntil).To(HaveLen(timingSpec.SGPRCount))
 	})
 
 	Describe("Tick", func() {
@@ -371,13 +379,13 @@ var _ = Describe("Scoreboard", func() {
 		})
 	})
 
-	Describe("GetScoreboardLatency", func() {
+	Describe("scoreboard latency", func() {
 		It("should return 4 for VALU FP32", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_add_f32"
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(4))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(4))
 		})
 
 		It("should return 5 for 32-bit integer vector add", func() {
@@ -385,7 +393,7 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_add_nc_u32_e32"
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(5))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(5))
 		})
 
 		It("should return 8 for VALU FP64", func() {
@@ -393,7 +401,7 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_add_f64"
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(8))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(8))
 		})
 
 		It("should return 32 for WMMA", func() {
@@ -401,7 +409,7 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_wmma_f32_16x16x16_f16"
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(32))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(32))
 		})
 
 		It("should return 2 for VOPD", func() {
@@ -409,35 +417,35 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "vopd"
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(2))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(2))
 		})
 
 		It("should return 2 for scalar", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitScalar
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(2))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(2))
 		})
 
 		It("should return 3 for branch", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitBranch
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(3))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(3))
 		})
 
 		It("should return 0 for VMem", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitVMem
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(0))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(0))
 		})
 
 		It("should return 0 for LDS", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitLDS
 
-			Expect(GetScoreboardLatency(inst)).To(Equal(0))
+			Expect(scoreboardLatency(DefaultSpec().Timing.Scoreboard, inst)).To(Equal(0))
 		})
 	})
 

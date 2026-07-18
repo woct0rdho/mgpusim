@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,7 +16,8 @@ import (
 )
 
 const (
-	tableName = "mgpusim_metrics"
+	tableName           = "mgpusim_metrics"
+	timingSpecTableName = "mgpusim_cu_timing_specs"
 )
 
 // secondsOf converts a simulated time in picoseconds to seconds, keeping the
@@ -29,6 +31,12 @@ type metric struct {
 	What     string
 	Value    float64
 	Unit     string
+}
+
+type cuTimingSpecRecord struct {
+	Location     string
+	Architecture string
+	TimingSpec   string
 }
 
 type kernelTimeTracer struct {
@@ -109,6 +117,7 @@ type reporter struct {
 	cuFrontendStates        []*cuFrontendStateTracker
 	cuSchedulerPopulations  []*cuSchedulerPopulationTracker
 	cuWavefrontStates       []*cuWavefrontStateTracker
+	cuTimingSpecs           []*cu.Comp
 
 	ReportInstCount            bool
 	ReportCacheLatency         bool
@@ -128,6 +137,7 @@ func newReporter(s *simulation.Simulation) *reporter {
 	r.injectTracers(s)
 
 	r.dataRecorder.CreateTable(tableName, metric{})
+	r.dataRecorder.CreateTable(timingSpecTableName, cuTimingSpecRecord{})
 
 	return r
 }
@@ -145,6 +155,15 @@ func (r *reporter) injectTracers(s *simulation.Simulation) {
 	r.injectFrontendStateTracker(s)
 	r.injectSchedulerPopulationTracker(s)
 	r.injectWavefrontStateTracker(s)
+	r.collectCUTimingSpecs(s)
+}
+
+func (r *reporter) collectCUTimingSpecs(s *simulation.Simulation) {
+	for _, component := range s.Components() {
+		if cuComponent, ok := component.(*cu.Comp); ok {
+			r.cuTimingSpecs = append(r.cuTimingSpecs, cuComponent)
+		}
+	}
 }
 
 func (r *reporter) injectKernelTimeTracer(s *simulation.Simulation) {
@@ -465,6 +484,7 @@ func (r *reporter) injectWavefrontStateTracker(s *simulation.Simulation) {
 }
 
 func (r *reporter) report() {
+	r.reportCUTimingSpecs()
 	r.reportKernelTime()
 	r.reportInstCount()
 	r.reportCPIStack()
@@ -477,6 +497,24 @@ func (r *reporter) report() {
 	r.reportTLBHitRate()
 	r.reportRDMATransactionCount()
 	r.reportDRAMTransactionCount()
+}
+
+func (r *reporter) reportCUTimingSpecs() {
+	for _, component := range r.cuTimingSpecs {
+		timingSpecJSON, err := json.Marshal(component.Spec().Timing)
+		if err != nil {
+			panic(fmt.Sprintf("cannot serialize CU timing specification: %v", err))
+		}
+
+		r.dataRecorder.InsertData(
+			timingSpecTableName,
+			cuTimingSpecRecord{
+				Location:     component.Name(),
+				Architecture: component.Spec().ArchitectureType.String(),
+				TimingSpec:   string(timingSpecJSON),
+			},
+		)
+	}
 }
 
 func (r *reporter) reportFrontendStates() {

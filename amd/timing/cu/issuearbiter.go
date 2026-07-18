@@ -4,9 +4,8 @@ import "github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 
 // An IssueArbiter decides which wavefront can issue instruction
 type IssueArbiter struct {
-	cu                *ComputeUnit
-	lastSIMDID        int
-	scoreboardEnabled bool
+	cu         *ComputeUnit
+	lastSIMDID int
 }
 
 // NewIssueArbiter returns a newly created IssueArbiter
@@ -72,9 +71,8 @@ func (a *IssueArbiter) canIssueWave(wf *wavefront.Wavefront) bool {
 		return false
 	}
 
-	if a.scoreboardEnabled && wf.ScoreboardData != nil {
-		sb := wf.ScoreboardData.(*Scoreboard)
-		if sb.HasHazard(wf.InstToIssue.Inst) {
+	if wf.Scoreboard != nil {
+		if wf.Scoreboard.HasHazard(wf.InstToIssue.Inst) {
 			return false
 		}
 	}
@@ -122,13 +120,6 @@ func (a *IssueArbiter) currentCycle() uint64 {
 	}
 
 	return a.cu.comp.Spec().Freq.Cycle(a.cu.CurrentTime())
-}
-
-func (a *IssueArbiter) moveToNextSIMD(wfPools []*WavefrontPool) {
-	a.lastSIMDID++
-	if a.lastSIMDID >= len(wfPools) {
-		a.lastSIMDID = 0
-	}
 }
 
 func (a *IssueArbiter) isAllWfPoolsEmpty(wfPools []*WavefrontPool) bool {

@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/messaging"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
@@ -424,18 +425,18 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 			*cu.InFlightVectorMemAccess[0].pending = 1
 			read.CanWaitForCoalesce = false
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRLoadBusyUntil[1]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRLoadBusyUntil[2]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
-			Expect(sb.VGPRLoadBusyUntil[3]).To(Equal(wave32GlobalLoadB128ResultReadyLatency))
+			sb := wf.Scoreboard
+			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency))
+			Expect(sb.VGPRLoadBusyUntil[1]).To(Equal(cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency))
+			Expect(sb.VGPRLoadBusyUntil[2]).To(Equal(cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency))
+			Expect(sb.VGPRLoadBusyUntil[3]).To(Equal(cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency))
 		})
 
 		It("should add peer-wave latency for non-load peers below the WGP overload threshold", func() {
@@ -444,8 +445,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 			peer := wavefront.NewWavefront(kernels.NewWavefront())
 			peer.SIMDID = 0
 			peer.State = wavefront.WfReady
@@ -460,9 +461,9 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency +
-				wave32GlobalLoadB128PeerWaveLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128PeerWaveLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
@@ -472,8 +473,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 			peer := wavefront.NewWavefront(kernels.NewWavefront())
 			peer.SIMDID = 0
 			peer.State = wavefront.WfReady
@@ -485,8 +486,8 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
@@ -496,8 +497,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 			peer := wavefront.NewWavefront(kernels.NewWavefront())
 			peer.SIMDID = 0
 			peer.State = wavefront.WfReady
@@ -513,8 +514,8 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
@@ -524,8 +525,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 
 			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
 			wf.WG = wg
@@ -554,7 +555,7 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
+			sb := wf.Scoreboard
 			Expect(sb.VGPRLoadBusyUntil[0]).To(BeZero())
 		})
 
@@ -564,8 +565,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 
 			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
 			wf.WG = wg
@@ -594,7 +595,7 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
+			sb := wf.Scoreboard
 			Expect(sb.VGPRLoadBusyUntil[0]).To(BeZero())
 		})
 
@@ -604,8 +605,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 			cu.WfPools[0].AddWf(wf)
 			for simdID := 0; simdID < len(cu.WfPools); simdID++ {
 				peer := wavefront.NewWavefront(kernels.NewWavefront())
@@ -619,10 +620,10 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency +
-				wave32GlobalLoadB128PeerLoadLatency +
-				wave32GlobalLoadB128WGPOverloadLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128PeerLoadLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128WGPOverloadLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
@@ -632,8 +633,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 
 			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
 			wf.WG = wg
@@ -661,9 +662,9 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency +
-				wave32GlobalLoadB128WGPOverloadLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128WGPOverloadLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
@@ -673,8 +674,8 @@ var _ = Describe("ComputeUnit", func() {
 			inst.ExeUnit = insts.ExeUnitVMem
 			inst.Segment = 0
 			inst.Dst = insts.NewVRegOperand(0, 0, 4)
-			setTestCUWavefrontSize(cu, 32)
-			wf.ScoreboardData = NewScoreboard()
+			setTestCUArchitecture(cu, arch.RDNA35)
+			wf.Scoreboard = newTestScoreboard()
 
 			wg := wavefront.NewWorkGroup(nil, protocol.MapWGReq{})
 			wf.WG = wg
@@ -701,14 +702,15 @@ var _ = Describe("ComputeUnit", func() {
 
 			cu.processInputFromVectorMem()
 
-			sb := wf.ScoreboardData.(*Scoreboard)
-			want := wave32GlobalLoadB128ResultReadyLatency +
-				wave32GlobalLoadB128PeerLoadLatency +
-				wave32GlobalLoadB128WGPOverloadLatency
+			sb := wf.Scoreboard
+			want := cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128ResultLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128PeerLoadLatency +
+				cu.comp.Spec().Timing.VectorMemory.GlobalLoadB128WGPOverloadLatency
 			Expect(sb.VGPRLoadBusyUntil[0]).To(Equal(want))
 		})
 
 		It("should zero-extend FLAT ushort loads from two bytes", func() {
+			inst.InstName = "flat_load_ushort"
 			inst.Opcode = 18
 			cu.InFlightVectorMemAccess[0].laneInfo = []vectorMemAccessLaneInfo{{
 				laneID: 0, reg: insts.VReg(0), regCount: 1, byteSize: 2, addrOffsetInCacheLine: 2,

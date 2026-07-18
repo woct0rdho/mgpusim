@@ -51,14 +51,14 @@ func TestBuilderUsesArchitectureTopologyDefaults(t *testing.T) {
 	}
 }
 
-func TestRDNA35EnablesRegisterScoreboard(t *testing.T) {
+func TestArchitectureProfileSelectsRegisterScoreboard(t *testing.T) {
 	t.Parallel()
 
-	if !MakeBuilder().WithArchitecture(arch.RDNA35).shouldEnableRegisterScoreboard() {
-		t.Fatal("RDNA35 timing builder should enable register scoreboarding")
+	if !cu.SpecForArchitecture(arch.RDNA35).Timing.Scoreboard.Enabled {
+		t.Fatal("RDNA35 timing profile should enable register scoreboarding")
 	}
 
-	if MakeBuilder().WithArchitecture(arch.GCN3).shouldEnableRegisterScoreboard() {
-		t.Fatal("GCN3 timing builder should not enable register scoreboarding by default")
+	if cu.SpecForArchitecture(arch.GCN3).Timing.Scoreboard.Enabled {
+		t.Fatal("GCN3 timing profile should not enable register scoreboarding")
 	}
 }

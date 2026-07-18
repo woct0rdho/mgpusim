@@ -105,6 +105,14 @@ scheduler_query+=$'FROM mgpusim_metrics\n'
 scheduler_query+=$'WHERE what LIKE "SchedulerPopulation.%"\n'
 scheduler_query+=$'ORDER BY location ASC, metric ASC;'
 
+timing_spec_query=$'SELECT\n'
+timing_spec_query+=$'    Architecture,\n'
+timing_spec_query+=$'    COUNT(*) AS cu_count,\n'
+timing_spec_query+=$'    TimingSpec\n'
+timing_spec_query+=$'FROM mgpusim_cu_timing_specs\n'
+timing_spec_query+=$'GROUP BY Architecture, TimingSpec\n'
+timing_spec_query+=$'ORDER BY Architecture, TimingSpec;'
+
 write_summary() {
     local db_path=$1
     local summary_path=$2
@@ -149,6 +157,16 @@ write_scheduler_summary() {
     } > "$summary_path"
 }
 
+write_timing_spec_summary() {
+    local db_path=$1
+    local summary_path=$2
+
+    {
+        printf 'architecture\tcu_count\ttiming_spec_json\n'
+        sqlite3 -tabs "$db_path" "$timing_spec_query"
+    } > "$summary_path"
+}
+
 run_case() {
     local name=$1
     shift
@@ -159,6 +177,7 @@ run_case() {
     local summary_path="${metric_base}.wavefront.tsv"
     local frontend_summary_path="${metric_base}.frontend.tsv"
     local scheduler_summary_path="${metric_base}.scheduler.tsv"
+    local timing_spec_summary_path="${metric_base}.timing-spec.tsv"
 
     printf '\n== %s ==\n' "$name"
 
@@ -177,16 +196,20 @@ run_case() {
     write_summary "$db_path" "$summary_path"
     write_frontend_summary "$db_path" "$frontend_summary_path"
     write_scheduler_summary "$db_path" "$scheduler_summary_path"
+    write_timing_spec_summary "$db_path" "$timing_spec_summary_path"
 
     printf 'wrote %s\n' "$summary_path"
     printf 'wrote %s\n' "$frontend_summary_path"
     printf 'wrote %s\n' "$scheduler_summary_path"
+    printf 'wrote %s\n' "$timing_spec_summary_path"
     printf 'wrote %s\n' "$run_log"
     printf '%s\n' '-- front-end --'
     sqlite3 -tabs "$db_path" "$frontend_state_query"
     sqlite3 -tabs "$db_path" "$frontend_activity_query"
     printf '%s\n' '-- scheduler --'
     sqlite3 -tabs "$db_path" "$scheduler_query"
+    printf '%s\n' '-- timing-spec --'
+    sqlite3 -tabs "$db_path" "$timing_spec_query"
     printf '%s\n' '-- wave-state --'
     sqlite3 -tabs "$db_path" "$state_query"
 }
