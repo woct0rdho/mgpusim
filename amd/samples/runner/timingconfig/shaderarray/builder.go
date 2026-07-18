@@ -446,7 +446,7 @@ func (b *Builder) connectWithDirectConnection(port1, port2 messaging.Port) {
 }
 
 func (b *Builder) cuSpec() cu.Spec {
-	spec := cu.DefaultSpec()
+	spec := cu.SpecForArchitecture(b.archType)
 	spec.Freq = b.freq
 	spec.Log2CachelineSize = b.log2CacheLineSize
 

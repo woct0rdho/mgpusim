@@ -50,47 +50,50 @@ type Disassembler struct {
 	formatList []*Format
 
 	// Maps from the format to table
-	decodeTables map[FormatType]*decodeTable
-	rdna35Table  map[FormatType]map[Opcode]struct{}
-	nextInstID   int
+	decodeTables      map[FormatType]*decodeTable
+	strictDecodeTypes map[FormatType]struct{}
+	nextInstID        int
 }
 
 func (d *Disassembler) addInstType(info *InstType) {
-	if d.decodeTables[info.Format.FormatType] == nil {
-		d.decodeTables[info.Format.FormatType] = newDecodeTable()
-	}
-	d.decodeTables[info.Format.FormatType].insts[info.Opcode] = info
+	d.addInstTypeToTable(d.getOrCreateDecodeTable(info.Format.FormatType), info)
+}
+
+func (d *Disassembler) addInstTypeToTable(table *decodeTable, info *InstType) {
+	table.insts[info.Opcode] = info
 	info.ID = d.nextInstID
 	d.nextInstID++
 }
 
-func (d *Disassembler) addRDNA35InstType(info *InstType) {
-	d.addInstType(info)
-	d.markRDNA35OpcodeExplicit(info.Format.FormatType, info.Opcode)
+func (d *Disassembler) getOrCreateDecodeTable(formatType FormatType) *decodeTable {
+	if d.decodeTables == nil {
+		d.decodeTables = make(map[FormatType]*decodeTable)
+	}
+
+	if d.decodeTables[formatType] == nil {
+		d.decodeTables[formatType] = newDecodeTable()
+	}
+
+	return d.decodeTables[formatType]
 }
 
-func (d *Disassembler) markRDNA35OpcodeExplicit(
-	formatType FormatType,
-	opcode Opcode,
-) {
-	if d.rdna35Table == nil {
-		d.rdna35Table = make(map[FormatType]map[Opcode]struct{})
+func (d *Disassembler) replaceDecodeTables(formatTypes ...FormatType) {
+	if d.decodeTables == nil {
+		d.decodeTables = make(map[FormatType]*decodeTable)
 	}
-	if d.rdna35Table[formatType] == nil {
-		d.rdna35Table[formatType] = make(map[Opcode]struct{})
+
+	if d.strictDecodeTypes == nil {
+		d.strictDecodeTypes = make(map[FormatType]struct{})
 	}
-	d.rdna35Table[formatType][opcode] = struct{}{}
+
+	for _, formatType := range formatTypes {
+		d.decodeTables[formatType] = newDecodeTable()
+		d.strictDecodeTypes[formatType] = struct{}{}
+	}
 }
 
-func (d *Disassembler) rdna35OpcodeExplicit(
-	formatType FormatType,
-	opcode Opcode,
-) bool {
-	if d.rdna35Table == nil || d.rdna35Table[formatType] == nil {
-		return false
-	}
-
-	_, ok := d.rdna35Table[formatType][opcode]
+func (d *Disassembler) decodeFailsClosed(formatType FormatType) bool {
+	_, ok := d.strictDecodeTypes[formatType]
 	return ok
 }
 
@@ -111,11 +114,10 @@ func (d *Disassembler) SetArchitecture(archType arch.Type) {
 	d.ArchType = archType
 	d.IsCDNA3 = archType == arch.CDNA3
 	d.nextInstID = 0
-	d.rdna35Table = nil
+	d.strictDecodeTypes = nil
 	d.initializeDecodeTable()
 	if archType == arch.RDNA35 {
-		d.applyRDNA35DecodeTableOverrides()
-		d.allowRDNA35SharedInstructions()
+		d.initializeRDNA35DecodeTables()
 	}
 }
 
@@ -169,51 +171,22 @@ func (d *Disassembler) lookUp(
 	format *Format,
 	opcode Opcode,
 ) (*InstType, error) {
-	if d.ArchType == arch.RDNA35 &&
-		rdna35FormatFailsClosed(format.FormatType) &&
-		!d.rdna35OpcodeExplicit(format.FormatType, opcode) {
-		return nil, fmt.Errorf(
-			"rdna35 instruction format %s, opcode %d is not explicitly supported",
-			format.FormatName,
-			opcode,
-		)
-	}
-
 	if d.decodeTables[format.FormatType] != nil &&
 		d.decodeTables[format.FormatType].insts[opcode] != nil {
 		return d.decodeTables[format.FormatType].insts[opcode], nil
 	}
 
+	if d.decodeFailsClosed(format.FormatType) {
+		return nil, fmt.Errorf(
+			"%s instruction format %s, opcode %d is not explicitly supported",
+			strings.ToLower(d.ArchType.String()),
+			format.FormatName,
+			opcode,
+		)
+	}
+
 	return nil, fmt.Errorf("instruction format %s, opcode %d not found",
 		format.FormatName, opcode)
-}
-
-func rdna35FormatFailsClosed(formatType FormatType) bool {
-	switch formatType {
-	case SOPP, SOPK, SMEM, MUBUF, DS, VOP2, VOPC, VOP3a, VOP3b, VOP3P, FLAT:
-		return true
-	default:
-		return false
-	}
-}
-
-func (d *Disassembler) allowRDNA35SharedInstructions() {
-	// Feather kernels still use some VOPC compare encodings whose numbering
-	// matches the legacy table. Mark only the observed shared opcodes as valid.
-	d.markRDNA35OpcodeExplicit(VOPC, 76)
-
-	// The current Feather subset also uses the legacy-numbered scalar load opcodes
-	// for 32-bit and 64-bit SMEM fetches.
-	d.markRDNA35OpcodeExplicit(SMEM, 0)
-	d.markRDNA35OpcodeExplicit(SMEM, 1)
-
-	// The current Feather subset also relies on the shared FLAT load encodings for
-	// byte, short, dword, and dwordx2 accesses.
-	d.markRDNA35OpcodeExplicit(FLAT, 16)
-	d.markRDNA35OpcodeExplicit(FLAT, 17)
-	d.markRDNA35OpcodeExplicit(FLAT, 18)
-	d.markRDNA35OpcodeExplicit(FLAT, 20)
-	d.markRDNA35OpcodeExplicit(FLAT, 21)
 }
 
 func (d *Disassembler) decodeSOP2(inst *Inst, buf []byte) error {

@@ -36,7 +36,22 @@ var defaultSpec = Spec{
 // Callers obtain it, tweak the fields they care about, and pass it to
 // WithSpec.
 func DefaultSpec() Spec {
-	return defaultSpec
+	spec := defaultSpec
+	spec.VGPRCounts = append([]int(nil), defaultSpec.VGPRCounts...)
+	return spec
+}
+
+// SpecForArchitecture returns the default CU configuration for an architecture.
+func SpecForArchitecture(archType arch.Type) Spec {
+	spec := DefaultSpec()
+	cfg := arch.ConfigForType(archType)
+	spec.SIMDCount = cfg.TimingSIMDCountPerCU
+	spec.WfPoolSize = cfg.TimingWfPoolSize
+	spec.VGPRCounts = cfg.TimingVRegCounts()
+	spec.SGPRCount = cfg.TimingSGPRCountPerCU
+	spec.LDSBytes = cfg.LDSSize
+	spec.WavefrontSize = cfg.WavefrontSize
+	return spec
 }
 
 // A Builder can construct a fully functional Compute Unit. Configuration is
@@ -56,7 +71,7 @@ type Builder struct {
 
 // MakeBuilder returns a builder seeded with the default spec.
 func MakeBuilder() Builder {
-	return Builder{spec: defaultSpec}
+	return Builder{spec: DefaultSpec(), archType: arch.GCN3}
 }
 
 // WithRegistrar wires the builder to a registrar (a *simulation.Simulation

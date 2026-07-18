@@ -56,7 +56,7 @@ func (u *ALU) runVOPC(state emu.InstEmuState) {
 		u.runVCmpEqU32(state)
 	case "v_cmp_le_u32_e32":
 		u.runVCmpLeU32(state)
-	case "v_cmp_gt_u32_e32":
+	case "v_cmp_gt_u32_e32", "v_cmpx_gt_u32_e32":
 		u.runVCmpGtU32(state)
 	case "v_cmp_ne_u32_e32":
 		u.runVCmpNeU32(state)

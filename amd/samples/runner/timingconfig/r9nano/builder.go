@@ -45,6 +45,7 @@ type Builder struct {
 	gpuID                          uint64
 	name                           string
 	freq                           timing.Freq
+	archType                       arch.Type
 	numCUPerShaderArray            int
 	numShaderArray                 int
 	l2CacheSize                    uint64
@@ -92,8 +93,9 @@ func (b Builder) WithDebugISA() Builder {
 func MakeBuilder() Builder {
 	return Builder{
 		freq:                           1 * timing.GHz,
-		numCUPerShaderArray:            4,
-		numShaderArray:                 16,
+		archType:                       arch.GCN3,
+		numCUPerShaderArray:            arch.GCN3Config.TimingNumCUPerShaderArray,
+		numShaderArray:                 arch.GCN3Config.TimingNumShaderArrays,
 		l2CacheSize:                    2 * mem.MB,
 		numMemoryBank:                  16,
 		log2CacheLineSize:              6,
@@ -102,6 +104,15 @@ func MakeBuilder() Builder {
 		memAddrOffset:                  0,
 		dramSize:                       4 * mem.GB,
 	}
+}
+
+// WithArchitecture sets the CU architecture and its default topology.
+func (b Builder) WithArchitecture(archType arch.Type) Builder {
+	cfg := arch.ConfigForType(archType)
+	b.archType = archType
+	b.numCUPerShaderArray = cfg.TimingNumCUPerShaderArray
+	b.numShaderArray = cfg.TimingNumShaderArrays
+	return b
 }
 
 // WithSimulation sets the simulation to use.
@@ -511,7 +522,7 @@ func (b *Builder) connectL1TLBToL2TLB() {
 func (b *Builder) buildSAs() {
 	saBuilder := shaderarray.MakeBuilder().
 		WithSimulation(b.simulation).
-		WithArchitecture(b.shaderArrayArch()).
+		WithArchitecture(b.archType).
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
 		WithNumCUs(b.numCUPerShaderArray).
@@ -553,14 +564,6 @@ func (b *Builder) buildSAs() {
 
 		b.sas = append(b.sas, sa)
 	}
-}
-
-func (b *Builder) shaderArrayArch() arch.Type {
-	if b.saWavefrontSize == 32 {
-		return arch.RDNA35
-	}
-
-	return arch.GCN3
 }
 
 func (b *Builder) buildL2Caches() {

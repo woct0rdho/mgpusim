@@ -46,4 +46,56 @@ type Config struct {
 
 	// LDSSize is the size of the Local Data Share in bytes.
 	LDSSize int
+
+	// NumCUs is the number of compute units in the modeled GPU profile.
+	NumCUs int
+
+	// TimingNumCUPerShaderArray is the number of compute units per shader array.
+	TimingNumCUPerShaderArray int
+
+	// TimingNumShaderArrays is the number of shader arrays in the GPU.
+	TimingNumShaderArrays int
+
+	// TimingSIMDCountPerCU is the number of SIMD units per CU.
+	TimingSIMDCountPerCU int
+
+	// TimingWfPoolSize is the number of wavefront slots per SIMD.
+	TimingWfPoolSize int
+
+	// TimingVGPRCountPerSIMD is the vector register-file size per SIMD in lane-dwords.
+	TimingVGPRCountPerSIMD int
+
+	// TimingSGPRCountPerCU is the scalar register-file size per CU in 32-bit words.
+	TimingSGPRCountPerCU int
+}
+
+// ConfigForType returns the configuration for a GPU architecture.
+func ConfigForType(t Type) *Config {
+	switch t {
+	case CDNA3:
+		return CDNA3Config
+	case RDNA35:
+		return RDNA35Config
+	default:
+		return GCN3Config
+	}
+}
+
+// TimingWfPoolSizes returns the wavefront-pool capacities for each SIMD in a CU.
+func (c *Config) TimingWfPoolSizes() []int {
+	return repeatedInts(c.TimingSIMDCountPerCU, c.TimingWfPoolSize)
+}
+
+// TimingVRegCounts returns the VGPR capacities for each SIMD in a CU.
+func (c *Config) TimingVRegCounts() []int {
+	return repeatedInts(c.TimingSIMDCountPerCU, c.TimingVGPRCountPerSIMD)
+}
+
+func repeatedInts(count, value int) []int {
+	values := make([]int, count)
+	for i := range values {
+		values[i] = value
+	}
+
+	return values
 }

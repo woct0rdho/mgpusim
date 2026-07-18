@@ -12,6 +12,7 @@ repo_root=$(cd -- "${script_dir}/../../../.." && pwd)
 config_file="${script_dir}/autotune_configs.txt"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
+hardware_oracle="${tmp_dir}/feather_hardware_oracle"
 
 target=${1:-}
 mode=${2:-full}
@@ -43,12 +44,17 @@ esac
     go build -o "$binary" "$build_target"
 )
 
+hipcc -std=c++17 -O2 -o "$hardware_oracle" \
+    "${script_dir}/feather_hardware_oracle.cpp"
+
 run_case() {
     local name=$1
     shift
+    local hardware_output="${tmp_dir}/${target}-${name}.bin"
 
     printf '\n== %s ==\n' "$name"
-    "$binary" "$@"
+    "$hardware_oracle" -target "$target" -output "$hardware_output" "$@"
+    "$binary" -disable-rtm -arch rdna35 -hardware-output "$hardware_output" "$@"
 }
 
 run_mm_fp16_cases() {
@@ -61,7 +67,6 @@ run_mm_fp16_cases() {
         local full_config="${config},false,false"
         run_case \
             "${full_config}-checker" \
-            -arch rdna35 \
             -kernel-config "$full_config" \
             -m "$m" \
             -n "$n" \
@@ -70,7 +75,6 @@ run_mm_fp16_cases() {
 
         run_case \
             "${full_config}-checker-bias" \
-            -arch rdna35 \
             -kernel-config "$full_config" \
             -m "$m" \
             -n "$n" \
@@ -87,7 +91,6 @@ run_mm_fp16_cases() {
 
             run_case \
                 "${full_config}-checker" \
-                -arch rdna35 \
                 -kernel-config "$full_config" \
                 -m "$m" \
                 -n "$n" \
@@ -96,7 +99,6 @@ run_mm_fp16_cases() {
 
             run_case \
                 "${full_config}-checker-bias" \
-                -arch rdna35 \
                 -kernel-config "$full_config" \
                 -m "$m" \
                 -n "$n" \
@@ -117,7 +119,6 @@ run_scaled_mm_cases() {
         local full_config="${config},false,false"
         run_case \
             "${full_config}-e4m3" \
-            -arch rdna35 \
             -kernel-config "$full_config" \
             -m "$m" \
             -n "$n" \
@@ -125,7 +126,6 @@ run_scaled_mm_cases() {
 
         run_case \
             "${full_config}-e4m3-scale-bias" \
-            -arch rdna35 \
             -kernel-config "$full_config" \
             -m "$m" \
             -n "$n" \
@@ -146,7 +146,6 @@ run_scaled_mm_cases() {
 
             run_case \
                 "${full_config}-${fp8_name}" \
-                -arch rdna35 \
                 -kernel-config "$full_config" \
                 -m "$m" \
                 -n "$n" \
@@ -154,7 +153,6 @@ run_scaled_mm_cases() {
 
             run_case \
                 "${full_config}-${fp8_name}-scale-bias" \
-                -arch rdna35 \
                 -kernel-config "$full_config" \
                 -m "$m" \
                 -n "$n" \

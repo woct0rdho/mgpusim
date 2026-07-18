@@ -38,6 +38,8 @@ func (u *ALU) runSOP2(state emu.InstEmuState) {
 		u.runSANDB32(state)
 	case "s_and_b64":
 		u.runSANDB64(state)
+	case "s_or_not1_b32", "s_orn2_b32":
+		u.runSORN2B32(state)
 	case "s_or_b32":
 		u.runSORB32(state)
 	case "s_or_b64":
@@ -302,6 +304,20 @@ func (u *ALU) runSANDNOT1B32(state emu.InstEmuState) {
 	src1 := uint32(state.ReadOperand(inst.Src1, 0))
 
 	dst := uint64(src0 &^ src1)
+	state.WriteOperand(inst.Dst, 0, dst)
+	if dst != 0 {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
+func (u *ALU) runSORN2B32(state emu.InstEmuState) {
+	inst := state.Inst()
+	src0 := state.ReadOperand(inst.Src0, 0)
+	src1 := state.ReadOperand(inst.Src1, 0)
+
+	dst := uint64(uint32(src0) | ^uint32(src1))
 	state.WriteOperand(inst.Dst, 0, dst)
 	if dst != 0 {
 		state.SetSCC(1)

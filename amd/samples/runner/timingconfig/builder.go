@@ -144,8 +144,9 @@ func (b *Builder) adjustConfigForGPUType() {
 		// for the MMU/page table and every TLB consistently.
 		b.log2PageSize = 21 // 2 MB huge pages
 	case "gfx1151", "rdna35":
-		b.numCUPerSA = 2
-		b.numSAPerGPU = 20
+		cfg := arch.RDNA35Config
+		b.numCUPerSA = cfg.TimingNumCUPerShaderArray
+		b.numSAPerGPU = cfg.TimingNumShaderArrays
 		b.switchLatency = 15
 		b.d2hCycles = 150
 		b.h2dCycles = 250
@@ -236,29 +237,15 @@ func (b *Builder) createGPUBuilder(
 			WithGlobalStorage(b.globalStorage).
 			WithDriverPort(driverPort)
 	case "gfx1151", "rdna35":
-		simdCount := 2
-		wfPoolSize := 16
-		vgprPerSIMD := rdna35VGPRCountPerSIMD(
-			arch.RDNA35Config.WavefrontSize,
-		)
-		sgprPerCU := cuSGPRCount(
-			arch.RDNA35Config.NumSGPRs,
-			simdCount,
-			wfPoolSize,
-		)
+		cfg := arch.RDNA35Config
 		builder := r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
+			WithArchitecture(cfg.Type).
 			WithMMU(mmuComponent).
 			WithLog2PageSize(b.log2PageSize).
 			WithGlobalStorage(b.globalStorage).
-			WithNumCUPerShaderArray(simdCount).
-			WithNumShaderArray(20).
-			WithShaderArraySIMDCount(simdCount).
-			WithShaderArrayWfPoolSize(wfPoolSize).
-			WithShaderArrayVGPRCount([]int{vgprPerSIMD, vgprPerSIMD}).
-			WithShaderArraySGPRCount(sgprPerCU).
-			WithShaderArrayLDSByteSize(arch.RDNA35Config.LDSSize).
-			WithShaderArrayWavefrontSize(arch.RDNA35Config.WavefrontSize)
+			WithNumCUPerShaderArray(cfg.TimingNumCUPerShaderArray).
+			WithNumShaderArray(cfg.TimingNumShaderArrays)
 		if b.enableISADebug {
 			builder = builder.WithDebugISA()
 		}
@@ -266,6 +253,7 @@ func (b *Builder) createGPUBuilder(
 	default:
 		builder := r9nano.MakeBuilder().
 			WithSimulation(b.simulation).
+			WithArchitecture(arch.GCN3).
 			WithMMU(mmuComponent).
 			WithLog2PageSize(b.log2PageSize).
 			WithGlobalStorage(b.globalStorage)
@@ -274,17 +262,6 @@ func (b *Builder) createGPUBuilder(
 		}
 		return builder.WithDriverPort(driverPort)
 	}
-}
-
-func cuSGPRCount(perWavefront, simdCount, wfPoolSize int) int {
-	return perWavefront * simdCount * wfPoolSize
-}
-
-func rdna35VGPRCountPerSIMD(wavefrontSize int) int {
-	// LLVM reports gfx1151 (ISA 11.5.1) as Feature1_5xVGPRs, which gives
-	// 1536 wave32 VGPRs per SIMD instead of the 256 addressable architectural
-	// VGPRs. The timing resource model sizes per-SIMD VGPR files in lane-dwords.
-	return 1536 * wavefrontSize
 }
 
 func (b *Builder) createGPUs(
@@ -362,10 +339,12 @@ func (b *Builder) createGPU(
 
 func (b *Builder) wavefrontSizeForGPUType() int {
 	switch b.gpuType {
+	case "mi300x":
+		return arch.CDNA3Config.WavefrontSize
 	case "gfx1151", "rdna35":
-		return 32
+		return arch.RDNA35Config.WavefrontSize
 	default:
-		return 64
+		return arch.GCN3Config.WavefrontSize
 	}
 }
 

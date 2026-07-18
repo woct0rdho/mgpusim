@@ -9,6 +9,11 @@ import (
 //nolint:gocyclo
 func (u *ALU) runSOP1(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName == "s_and_not1_saveexec_b32" {
+		u.runSANDN2SAVEEXECB64(state)
+		return
+	}
+
 	switch inst.Opcode {
 	case 0:
 		u.runSMOVB32(state)

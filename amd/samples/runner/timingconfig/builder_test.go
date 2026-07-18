@@ -1,9 +1,12 @@
 package timingconfig
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/sarchlab/akita/v5/simulation"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/cu"
 )
 
 // buildPlatform assembles a platform of the given GPU type and count. The
@@ -54,18 +57,45 @@ func TestBuildMI300XPlatform(t *testing.T) {
 	buildPlatform(t, "mi300x", 1)
 }
 
-func TestCUSGPRCount(t *testing.T) {
+func TestRDNA35TimingProfile(t *testing.T) {
 	t.Parallel()
 
-	if got, want := cuSGPRCount(106, 2, 16), 3392; got != want {
-		t.Fatalf("cuSGPRCount() = %d, want %d", got, want)
+	if got, want := arch.RDNA35Config.TimingSGPRCountPerCU, 3392; got != want {
+		t.Fatalf("RDNA35 timing SGPR count = %d, want %d", got, want)
+	}
+
+	if got, want := arch.RDNA35Config.TimingVGPRCountPerSIMD, 49152; got != want {
+		t.Fatalf("RDNA35 timing VGPR count = %d, want %d", got, want)
 	}
 }
 
-func TestRDNA35VGPRCountPerSIMD(t *testing.T) {
+func TestTimingCUSpecUsesArchitectureProfile(t *testing.T) {
 	t.Parallel()
 
-	if got, want := rdna35VGPRCountPerSIMD(32), 49152; got != want {
-		t.Fatalf("rdna35VGPRCountPerSIMD() = %d, want %d", got, want)
+	cfg := arch.RDNA35Config
+	spec := cu.SpecForArchitecture(cfg.Type)
+
+	if got, want := spec.SIMDCount, cfg.TimingSIMDCountPerCU; got != want {
+		t.Fatalf("SIMD count = %d, want %d", got, want)
+	}
+
+	if got, want := spec.WfPoolSize, cfg.TimingWfPoolSize; got != want {
+		t.Fatalf("wavefront pool size = %d, want %d", got, want)
+	}
+
+	if got, want := spec.VGPRCounts, cfg.TimingVRegCounts(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("VGPR counts = %v, want %v", got, want)
+	}
+
+	if got, want := spec.SGPRCount, cfg.TimingSGPRCountPerCU; got != want {
+		t.Fatalf("SGPR count = %d, want %d", got, want)
+	}
+
+	if got, want := spec.LDSBytes, cfg.LDSSize; got != want {
+		t.Fatalf("LDS size = %d, want %d", got, want)
+	}
+
+	if got, want := spec.WavefrontSize, cfg.WavefrontSize; got != want {
+		t.Fatalf("wavefront size = %d, want %d", got, want)
 	}
 }

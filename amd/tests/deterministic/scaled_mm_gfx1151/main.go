@@ -51,6 +51,12 @@ var inputPatternFlag = flag.String(
 	"Input pattern: zero or checker.",
 )
 
+var hardwareOutputFlag = flag.String(
+	"hardware-output",
+	"",
+	"Optional path to a raw output buffer captured on gfx1151 hardware.",
+)
+
 const (
 	kernelArgSize = 72
 	kWaveSize     = 32
@@ -155,16 +161,43 @@ func NewBenchmark(driver *driver.Driver, selection kernelSelection) *Benchmark {
 }
 
 func (b *Benchmark) Verify() {
+	b.compareOutput(b.expectedOut, "expected output")
+}
+
+func (b *Benchmark) compareWithHardwareOutput() {
+	if *hardwareOutputFlag == "" {
+		return
+	}
+
+	hardwareOut, err := os.ReadFile(*hardwareOutputFlag)
+	if err != nil {
+		panic(err)
+	}
+
+	b.compareOutput(hardwareOut, fmt.Sprintf("hardware output %q", *hardwareOutputFlag))
+}
+
+func (b *Benchmark) compareOutput(wantBytes []byte, wantLabel string) {
+	if len(wantBytes) != len(b.outData) {
+		panic(fmt.Sprintf(
+			"unexpected %s size: got %dB, want %dB",
+			wantLabel,
+			len(wantBytes),
+			len(b.outData),
+		))
+	}
+
 	for i := 0; i < len(b.outData); i += bf16ByteSize {
 		got := binary.LittleEndian.Uint16(b.outData[i : i+bf16ByteSize])
-		want := binary.LittleEndian.Uint16(b.expectedOut[i : i+bf16ByteSize])
+		want := binary.LittleEndian.Uint16(wantBytes[i : i+bf16ByteSize])
 		if got == want {
 			continue
 		}
 
 		panic(fmt.Sprintf(
-			"unexpected output at bf16 %d: got %#04x (%g), want %#04x (%g)",
+			"unexpected output at bf16 %d against %s: got %#04x (%g), want %#04x (%g)",
 			i/bf16ByteSize,
+			wantLabel,
 			got,
 			bfloat16BitsToFloat32(got),
 			want,
@@ -178,6 +211,7 @@ func (b *Benchmark) Run() {
 	b.loadProgram()
 	b.initInputs()
 	b.exec()
+	b.compareWithHardwareOutput()
 }
 
 func (b *Benchmark) loadProgram() {
