@@ -1,6 +1,8 @@
 # gfx1151 Profiler Tooling Issues
 
-This note tracks which profiler outputs are trustworthy enough to use while debugging `amd/tests/deterministic/gfx1151/load_wmma_dualwave_scheduler/` on RDNA3.5, gfx1151.
+This note tracks which profiler outputs are trustworthy enough to use while calibrating the gfx1151 emulator with `amd/tests/deterministic/gfx1151/load_wmma_dualwave_scheduler/`.
+
+See the [overall emulator plan](plan.md) for project direction and the [load/WMMA microkernel plan](load-wmma-dualwave-scheduler.md) for correctness coverage, model questions, and test commands.
 
 ## What Works
 
