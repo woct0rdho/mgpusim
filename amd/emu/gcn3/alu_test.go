@@ -492,4 +492,23 @@ var _ = Describe("ALU", func() {
 		Expect(state.PC()).To(Equal(uint64(160 + 16*4)))
 	})
 
+	It("should treat S_SETPRIO as a no-op", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPP
+		state.inst.Opcode = 15
+		state.inst.SImm16 = insts.NewIntOperand(0, 1)
+
+		state.SetPC(160)
+		state.SetSCC(1)
+		state.SetVCC(0x1234)
+		state.SetEXEC(0x5678)
+
+		alu.Run(state)
+
+		Expect(state.PC()).To(Equal(uint64(160)))
+		Expect(state.SCC()).To(Equal(uint8(1)))
+		Expect(state.VCC()).To(Equal(uint64(0x1234)))
+		Expect(state.EXEC()).To(Equal(uint64(0x5678)))
+	})
+
 })

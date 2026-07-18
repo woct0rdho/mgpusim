@@ -9,6 +9,8 @@ import (
 	"log"
 	"sort"
 	"strings"
+
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 )
 
 func extractBits(number uint32, lo uint8, hi uint8) uint32 {
@@ -42,7 +44,8 @@ func newDecodeTable() *decodeTable {
 
 // Disassembler is the unit that can decode .hsaco file
 type Disassembler struct {
-	IsCDNA3 bool
+	ArchType arch.Type
+	IsCDNA3  bool
 
 	formatList []*Format
 
@@ -65,11 +68,18 @@ func NewDisassembler() *Disassembler {
 	d := new(Disassembler)
 
 	d.nextInstID = 0
+	d.ArchType = arch.GCN3
 
 	d.initFormatList()
 	d.initializeDecodeTable()
 
 	return d
+}
+
+// SetArchitecture configures the disassembler for a target architecture.
+func (d *Disassembler) SetArchitecture(archType arch.Type) {
+	d.ArchType = archType
+	d.IsCDNA3 = archType == arch.CDNA3
 }
 
 func (d *Disassembler) matchFormat(firstFourBytes uint32) (*Format, error) {

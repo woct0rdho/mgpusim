@@ -14,6 +14,7 @@ import (
 	"github.com/sarchlab/akita/v5/noc/directconnection"
 	"github.com/sarchlab/akita/v5/simulation"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/cu"
 )
@@ -63,6 +64,7 @@ type Builder struct {
 	gpuID                     uint64
 	name                      string
 	numCUs                    int
+	archType                  arch.Type
 	freq                      timing.Freq
 	log2CacheLineSize         uint64
 	log2PageSize              uint64
@@ -117,6 +119,12 @@ func (b Builder) WithGPUID(gpuID uint64) Builder {
 // WithNumCUs sets the number of CUs to use.
 func (b Builder) WithNumCUs(numCUs int) Builder {
 	b.numCUs = numCUs
+	return b
+}
+
+// WithArchitecture sets the CU architecture for the shader array.
+func (b Builder) WithArchitecture(archType arch.Type) Builder {
+	b.archType = archType
 	return b
 }
 
@@ -506,6 +514,7 @@ func (b *Builder) buildCUs() {
 		computeUnit := cu.MakeBuilder().
 			WithRegistrar(b.simulation).
 			WithSpec(spec).
+			WithArchitecture(b.archType).
 			WithResources(resources).
 			Build(cuName)
 

@@ -65,24 +65,26 @@ func (d *Driver) prepareLocalMemory(
 	kernelArgs interface{},
 	packet *kernels.HsaKernelDispatchPacket,
 ) (newKernelArgs interface{}) {
-	newKernelArgs = reflect.New(reflect.TypeOf(kernelArgs).Elem()).Interface()
-	reflect.ValueOf(newKernelArgs).Elem().
-		Set(reflect.ValueOf(kernelArgs).Elem())
-
 	ldsSize := co.GroupSegmentByteSize
+	argValue := reflect.ValueOf(kernelArgs)
+	argType := reflect.TypeOf(kernelArgs)
 
-	if reflect.TypeOf(newKernelArgs).Kind() == reflect.Slice {
-		// From server, do nothing
-	} else {
-		kernArgStruct := reflect.ValueOf(newKernelArgs).Elem()
-		for i := 0; i < kernArgStruct.NumField(); i++ {
-			arg := kernArgStruct.Field(i).Interface()
+	if argType.Kind() == reflect.Slice {
+		packet.GroupSegmentSize = ldsSize
+		return kernelArgs
+	}
 
-			switch ldsPtr := arg.(type) {
-			case LocalPtr:
-				kernArgStruct.Field(i).SetUint(uint64(ldsSize))
-				ldsSize += uint32(ldsPtr)
-			}
+	newKernelArgs = reflect.New(argType.Elem()).Interface()
+	reflect.ValueOf(newKernelArgs).Elem().Set(argValue.Elem())
+
+	kernArgStruct := reflect.ValueOf(newKernelArgs).Elem()
+	for i := 0; i < kernArgStruct.NumField(); i++ {
+		arg := kernArgStruct.Field(i).Interface()
+
+		switch ldsPtr := arg.(type) {
+		case LocalPtr:
+			kernArgStruct.Field(i).SetUint(uint64(ldsSize))
+			ldsSize += uint32(ldsPtr)
 		}
 	}
 

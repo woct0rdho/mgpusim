@@ -7,6 +7,7 @@ import (
 	"github.com/sarchlab/akita/v5/modeling"
 	"github.com/sarchlab/akita/v5/queueing"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu/gcn3"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
@@ -50,6 +51,7 @@ type Builder struct {
 	spec      Spec
 	resources Resources
 	registrar modeling.Registrar
+	archType  arch.Type
 }
 
 // MakeBuilder returns a builder seeded with the default spec.
@@ -68,6 +70,12 @@ func (b Builder) WithRegistrar(reg modeling.Registrar) Builder {
 // WithSpec sets the entire configuration. Start from DefaultSpec() and tweak.
 func (b Builder) WithSpec(spec Spec) Builder {
 	b.spec = spec
+	return b
+}
+
+// WithArchitecture sets the architecture used by the CU disassembler.
+func (b Builder) WithArchitecture(archType arch.Type) Builder {
+	b.archType = archType
 	return b
 }
 
@@ -147,7 +155,9 @@ func (b *Builder) mustHaveValidSpec() {
 
 func (b *Builder) fillResourceDefaults() {
 	if b.resources.Decoder == nil {
-		b.resources.Decoder = insts.NewDisassembler()
+		disassembler := insts.NewDisassembler()
+		disassembler.SetArchitecture(b.archType)
+		b.resources.Decoder = disassembler
 	}
 
 	if b.resources.ALU == nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/sarchlab/akita/v5/noc/directconnection"
 	"github.com/sarchlab/akita/v5/simulation"
 	"github.com/sarchlab/akita/v5/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/shaderarray"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/cp"
@@ -503,6 +504,7 @@ func (b *Builder) connectL1TLBToL2TLB() {
 func (b *Builder) buildSAs() {
 	saBuilder := shaderarray.MakeBuilder().
 		WithSimulation(b.simulation).
+		WithArchitecture(b.shaderArrayArch()).
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
 		WithNumCUs(b.numCUPerShaderArray).
@@ -540,6 +542,14 @@ func (b *Builder) buildSAs() {
 
 		b.sas = append(b.sas, sa)
 	}
+}
+
+func (b *Builder) shaderArrayArch() arch.Type {
+	if b.saWavefrontSize == 32 {
+		return arch.RDNA35
+	}
+
+	return arch.GCN3
 }
 
 func (b *Builder) buildL2Caches() {
