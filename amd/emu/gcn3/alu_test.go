@@ -17,6 +17,8 @@ type mockInstState struct {
 	vcc      uint64
 	scc      byte
 	pc       uint64
+	hwid1    uint32
+	hwid2    uint32
 }
 
 func newMockInstState() *mockInstState {
@@ -150,14 +152,16 @@ func (s *mockInstState) WriteOperandBytes(operand *insts.Operand, laneID int, da
 	s.WriteReg(operand.Register, operand.RegCount, laneID, data)
 }
 
-func (s *mockInstState) EXEC() uint64     { return s.exec }
-func (s *mockInstState) SetEXEC(v uint64) { s.exec = v }
-func (s *mockInstState) VCC() uint64      { return s.vcc }
-func (s *mockInstState) SetVCC(v uint64)  { s.vcc = v }
-func (s *mockInstState) SCC() byte        { return s.scc }
-func (s *mockInstState) SetSCC(v byte)    { s.scc = v }
-func (s *mockInstState) PC() uint64       { return s.pc }
-func (s *mockInstState) SetPC(v uint64)   { s.pc = v }
+func (s *mockInstState) EXEC() uint64        { return s.exec }
+func (s *mockInstState) SetEXEC(v uint64)    { s.exec = v }
+func (s *mockInstState) VCC() uint64         { return s.vcc }
+func (s *mockInstState) SetVCC(v uint64)     { s.vcc = v }
+func (s *mockInstState) SCC() byte           { return s.scc }
+func (s *mockInstState) SetSCC(v byte)       { s.scc = v }
+func (s *mockInstState) PC() uint64          { return s.pc }
+func (s *mockInstState) SetPC(v uint64)      { s.pc = v }
+func (s *mockInstState) HardwareID1() uint32 { return s.hwid1 }
+func (s *mockInstState) HardwareID2() uint32 { return s.hwid2 }
 
 var _ = Describe("ALU", func() {
 	var (

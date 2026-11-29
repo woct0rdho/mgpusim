@@ -101,6 +101,12 @@ type Spec struct {
 	// SIMDCount is the number of SIMD units in the compute unit.
 	SIMDCount int `json:"simd_count"`
 
+	// HardwareWGPID, HardwareShaderArrayID, and HardwareShaderEngineID are
+	// the topology identifiers reported through HW_ID1.
+	HardwareWGPID          int `json:"hardware_wgp_id"`
+	HardwareShaderArrayID  int `json:"hardware_shader_array_id"`
+	HardwareShaderEngineID int `json:"hardware_shader_engine_id"`
+
 	// WfPoolSize is the number of wavefronts each wavefront pool can hold.
 	WfPoolSize int `json:"wf_pool_size"`
 

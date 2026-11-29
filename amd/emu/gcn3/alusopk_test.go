@@ -19,6 +19,37 @@ var _ = Describe("ALU", func() {
 		state = newMockInstState()
 	})
 
+	It("should run s_getreg_b32 for HW_ID1", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPK
+		state.inst.InstName = "s_getreg_b32"
+		state.inst.Opcode = 17
+		state.inst.SImm16 = insts.NewIntOperand(0, 0xf817)
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 1)
+		state.hwid1 = 0x12345
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 0, 1), 0)
+		Expect(dst).To(Equal(uint64(0x12345)))
+	})
+
+	It("should run s_getreg_b32 with an hwreg offset and size", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPK
+		state.inst.InstName = "s_getreg_b32"
+		state.inst.Opcode = 17
+		// HW_ID1, offset 8, size 2 bits.
+		state.inst.SImm16 = insts.NewIntOperand(0, 0x17|(8<<6)|(1<<11))
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 1)
+		state.hwid1 = 0x12345
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 0, 1), 0)
+		Expect(dst).To(Equal(uint64(0x3)))
+	})
+
 	It("should run s_movk_i32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOPK

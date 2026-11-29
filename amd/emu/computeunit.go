@@ -7,6 +7,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/hooking"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 )
@@ -154,6 +155,26 @@ func (p *cuProcessor) initScratch(
 
 	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
 	return make([]byte, perLaneBytes*wf.LaneCount())
+}
+
+func (p *cuProcessor) initPlacement(comp *Comp, wf *Wavefront) {
+	if comp.Spec.Architecture != arch.RDNA35 {
+		return
+	}
+
+	waveIndex := wf.FirstWiFlatID / wf.LaneCount()
+	simdID := arch.WaveSIMDForIndex(comp.Spec.Architecture, waveIndex, 4)
+	placement := arch.WavePlacement{
+		WaveID: uint32(waveIndex / 4),
+		SIMDID: uint32(simdID),
+	}
+	block := wf.WG.IDX
+	placement.WGPID = uint32(block % 5)
+	placement.ShaderArrayID = uint32((block / 5) % 2)
+	placement.ShaderEngineID = uint32((block / 10) % 2)
+
+	wf.hardwareID1 = placement.HWID1()
+	wf.hardwareID2 = placement.HWID2()
 }
 
 //nolint:funlen,gocyclo

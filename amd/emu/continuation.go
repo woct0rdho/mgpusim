@@ -49,6 +49,7 @@ func (g *suspendedGroup) restore(p *cuProcessor) []*Wavefront {
 			wf.LDS = g.LDS
 			wf.Scratch = p.initScratch(
 				p.comp.Resources.Decoder, wf, g.Req)
+			p.initPlacement(p.comp, wf)
 			p.initWfRegs(wf)
 			waves[i] = wf
 			continue
@@ -61,6 +62,7 @@ func (g *suspendedGroup) restore(p *cuProcessor) []*Wavefront {
 			SRegFile: saved.SRegs, VRegFile: saved.VRegs, TTMPFile: saved.TTMP,
 			Scratch: saved.Scratch, AtBarrier: saved.AtBarrier, Completed: saved.Completed,
 		}
+		p.initPlacement(p.comp, waves[i])
 	}
 	return waves
 }

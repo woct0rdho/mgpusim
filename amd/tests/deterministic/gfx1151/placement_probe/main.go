@@ -22,14 +22,14 @@ const (
 	loadElementsPerVector = 4
 	hiddenArgOffset       = 56
 	waveSize              = 32
-	wavesPerWG            = 8
+	maxWavesPerWG         = 32
 	wmmaOpsPerRepeatGroup = 8
 	wmmaProductsPerWMMAOp = 16
 	snapshotFieldCount    = 10
 	snapshotByteSize      = snapshotFieldCount * uint32ByteSize
 	defaultKernelName     = "load_wmma_dualwave_scheduler_placement_probe_kernel"
 	defaultWGX            = 256
-	loadWaveMaskEnableBit = uint32(1) << 31
+	maxWGX                = 1024
 )
 
 type kernelMode uint32
@@ -59,7 +59,13 @@ var modeFlag = flag.String("mode", "overlap", "Kernel mode: overlap, wmma-only, 
 var loadWaveCountFlag = flag.Int("load-wave-count", -1, "Optional number of leading load waves per workgroup.")
 var loadWaveMaskFlag = flag.String("load-wave-mask", "", "Optional bitmask of load waves within each workgroup.")
 var gridXFlag = flag.Uint("grid-x", 1, "Grid size X in workgroups.")
+var wgXFlag = flag.Uint("wg-x", defaultWGX, "Workgroup size X in threads (32..1024, multiple of 32).")
 var launchesFlag = flag.Uint("launches", 1, "Number of launches to record in the snapshot buffer.")
+var dumpPlacementFlag = flag.Bool("dump-placement", false, "Print decoded simulated placement IDs.")
+
+func blockThreads() int       { return int(*wgXFlag) }
+func wavesPerBlock() int      { return blockThreads() / waveSize }
+func loadWaveMaskValid() bool { return *loadWaveMaskFlag != "" }
 
 type Benchmark struct {
 	sg *harness.SingleGPU
@@ -128,7 +134,7 @@ func (b *Benchmark) Verify() {
 		return
 	}
 
-	threadCount := int(*gridXFlag) * defaultWGX
+	threadCount := int(*gridXFlag) * blockThreads()
 	for threadID := 0; threadID < threadCount; threadID++ {
 		offset := threadID * float32ByteSize
 		gotBits := binary.LittleEndian.Uint32(b.outData[offset : offset+float32ByteSize])
@@ -145,8 +151,8 @@ func (b *Benchmark) Verify() {
 
 	for launch := 0; launch < int(*launchesFlag); launch++ {
 		for block := 0; block < int(*gridXFlag); block++ {
-			for wave := 0; wave < wavesPerWG; wave++ {
-				index := (launch*int(*gridXFlag)*wavesPerWG + block*wavesPerWG + wave) * snapshotByteSize
+			for wave := 0; wave < wavesPerBlock(); wave++ {
+				index := (launch*int(*gridXFlag)*wavesPerBlock() + block*wavesPerBlock() + wave) * snapshotByteSize
 				fields := b.snapshots[index : index+snapshotByteSize]
 				expectSnapshotField(fields, 0, uint32(launch), launch, block, wave)
 				expectSnapshotField(fields, 1, uint32(block), launch, block, wave)
@@ -171,6 +177,29 @@ func (b *Benchmark) Verify() {
 						wave,
 					))
 				}
+			}
+		}
+	}
+
+	if *dumpPlacementFlag {
+		printPlacements(b)
+	}
+}
+
+func printPlacements(b *Benchmark) {
+	for launch := 0; launch < int(*launchesFlag); launch++ {
+		for block := 0; block < int(*gridXFlag); block++ {
+			for wave := 0; wave < wavesPerBlock(); wave++ {
+				index := (launch*int(*gridXFlag)*wavesPerBlock() + block*wavesPerBlock() + wave) * snapshotByteSize
+				fields := b.snapshots[index : index+snapshotByteSize]
+				id1 := snapshotField(fields, 4)
+				id2 := snapshotField(fields, 5)
+				fmt.Printf(
+					"placement launch=%d block=%d wave=%d simd=%d wave_id=%d wgp=%d sa=%d se=%d hw_id1=%#x hw_id2=%#x\n",
+					launch, block, wave,
+					(id1>>8)&0x3, id1&0x1f, (id1>>10)&0xf, (id1>>16)&0x1, (id1>>18)&0x7,
+					id1, id2,
+				)
 			}
 		}
 	}
@@ -222,7 +251,11 @@ func (b *Benchmark) loadProgram() {
 
 func (b *Benchmark) initBuffers() {
 	loadWaves := loadWaveCount(b.mode, b.loadWaveMask)
-	inputVectors := int(*gridXFlag) * loadWaves * int(*repeatGroupsFlag) * int(*loadsPerGroupFlag) * waveSize
+	inputWaves := loadWaves
+	if inputWaves > 0 {
+		inputWaves = wavesPerBlock()
+	}
+	inputVectors := int(*gridXFlag) * inputWaves * int(*repeatGroupsFlag) * int(*loadsPerGroupFlag) * waveSize
 	if inputVectors == 0 {
 		inputVectors = 1
 	}
@@ -231,15 +264,15 @@ func (b *Benchmark) initBuffers() {
 		binary.LittleEndian.PutUint32(b.inputData[offset:offset+uint32ByteSize], 1)
 	}
 
-	b.outData = make([]byte, int(*gridXFlag)*defaultWGX*float32ByteSize)
-	b.snapshots = make([]byte, int(*launchesFlag)*int(*gridXFlag)*wavesPerWG*snapshotByteSize)
+	b.outData = make([]byte, int(*gridXFlag)*blockThreads()*float32ByteSize)
+	b.snapshots = make([]byte, int(*launchesFlag)*int(*gridXFlag)*wavesPerBlock()*snapshotByteSize)
 }
 
 func (b *Benchmark) exec() {
 	inPtr := b.sg.AllocateAndCopy(b.inputData)
 	outPtr := b.sg.AllocateOutput(uint64(len(b.outData)))
 	snapshotPtr := b.sg.AllocateOutput(uint64(len(b.snapshots)))
-	launchDims := harness.NewLaunchDims(uint32(*gridXFlag), 1, 1, defaultWGX, 1, 1)
+	launchDims := harness.NewLaunchDims(uint32(*gridXFlag), 1, 1, uint16(blockThreads()), 1, 1)
 
 	fmt.Printf(
 		"placement_probe: mode=%s kernel=%s grid=(%d,1,1) block=(%d,1,1) "+
@@ -248,7 +281,7 @@ func (b *Benchmark) exec() {
 		b.mode,
 		*kernelNameFlag,
 		*gridXFlag,
-		defaultWGX,
+		blockThreads(),
 		*repeatGroupsFlag,
 		*loadsPerGroupFlag,
 		loadWaveCount(b.mode, b.loadWaveMask),
@@ -275,6 +308,7 @@ func (b *Benchmark) exec() {
 				snapshotPtr,
 				b.mode,
 				b.loadWaveMask,
+				loadWaveMaskValid(),
 				launch,
 				launchDims,
 			),
@@ -290,6 +324,7 @@ func makeKernelArgs(
 	outPtr, inPtr, snapshotPtr gpuruntime.Ptr,
 	mode kernelMode,
 	loadWaveMask uint32,
+	loadWaveMaskValid bool,
 	launch uint32,
 	launchDims harness.LaunchDims,
 ) []byte {
@@ -300,8 +335,8 @@ func makeKernelArgs(
 	binary.LittleEndian.PutUint32(args[20:24], uint32(mode))
 	binary.LittleEndian.PutUint32(args[24:28], uint32(*loadsPerGroupFlag))
 	binary.LittleEndian.PutUint32(args[28:32], uint32(loadWaveCount(mode, loadWaveMask)))
-	binary.LittleEndian.PutUint32(args[32:36], encodedLoadWaveMask(loadWaveMask))
-	binary.LittleEndian.PutUint32(args[36:40], encodeLoadWaveRanks(mode, loadWaveMask))
+	binary.LittleEndian.PutUint32(args[32:36], loadWaveMask)
+	binary.LittleEndian.PutUint32(args[36:40], boolAsUint32(loadWaveMaskValid))
 	binary.LittleEndian.PutUint64(args[40:48], uint64(snapshotPtr))
 	binary.LittleEndian.PutUint32(args[48:52], launch)
 	harness.WriteDispatchHiddenArgs(args, hiddenArgOffset, launchDims)
@@ -309,7 +344,7 @@ func makeKernelArgs(
 }
 
 func expectedOutput(threadID int, mode kernelMode, loadWaveMask uint32) float32 {
-	wave := (threadID % defaultWGX) / waveSize
+	wave := (threadID % blockThreads()) / waveSize
 	if waveRunsLoad(wave, mode, loadWaveMask) {
 		return float32(*repeatGroupsFlag * *loadsPerGroupFlag * loadElementsPerVector)
 	}
@@ -336,42 +371,25 @@ func loadWaveCount(mode kernelMode, loadWaveMask uint32) int {
 
 	switch mode {
 	case modeOverlap:
-		return wavesPerWG / 2
+		return wavesPerBlock() / 2
 	case modeWMMAOnly:
 		return 0
 	case modeLoadOnly:
-		return wavesPerWG
+		return wavesPerBlock()
 	default:
 		panic(fmt.Sprintf("unsupported mode %d", uint32(mode)))
 	}
-}
-
-func encodedLoadWaveMask(loadWaveMask uint32) uint32 {
-	if *loadWaveMaskFlag == "" {
-		return 0
-	}
-	return loadWaveMaskEnableBit | loadWaveMask
-}
-
-func encodeLoadWaveRanks(mode kernelMode, loadWaveMask uint32) uint32 {
-	encoded := uint32(0)
-	nextRank := uint32(0)
-	for wave := 0; wave < wavesPerWG; wave++ {
-		if !waveRunsLoad(wave, mode, loadWaveMask) {
-			continue
-		}
-		encoded |= (nextRank & 0xf) << (wave * 4)
-		nextRank++
-	}
-	return encoded
 }
 
 func validateFlags() (kernelMode, uint32) {
 	if *gridXFlag == 0 || *launchesFlag == 0 || *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
 		panic("-grid-x, -launches, -repeat-groups, and -loads-per-group must be positive")
 	}
-	if *loadWaveCountFlag < -1 || *loadWaveCountFlag > wavesPerWG {
-		panic("-load-wave-count must be between 0 and 8")
+	if *wgXFlag < waveSize || *wgXFlag > maxWGX || *wgXFlag%waveSize != 0 {
+		panic("-wg-x must be a multiple of 32 between 32 and 1024")
+	}
+	if *loadWaveCountFlag < -1 || *loadWaveCountFlag > wavesPerBlock() {
+		panic(fmt.Sprintf("-load-wave-count must be between 0 and %d", wavesPerBlock()))
 	}
 	if *loadWaveCountFlag >= 0 && *loadWaveMaskFlag != "" {
 		panic("-load-wave-count and -load-wave-mask cannot be used together")
@@ -384,8 +402,11 @@ func validateFlags() (kernelMode, uint32) {
 			panic(fmt.Sprintf("invalid -load-wave-mask %q: %v", *loadWaveMaskFlag, err))
 		}
 		loadWaveMask = uint32(value)
-		if loadWaveMask >= (uint32(1) << wavesPerWG) {
-			panic("-load-wave-mask must use only the low 8 bits")
+		if wavesPerBlock() < maxWavesPerWG && loadWaveMask>>wavesPerBlock() != 0 {
+			panic(fmt.Sprintf(
+				"-load-wave-mask has bits outside the %d-wave workgroup",
+				wavesPerBlock(),
+			))
 		}
 	}
 
@@ -397,5 +418,6 @@ func main() {
 	mode, loadWaveMask := validateFlags()
 
 	b := NewBenchmark(mode, loadWaveMask)
+	b.EnableVerification()
 	harness.RunExperiment(b.submit, b.verify)
 }

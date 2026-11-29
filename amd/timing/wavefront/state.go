@@ -44,6 +44,8 @@ type ExecutionState struct {
 	// the current stream. Zero when the stream has prefetched nothing yet.
 	PrefetchPC                 uint64
 	SIMDID                     int
+	HardwareID1                uint32
+	HardwareID2                uint32
 	SRegOffset                 int
 	VRegOffset                 int
 	LDSOffset                  int
