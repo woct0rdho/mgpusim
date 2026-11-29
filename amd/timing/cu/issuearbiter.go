@@ -171,8 +171,22 @@ func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
 		return true
 	}
 
-	return a.cu.issueDelayed(wf, next) ||
-		(a.scoreboardEnabled && wf.scoreboard() != nil && wf.scoreboard().HasHazard(next))
+	if a.scoreboardEnabled && wf.scoreboard() != nil {
+		cReuse := wmmaCReuse(exec, next)
+		if wf.scoreboard().HasHazardWithCReuse(next, cReuse) {
+			return true
+		}
+	}
+
+	if isWMMAInst(next) {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if !simd.canAcceptWMMA(now) {
+			return true
+		}
+	}
+
+	return a.cu.issueDelayed(wf, next)
 }
 
 // canIssueWave reports whether a wavefront's next instruction may issue now.

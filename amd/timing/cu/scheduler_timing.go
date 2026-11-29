@@ -10,8 +10,7 @@ import (
 // conservative drain time when its mask is satisfied. They are not calibration
 // values.
 const (
-	waitCntDepCtrVaVdstLatency      = 3
-	delayALUVectorDependencyLatency = 5
+	waitCntDepCtrVaVdstLatency = 3
 )
 
 // evalSWaitCntDepCtr handles the RDNA3.5 dependency-counter wait. A wait that
@@ -96,8 +95,12 @@ func (s *SchedulerImpl) evalBufferGL0Inv(
 }
 
 // recordWaveIssue updates the clause and s_delay_alu state and remembers the
-// issue cycles the dependency codes refer to.
-func (s *SchedulerImpl) recordWaveIssue(wf *Wavefront, instID uint64) {
+// issue cycles the dependency codes refer to. readyCycle is the cycle at which
+// the instruction's result becomes available: the WMMA pipe completion for a
+// WMMA, or the architecture result latency for other instructions.
+func (s *SchedulerImpl) recordWaveIssue(
+	wf *Wavefront, instID uint64, readyCycle uint64,
+) {
 	inst := s.cu.instruction(instID)
 	if inst == nil {
 		return
@@ -115,10 +118,18 @@ func (s *SchedulerImpl) recordWaveIssue(wf *Wavefront, instID uint64) {
 
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
-		s.recordVALUIssueCycle(wf, currentCycle)
+		s.recordVALUIssueCycle(wf, readyCycle)
 	case insts.ExeUnitScalar, insts.ExeUnitBranch, insts.ExeUnitSpecial:
 		exec.LastScalarIssueCycle = currentCycle
 		exec.HasScalarIssue = true
+	}
+
+	if isWMMAInst(inst) {
+		exec.LastIssuedWasWMMA = true
+		exec.LastWMMADstReg = operandRegIndex(inst.Dst)
+		exec.LastWMMADstRegCount = operandRegCount(inst.Dst)
+	} else {
+		exec.LastIssuedWasWMMA = false
 	}
 
 	if exec.ActiveClauseLength > 0 {
@@ -155,18 +166,18 @@ func (s *SchedulerImpl) clearClauseState(wf *Wavefront) {
 
 func (s *SchedulerImpl) recordVALUIssueCycle(
 	wf *Wavefront,
-	cycle uint64,
+	readyCycle uint64,
 ) {
 	exec := wf.execution()
-	if exec.RecentVALUIssueCount < len(exec.RecentVALUIssueCycles) {
+	if exec.RecentVALUIssueCount < len(exec.RecentVALUReadyCycles) {
 		exec.RecentVALUIssueCount++
 	}
 
 	for i := exec.RecentVALUIssueCount - 1; i > 0; i-- {
-		exec.RecentVALUIssueCycles[i] = exec.RecentVALUIssueCycles[i-1]
+		exec.RecentVALUReadyCycles[i] = exec.RecentVALUReadyCycles[i-1]
 	}
 
-	exec.RecentVALUIssueCycles[0] = cycle
+	exec.RecentVALUReadyCycles[0] = readyCycle
 }
 
 func (s *SchedulerImpl) decodeDelayALURules(
@@ -203,7 +214,6 @@ func (s *SchedulerImpl) delayALUReadyCycle(
 	depCode int,
 ) (uint64, bool) {
 	exec := wf.execution()
-	latency := uint64(delayALUVectorDependencyLatency)
 
 	switch {
 	case depCode == 0:
@@ -212,13 +222,15 @@ func (s *SchedulerImpl) delayALUReadyCycle(
 		if depCode > exec.RecentVALUIssueCount {
 			return 0, false
 		}
-		return exec.RecentVALUIssueCycles[depCode-1] + latency, true
+		return exec.RecentVALUReadyCycles[depCode-1], true
 	case depCode >= 5 && depCode <= 7:
+		// TRANS32 producers are not distinguished from ordinary VALU
+		// producers yet. The WMMA probe uses VALU_DEP codes.
 		index := depCode - 4
 		if index > exec.RecentVALUIssueCount {
 			return 0, false
 		}
-		return exec.RecentVALUIssueCycles[index-1] + latency, true
+		return exec.RecentVALUReadyCycles[index-1], true
 	case depCode >= 9 && depCode <= 11:
 		if !exec.HasScalarIssue {
 			return 0, false
@@ -249,22 +261,41 @@ func (s *SchedulerImpl) consumeDelayALURules(wf *Wavefront) {
 }
 
 func delayALUInstructionOffset(instSkip int) int {
-	switch instSkip {
-	case 0:
-		return 1
-	case 1:
-		return 2
-	case 2:
-		return 3
-	case 3:
-		return 4
-	case 4:
-		return 5
-	case 5:
-		return 6
-	case 6:
-		return 7
-	default:
-		return 8
+	// INSTSKIP is the number of instructions between s_delay_alu and the
+	// target. SAME (0) targets the next instruction, NEXT (1) the second,
+	// SKIP_1 (2) the third, and so on. Values 6 and 7 are reserved; clamping
+	// to SKIP_4 is the conservative choice.
+	return min(instSkip, 5)
+}
+
+// wmmaCReuse reports whether the next WMMA forwards its accumulator from the
+// immediately preceding WMMA. The pipe forwards the C fragment in place, so the
+// tied Src2 read is not a register-file dependency. An intervening instruction
+// breaks the forwarding edge.
+func wmmaCReuse(exec *wavefront.ExecutionState, next *insts.Inst) bool {
+	if !exec.LastIssuedWasWMMA || !isWMMAInst(next) || next.Src2 == nil {
+		return false
 	}
+
+	return operandRegIndex(next.Src2) == exec.LastWMMADstReg &&
+		operandRegCount(next.Src2) == exec.LastWMMADstRegCount
+}
+
+func operandRegIndex(op *insts.Operand) int {
+	if op == nil || op.Register == nil {
+		return -1
+	}
+
+	return op.Register.RegIndex()
+}
+
+func operandRegCount(op *insts.Operand) int {
+	if op == nil {
+		return 0
+	}
+	if op.RegCount < 1 {
+		return 1
+	}
+
+	return op.RegCount
 }

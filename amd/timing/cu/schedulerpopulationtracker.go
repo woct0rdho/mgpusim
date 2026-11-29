@@ -10,6 +10,7 @@ type SchedulerPopulationTracker struct {
 	totalSamples        uint64
 	cuReadyWaveCycles   uint64
 	cuRunWaveCycles     uint64
+	cuBusyWaveCycles    uint64
 	cuMaxReadyWaves     uint64
 	cuMaxRunningWaves   uint64
 	simdReadyWaveCycle  []uint64
@@ -67,6 +68,9 @@ func (t *SchedulerPopulationTracker) Tick() {
 
 	t.cuReadyWaveCycles += cuReady
 	t.cuRunWaveCycles += cuRunning
+	if cuReady+cuRunning > 0 {
+		t.cuBusyWaveCycles++
+	}
 
 	if cuReady > t.cuMaxReadyWaves {
 		t.cuMaxReadyWaves = cuReady
@@ -90,6 +94,13 @@ func (t *SchedulerPopulationTracker) CUReadyWaveCycles() uint64 {
 // CURunningWaveCycles returns the sum of running waves seen at the CU level.
 func (t *SchedulerPopulationTracker) CURunningWaveCycles() uint64 {
 	return t.cuRunWaveCycles
+}
+
+// CUBusyWaveCycles returns the number of cycles in which at least one wave of
+// the CU was ready or running, the population that hardware reports as
+// SQ_BUSY_CYCLES.
+func (t *SchedulerPopulationTracker) CUBusyWaveCycles() uint64 {
+	return t.cuBusyWaveCycles
 }
 
 // CUMaxReadyWaves returns the maximum number of ready waves seen in a CU tick.

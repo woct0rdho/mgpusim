@@ -2,11 +2,11 @@
 
 ## Status
 
-The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and some of the scheduling, scoreboard, and scratch behavior that is visible at instruction granularity. Precise cycle calibration is deferred: the model does not yet claim accuracy against hardware runtime.
+The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and some of the scheduling, scoreboard, and scratch behavior that is visible at instruction granularity. The register-only WMMA probe is now validated at counter level: deterministic instruction counts are exact and all gated cycle counters pass across base, VALU, chain, and VOPD-off variants. General-kernel cycle calibration remains deferred.
 
 rocprof, RGP, and ATT already provide good gfx1151 coverage at the aggregate and trace level. The reason to build this model is not to reproduce those aggregates, but to represent the internal mechanisms, arbitration, queues, and counterfactuals that the profilers cannot observe directly. The tools are the validation layer. The model is the structural hypothesis.
 
-The current platform is a scaffold, not a calibrated model: its caches, DRAM, MALL, scoreboard, fetch, and issue settings are incomplete (details below). Fixing those structural gaps comes before parameter fitting.
+The current platform is a scaffold outside the validated WMMA path: its caches, DRAM, MALL, fetch, and general issue settings are incomplete (details below). The RDNA3.5 register scoreboard and the WMMA/VALU pipe model are enabled and calibrated by the WMMA probe. Other mechanisms still need their own probes before they are treated as calibrated.
 
 This document replaces an earlier design that wrapped every timing knob in a nested `cu.TimingSpec` profile. That refactor was dropped in favor of the upstream Akita v5 layout: one flat, serializable `cu.Spec` per compute unit and per-architecture geometry in `amd/arch`.
 
@@ -18,7 +18,7 @@ The implemented mechanisms are causal and documented by the ISA:
 - named special instructions (`s_waitcnt_depctr`, `s_clause`, `s_delay_alu`,
   `s_setprio`, `buffer_gl0_inv`)
 - scoreboard hazards on EXEC, SCC, and VCC
-- WMMA execution occupancy
+- asynchronous WMMA/VALU pipe execution with C-reuse forwarding
 - private-segment (scratch) address formation and completion
 - narrow FLAT load writeback and wide buffer-access coalescing
 
@@ -73,7 +73,7 @@ These tools still do not expose the per-cycle scheduler candidate set, operand-c
 
 The command processor observes the same geometry through the CU dispatcher view, so work-group residency uses the RDNA 3.5 rules instead of GCN3 defaults.
 
-The hardware target that the platform should converge to has, per AMD's GPU specifications and the RDNA 3.5 ISA: 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, and a 32 MiB MALL at the coherent stations, fed by a 256-bit LPDDR5X-8000 memory system. The current platform is not there yet: it uses an ideal 100-cycle DRAM with no MALL, has no explicit 256 KiB GL1, leaves the L1V at a default 16 KiB/20-cycle bank latency, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. Those are structural gaps, not calibrated values.
+The hardware target that the platform should converge to has, per AMD's GPU specifications and the RDNA 3.5 ISA: 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, and a 32 MiB MALL at the coherent stations, fed by a 256-bit LPDDR5X-8000 memory system. The current platform is not there yet: it uses an ideal 100-cycle DRAM with no MALL, has no explicit 256 KiB GL1, leaves the L1V at a default 16 KiB/20-cycle bank latency, and does not enable block fetch, prefetch, issue rotation, or issue overlap for gfx1151. The register scoreboard and WMMA/VALU pipe model are enabled. The remaining gaps are structural, not calibrated values.
 
 The LDS bank layout needs particular care. The ISA describes 128 KiB per WGP as 64 banks of 512x32-bit two-port RAMs, split into two 32-bank sets that each serve a pair of SIMD32s. ROCm Compute Profiler's gfx1151 SoC file reports 32 banks per CU, which matches one partition. A model that flattens this to a single 32-bank array will mispredict conflict and capacity behavior.
 
@@ -93,7 +93,7 @@ The scheduler executes, by name:
 - `s_endpgm`, `s_barrier`, and `s_waitcnt` with the upstream semantics
 - `s_waitcnt_depctr`: a wait whose counters name only `VA_VDST` stalls until the scoreboard reports no busy VGPR, then drains for three cycles. The other dependency counters are treated as satisfied because vector-memory dependencies are covered by `s_waitcnt`. This is a known gap: LLVM's `AMDGPUWaitSGPRHazards` inserts waits on `va_sdst`, `va_vcc`, and `sa_sdst` for VALU-to-SGPR/VCC producers such as `v_readfirstlane_b32` and `v_cmp`, which the Feather kernels execute before scalar branches and `saveexec`, so those forwarding paths have real latencies that still have to be measured.
 - `s_clause`: bits `[5:0]` of the immediate encode a clause length of 2 to 63 instructions. The clause locks issuing to one execution unit and gives the clause-owning wave priority over the rest of the pools.
-- `s_delay_alu`: the immediate names VALU and scalar issue slots. VALU dependencies 1 to 7 resolve five cycles after the named recent VALU issue. Scalar dependencies 9 to 11 resolve 1 to 3 cycles after the last scalar issue. Rules apply to the next instruction and, through the skip field, to later instructions in the stream.
+- `s_delay_alu`: the immediate names VALU and scalar issue slots. `instid0` targets the next instruction and `instid1` targets the instruction `instskip` positions later (`SAME` = the next instruction, `NEXT` = the second, `SKIP_1` = the third). VALU dependencies 1 to 7 use the producer's actual completion cycle: five cycles for an ordinary VALU and the assigned WMMA pipe completion for a WMMA. Scalar dependencies 9 to 11 resolve 1 to 3 cycles after the last scalar issue.
 - `s_setprio`: bits `[1:0]` of the immediate set the wave's user priority. When issue rotation is disabled for gfx1151, the arbiter prefers the highest-priority ready wave of each execution-unit type.
 - `buffer_gl0_inv`: completes without side effects.
 
@@ -101,13 +101,13 @@ The attention target makes three further scheduler behaviors important, but they
 
 ### Scoreboard
 
-The scoreboard tracks EXEC as an implicit destination of the `saveexec` family and of branches that read it. Instructions that read SCC, VCC, or EXEC wait for the corresponding producer latency. `AnyVGPRBusy` exposes the aggregate busy state that `s_waitcnt_depctr` needs. WMMA destinations are marked busy for the 32-cycle execution latency and VOPD destinations for one cycle, instead of the generic four-cycle VALU latency.
+The scoreboard tracks EXEC as an implicit destination of the `saveexec` family and of branches that read it. Instructions that read SCC, VCC, or EXEC wait for the corresponding producer latency. `AnyVGPRBusy` exposes the aggregate busy state that `s_waitcnt_depctr` needs. RDNA3.5 ordinary VALU destinations are busy for five cycles and scalar destinations for one. A WMMA destination is busy until its assigned FIFO completion, except on an adjacent C-reuse edge, where the accumulator is forwarded in the pipe. A VOPD uses the same five-cycle result latency as other VALU instructions.
 
 ### WMMA issue, VMEM staging, and LDS fragments
 
-WMMA executes on the VALU. In the register-only dual-wave probe, the measured aggregate cost was about 32.8-33.6 cycles per WMMA per SIMD from one to eight waves per SIMD, close to the nominal 32-cycle occupancy. That does not validate 32 cycles as a latency: per-wave WMMA latency and the cost of interleaved VALU both depend on waves per SIMD. A register-only `--valu` variant showed a marginal cost of about 0.7 cycles per independent add at one wave and 2.9 at four. Its dependent-chain variant costs about 1.0 and 5.5. The model gives RDNA3.5 non-WMMA VALU one-cycle independent throughput and VOPD one issue slot, with no true co-issue. High-wave independent and chain cases are within a few percent. One-wave VALU-heavy cases remain conservative.
+WMMA executes on the VALU but completes asynchronously. ATT shows one cycle of issue/execution and a per-SIMD FIFO with four entries. A single wave sees a 34-cycle pipe latency. Four waves reach a 33.33-cycle initiation interval. Adjacent WMMAs into the same accumulator forward C and can enter the pipe back-to-back. The model matches the base, VALU, dependent-chain, and VOPD-off variants at one and four waves per SIMD: deterministic instruction counts are exact and all gated cycle counters lie inside the hardware range plus the model's event granularity. Interleaved VALU work charges the shared pipe 1.5 cycles per instruction, which reproduces the high-wave marginal cost.
 
-The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest brought the register-only model within about 4% at two to eight waves per SIMD and grid 20. The RDNA3.5 model now needs a separate VALU co-issue probe. The aggregate WMMA constant is a useful prior, not a calibrated latency model.
+The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest fixed that structural error. The fixed 32-cycle WMMA occupancy was then replaced by the FIFO, C-reuse, scoreboard, and corrected `s_delay_alu` model described in `wmma-dualwave-scheduler.md`.
 
 VMEM staging is a first-class resource. Attention-shaped evidence shows a per-CU issue port and a shallow per-wave in-flight tracker, neither of which is modeled explicitly today. The shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 is a candidate explanation for cross-wave coupling, but its scope must come from placement and attention-shaped probes, not from a load-only threshold.
 

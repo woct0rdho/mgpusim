@@ -26,7 +26,7 @@ Use small kernels that isolate one hardware property at a time. Each probe must 
 
 Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
 - `placement-probe.md`: first. The 4/8-wave and CU/WGP matrix is complete and is the placement regression baseline.
-- `wmma-dualwave-scheduler.md`: WMMA baseline. The register-only aggregate fit is within about 3% at 2-8 waves per SIMD after fixing the shared vector-decoder queue. The current dependent chain covers chain and occupancy. The `--valu` variant covers independent-add interleaving. Add independent-accumulator and fetch-focused probes next. Use a fixed 1500 MHz clock and measure WMMA latency separately from aggregate throughput.
+- `wmma-dualwave-scheduler.md`: WMMA baseline. The register-only probe now has exact deterministic instruction counts and all gated cycle counters pass across base, VALU, chain, and VOPD-off variants at one and four waves per SIMD. The model uses a per-SIMD WMMA FIFO with C-reuse forwarding, a shared VALU pipe charge, result latency, and corrected `s_delay_alu` offsets and producer latencies. The current dependent chain covers chain and occupancy. The `--valu` variant covers independent-add interleaving. Add independent-accumulator and fetch-focused probes next.
 - `load-use-delay-probe.md`: global load completion. Extend with counted `vmcnt` depth and the per-wave in-flight knee.
 - `load-wmma-dualwave-scheduler.md`: overlap baseline. Extend with LDS-fed WMMA fragments, the per-CU VMEM issue port, barrier/de-phasing, priority, clause, and `s_sleep`/`s_wakeup` variants.
 - `overload-latch-probe.md`: diagnostic for phase-transition latching. Its synthetic load-only threshold did not reproduce in attention-shaped staging, so it is not a universal gate.
@@ -64,7 +64,7 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
   - 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair)
   - 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, 32 MiB MALL
   - 256-bit LPDDR5X-8000, shared with the CPU
-  - WMMA runs on the VALU. The register-only probe measures about 32.8-33.6 cycles per WMMA per SIMD, so the model uses 32 as an aggregate prior. RDNA3.5 non-WMMA VALU uses one-cycle independent throughput and VOPD one issue slot. True WMMA/VALU co-issue and dependency latency still need a probe.
+  - WMMA runs on the VALU. ATT shows one cycle of issue/execution, a single-wave pipe latency of 34 cycles, a four-wave initiation interval of 33.33 cycles, four in-flight WMMA entries, and C-reuse forwarding for adjacent accumulators. Non-WMMA VALU results take five cycles and charge the shared pipe 1.5 cycles per instruction. The model matches the counter matrix in `wmma-dualwave-scheduler.md`.
 - Target frequency and power: 1.5 GHz base, 2.9 GHz boost. APU power modes and CPU/GPU sharing make clocks workload-dependent, so record clock/power telemetry or normalize to cycles.
 - Current model caveat: the timing platform represents the 20 WGPs as 20 one-CU shader arrays. It currently uses a 2 MiB L2 with 128 B lines but an ideal 100-cycle DRAM, no MALL, no explicit 256 KiB GL1, a default 16 KiB/20-cycle L1V, no per-CU VMEM issue port or per-wave in-flight tracker, and no scoreboard, block-fetch, prefetch, or issue configuration for gfx1151. Those values are placeholders, not hardware calibration.
 - Primary FP16 milestone source:
@@ -133,7 +133,7 @@ Functional correctness is now the regression baseline. Timing changes must not w
 - Selected CU geometry per architecture with `cu.SpecForArchitecture`.
 - Added a gfx1151 platform that models one logical timing CU per WGP.
 - Added name-based scheduler execution for `s_waitcnt_depctr`, `s_clause`, `s_delay_alu`, `s_setprio`, and `buffer_gl0_inv`, including clause locking and user priority.
-- Added EXEC, SCC, and VCC hazards to the scoreboard and a 32-cycle WMMA occupancy.
+- Added EXEC, SCC, and VCC hazards to the scoreboard, RDNA3.5 result latencies, and the asynchronous WMMA/VALU pipe model. The earlier 32-cycle WMMA occupancy is removed.
 - Added wave32 EXEC masking, scratch allocation and execution, narrow-load writeback, and wide buffer-access coalescing.
 - Added wavefront-state, front-end, and scheduler-population diagnostics plus a recorded per-CU specification.
 - Dropped the branch's probe-fitted VMEM, peer-wave, and load-use constants. They pinned mechanisms that the upstream timing model replaced.

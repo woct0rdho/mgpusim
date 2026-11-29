@@ -176,6 +176,21 @@ func destination(inst *insts.Inst) *insts.Operand {
 
 // HasHazard checks if any source operand reads a register that is still busy.
 func (s *Scoreboard) HasHazard(inst *insts.Inst) bool {
+	return s.hasHazard(inst, nil)
+}
+
+// HasHazardWithCReuse checks the same hazards as HasHazard, but when the
+// current WMMA forwards its accumulator from the preceding WMMA, its tied C
+// operand (Src2) is not a register-file dependency.
+func (s *Scoreboard) HasHazardWithCReuse(inst *insts.Inst, cReuse bool) bool {
+	if !cReuse {
+		return s.HasHazard(inst)
+	}
+
+	return s.hasHazard(inst, inst.Src2)
+}
+
+func (s *Scoreboard) hasHazard(inst *insts.Inst, skip *insts.Operand) bool {
 	data := inst.Data
 	if isFLATLoad(inst) {
 		data = nil
@@ -186,6 +201,10 @@ func (s *Scoreboard) HasHazard(inst *insts.Inst) bool {
 	}
 
 	for _, op := range operands {
+		if op == nil || op == skip {
+			continue
+		}
+
 		if s.operandHasHazard(op) {
 			return true
 		}
@@ -304,7 +323,7 @@ func isScalarALU(inst *insts.Inst) bool {
 // scoreboard; handled by s_waitcnt).
 func scoreboardLatency(inst *insts.Inst, uniformVALUCycles bool) int {
 	if isWMMAInst(inst) {
-		return wmmaExecutionCycles
+		return wmmaPipeInterval
 	}
 	if isVOPDInst(inst) {
 		return vopdExecutionCycles
@@ -322,6 +341,32 @@ func scoreboardLatency(inst *insts.Inst, uniformVALUCycles bool) int {
 		return 3
 	default:
 		return 0 // LDS/VMem/Special - don't track
+	}
+}
+
+// rdna35ScoreboardLatency returns the RDNA3.5 result latency used by the
+// scoreboard. WMMA completion is normally supplied by the SIMD's WMMA pipe;
+// this value is only the fallback for a WMMA not admitted through that path.
+func rdna35ScoreboardLatency(inst *insts.Inst) int {
+	if inst == nil {
+		return 0
+	}
+	if isWMMAInst(inst) {
+		return wmmaPipeInterval
+	}
+	if isVOPDInst(inst) {
+		return valuResultLatency
+	}
+
+	switch inst.ExeUnit {
+	case insts.ExeUnitVALU:
+		return valuResultLatency
+	case insts.ExeUnitScalar:
+		return saluResultLatency
+	case insts.ExeUnitBranch:
+		return 3
+	default:
+		return 0
 	}
 }
 

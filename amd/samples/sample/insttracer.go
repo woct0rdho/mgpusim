@@ -12,6 +12,7 @@ type instTracer struct {
 	count     uint64
 	simdCount uint64
 	maxCount  uint64
+	byType    map[string]uint64
 
 	// Count only instructions whose start this reporter observed, including after restore.
 	inflightInst map[uint64]struct{}
@@ -21,6 +22,7 @@ type instTracer struct {
 func newInstTracer() *instTracer {
 	t := &instTracer{
 		inflightInst: make(map[uint64]struct{}),
+		byType:       map[string]uint64{},
 	}
 	return t
 }
@@ -31,6 +33,7 @@ func newInstStopper(maxInst uint64) *instTracer {
 	t := &instTracer{
 		maxCount:     maxInst,
 		inflightInst: make(map[uint64]struct{}),
+		byType:       map[string]uint64{},
 	}
 	return t
 }
@@ -52,6 +55,7 @@ func (t *instTracer) TaskEnded(task tasks.Task) {
 	if task.What == "VALU" {
 		t.simdCount++
 	}
+	t.byType[instructionTaskType(task)]++
 
 	delete(t.inflightInst, task.ID)
 
@@ -60,4 +64,26 @@ func (t *instTracer) TaskEnded(task tasks.Task) {
 	if t.maxCount > 0 && t.count >= t.maxCount {
 		atexit.Exit(0)
 	}
+}
+
+// instructionTaskType maps an instruction task to the hardware instruction
+// class it belongs to. Scalar memory is issued by the scalar unit but is not a
+// SALU instruction: SQ_INSTS_SALU excludes SMEM. The task detail records the
+// decoded format so the counter can keep the two apart.
+func instructionTaskType(task tasks.Task) string {
+	if task.What != "Scalar" {
+		return task.What
+	}
+
+	detail, ok := task.Detail.(map[string]interface{})
+	if !ok {
+		return task.What
+	}
+
+	format, ok := detail["format"].(string)
+	if !ok || format != "smem" {
+		return task.What
+	}
+
+	return "SMEM"
 }

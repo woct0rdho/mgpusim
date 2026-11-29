@@ -8,6 +8,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 // A SIMDUnit performs branch operations
@@ -75,10 +76,14 @@ func (u *SIMDUnit) IsIdle() bool {
 func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	cycleLeft := 64 / u.NumSinglePrecisionUnit
 	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
-		// RDNA3.5 issues one VALU operation per SIMD per cycle. The four-cycle
-		// value is the dependency latency used by the GCN3 model, not the
-		// independent-instruction throughput.
+		// RDNA3.5 issues one VALU instruction per SIMD per cycle, with fast
+		// VALU taking one cycle and VOPD or slow VALU taking two. The
+		// four-cycle value is the dependency latency used by the GCN3 model,
+		// not the independent-instruction throughput.
 		cycleLeft = 1
+		if wave.Inst().ExeUnit == insts.ExeUnitVALU {
+			cycleLeft = valuIssueCycles(wave.Inst())
+		}
 	}
 	if !u.uniformCycles && strings.Contains(wave.Inst().InstName, "f64") {
 		cycleLeft = 64 / (u.NumSinglePrecisionUnit / 2)
@@ -88,6 +93,11 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	}
 	if isVOPDInst(wave.Inst()) {
 		cycleLeft = vopdExecutionCycles
+	}
+
+	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		wave.Inst().ExeUnit == insts.ExeUnitVALU && !isWMMAInst(wave.Inst()) {
+		u.chargeVALU(u.currentCycle())
 	}
 
 	if u.scoreboardEnabled {
@@ -104,6 +114,123 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	u.state().Exec = u.cu.useWave(wave)
 	u.state().Cycles = cycleLeft
 	u.state().Task = u.logPipelineTaskStart(u.cu.wave(u.state().Exec).InstID())
+}
+
+// canAcceptWMMA reports whether the SIMD's WMMA pipe has room for another
+// instruction at the given cycle.
+func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
+	u.pruneWMMACompletions(now)
+	return len(u.state().WMMACompletions) < wmmaPipeDepth
+}
+
+// reserveWMMA admits a WMMA from a wave to the pipe and returns the cycle at
+// which its result becomes available. The pipe is a FIFO. One wave's stream
+// sees the pipe latency; interleaving several waves reaches the initiation
+// interval, one cycle shorter on average. That models both the single-wave
+// latency measured by ATT and the four-wave throughput.
+func (u *SIMDUnit) reserveWMMA(now uint64, wave waveHandle) (uint64, bool) {
+	if !u.canAcceptWMMA(now) {
+		return 0, false
+	}
+
+	base := now
+	if u.state().WMMAPipeReady > base {
+		base = u.state().WMMAPipeReady
+	}
+
+	completions := u.state().WMMACompletions
+	if len(completions) > 0 {
+		last := completions[len(completions)-1]
+		if last > base {
+			base = last
+		}
+	}
+
+	multiWave := false
+	for _, owner := range u.state().WMMAWaves {
+		if owner != wave {
+			multiWave = true
+			break
+		}
+	}
+
+	interval := uint64(wmmaPipeInterval)
+	if multiWave {
+		if u.state().WMMAPipeSequence%3 == 0 {
+			interval++
+		}
+	} else {
+		interval = wmmaSingleWaveInterval
+	}
+	u.state().WMMAPipeSequence++
+
+	completion := base + interval
+	u.state().WMMACompletions = append(completions, completion)
+	u.state().WMMAWaves = append(u.state().WMMAWaves, wave)
+	u.state().WMMAPipeReady = completion
+
+	return completion, true
+}
+
+// chargeVALU adds the issue cost of a non-WMMA VALU instruction to the shared
+// SIMD pipe. Every VALU instruction charges one and a half cycles, kept in
+// quarter-cycle units. Every WMMA in flight slips by the whole-cycle part of
+// the charge, so interleaved VALU work extends the WMMA stream by the observed
+// marginal cost. When the pipe is idle the charge is absorbed by the idle
+// interval.
+func (u *SIMDUnit) chargeVALU(now uint64) {
+	u.pruneWMMACompletions(now)
+
+	completions := u.state().WMMACompletions
+	if len(completions) == 0 && u.state().WMMAPipeReady <= now {
+		u.state().WMMAPipeDebt = 0
+		return
+	}
+
+	units := 6
+
+	debt := u.state().WMMAPipeDebt + units
+	cycles := uint64(debt / 4)
+	debt %= 4
+
+	if cycles > 0 {
+		for i := range completions {
+			completions[i] += cycles
+		}
+		if u.state().WMMAPipeReady > now {
+			u.state().WMMAPipeReady += cycles
+		}
+	}
+
+	u.state().WMMAPipeDebt = debt
+}
+
+func (u *SIMDUnit) pruneWMMACompletions(now uint64) {
+	completions := u.state().WMMACompletions
+	n := 0
+	for n < len(completions) && completions[n] <= now {
+		n++
+	}
+
+	if n > 0 {
+		u.state().WMMACompletions = completions[n:]
+		u.state().WMMAWaves = u.state().WMMAWaves[n:]
+	}
+}
+
+func (u *SIMDUnit) currentCycle() uint64 {
+	return u.cu.comp.Spec.Freq.Cycle(u.cu.CurrentTime())
+}
+
+// simdUnit returns the typed SIMD unit at an index. The compute unit stores
+// its subcomponents as interfaces for checkpointable construction orders.
+func (cu *ComputeUnit) simdUnit(index int) *SIMDUnit {
+	u, ok := cu.SIMDUnit[index].(*SIMDUnit)
+	if !ok {
+		panic("cu: SIMD slot does not hold a SIMD unit")
+	}
+
+	return u
 }
 
 // Run executes three pipeline stages that are controlled by the SIMDUnit
