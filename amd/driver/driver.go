@@ -171,6 +171,7 @@ func (m *executionMW) launch(e *Execution) {
 			Preload:       cmd.Packets[i].Preload,
 			PacketAddress: uint64(cmd.PacketAddresses[i]),
 			CodeRanges:    m.codeRanges(pid, cmd.Packets[i].Packet.KernelObject, uint64(len(cmd.Code.Data))),
+			WavefrontSize: r.DeviceWavefrontSize(gpu),
 		}
 		if cmd.AQLIndex != 0 {
 			r.PublishPacket(e.Queue, *cmd)

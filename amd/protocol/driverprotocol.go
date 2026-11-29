@@ -35,6 +35,9 @@ type LaunchKernelReq struct {
 	// image, one for each run of physically contiguous pages. Pages that are
 	// not mapped are left out.
 	CodeRanges []memcontrolprotocol.AddressRange
+
+	// WavefrontSize is the launch's wave size (64 for GCN3/CDNA3).
+	WavefrontSize int
 }
 
 // LaunchKernelRsp is the response that is sent by the GPU to the driver when
