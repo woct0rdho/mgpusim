@@ -45,7 +45,7 @@ AMD's GPU specifications table and the RDNA 3.5 ISA give the following gfx1151 v
 
 RDNA 3.5 keeps the RDNA 3 SIMD. AMD's Strix Point material lists the changes outside the execution core: texture sampler rate, point-sampling acceleration, interpolation and comparison rate doubling, raster sub-batching, LPDDR5-aware memory management, and compression. Execution-core microbenchmarks measured on gfx1100 therefore transfer to gfx1151. Memory-subsystem measurements do not.
 
-Current model gap: the gfx1151 platform in this repository uses a 2 MiB L2, 16 memory banks, 64-byte lines, and an ideal 100-cycle DRAM with no MALL. It has no explicit 256 KiB GL1, leaves the L1V at a default 16 KiB/20-cycle bank latency, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. These are scaffolding values, not hardware calibration.
+Current model gap: the gfx1151 platform in this repository uses a 2 MiB L2, 16 memory banks, 128-byte lines, and an ideal 100-cycle DRAM with no MALL. It has no explicit 256 KiB GL1, leaves the L1V at a default 16 KiB/20-cycle bank latency, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. These are scaffolding values, not hardware calibration.
 
 ## What rocprof/RGP/ATT provide and what they do not
 

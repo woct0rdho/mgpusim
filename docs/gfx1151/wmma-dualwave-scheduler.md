@@ -48,7 +48,7 @@ The simulator used the same kernel with `repeat-groups=1024`. The hardware cycle
 | 1024 | 8 | 2099.5 | 2052.8 | -2.2% |
 | 20 x `wg=256` | 2 | 539.9 | 516.3 | -4.4% |
 
-The earlier model was 54% and 114% too slow at four and eight waves. The dominant error was not the 32-cycle WMMA occupancy or the 64-byte fetch line. It was the CU's single shared vector decoder queue: a four-entry FIFO fed all four SIMDs. Four WMMAs of one SIMD could fill the queue, so other SIMDs' prologue VOPDs waited for many WMMA slots. The per-CU metrics showed this directly: `WavefrontState.issue_wait_vopd` grew to 51,551 wave-cycles at four waves and 742,957 at eight, while the hardware is governed by per-SIMD issue.
+The earlier model was 54% and 114% too slow at four and eight waves. The dominant error was not the 32-cycle WMMA occupancy or the instruction-fetch line. It was the CU's single shared vector decoder queue: a four-entry FIFO fed all four SIMDs. Four WMMAs of one SIMD could fill the queue, so other SIMDs' prologue VOPDs waited for many WMMA slots. The per-CU metrics showed this directly: `WavefrontState.issue_wait_vopd` grew to 51,551 wave-cycles at four waves and 742,957 at eight, while the hardware is governed by per-SIMD issue.
 
 The model now limits the vector decoder to one queued instruction per SIMD and the issue arbiter serves the wavefront that has waited longest since its last issue, rather than always the oldest wavefront in a pool. With those two changes, the register-only WMMA probe is within about 4% at two to eight waves per SIMD and grid 20. The remaining +8.7% at one wave per SIMD is a prologue/startup and fixed-instruction effect, not a WMMA occupancy error. This is still an aggregate calibration: it does not yet model WMMA/VALU co-issue.
 
@@ -81,11 +81,11 @@ The independent VOPD variant has four instructions per group. The chain and VOPD
 | `s_delay_alu` | VALU dependencies resolve five cycles after issue | A conservative rule, not a gfx1151 calibration. The compiler emits it around the WMMA loop. The current 32-cycle SIMD occupancy hides it. |
 | `s_waitcnt_depctr` | Three-cycle drain | Unverified. Not exercised by this kernel. |
 | Branch / scalar | Three-cycle branch pipeline. Scalar unit scaffolding | Not independently calibrated. The loop's taken branch is important for fetch. |
-| Instruction fetch | 64-byte fetch lines, one demand fetch at a time, no prefetch or block fetch. Taken branch clears the wave's instruction buffer | Structural mismatch remains: hardware/LLVM evidence says 128-byte instruction lines. A temporary 128-byte fetch and L1-line model changed this probe by less than 0.1%, so it is not the limiting mechanism here. A dedicated WMMA-free fetch/loop probe is still needed for larger kernels. |
+| Instruction fetch | 128-byte RDNA3.5 fetch and L1 lines. One demand fetch at a time, no prefetch or block fetch. Taken branch clears the wave's instruction buffer | Enabling 128-byte lines changed this probe by less than 0.1%. The remaining fetch wait is instruction-memory latency/L0I behavior, not line count. A WMMA-free fetch/loop probe is still needed for larger kernels. |
 | Clauses / priority | Clause locking and user priority are modeled | The WMMA loop does not use clauses. Untested by this probe. |
 | WGP-wide WMMA contention | No cross-WGP mechanism | The grid-20 result matches grid-1, so this probe gives no evidence for one. |
 
-The fixed 32-cycle value is not obviously spurious for aggregate throughput of this specific chain. The decoder queue was a real model bug and is fixed. A 128-byte fetch-line trial did not move this probe, so the remaining unsupported parts are true WMMA/VALU co-issue and dependency latency, the two-operation VOPD execution model, and the unmodeled `s_delay_alu`/branch details.
+The fixed 32-cycle value is not obviously spurious for aggregate throughput of this specific chain. The decoder queue was a real model bug and is fixed. The 128-byte fetch-line model did not move this probe, so the remaining unsupported parts are true WMMA/VALU co-issue and dependency latency, the two-operation VOPD execution model, the one-wave instruction-memory/L0I latency, and the unmodeled `s_delay_alu`/branch details.
 
 ## Measurement Protocol
 
@@ -127,7 +127,7 @@ The wavewait `~/tmp/mgpusim/wavewait/probes/gap_wmma.s` is a useful template for
 - RDNA3.5 non-WMMA VALU now uses one-cycle independent throughput and VOPD one issue slot. This brings the independent and dependent-chain high-wave cases within a few percent. One-wave VALU-heavy cases remain conservative because true co-issue is absent.
 - The VOPD-off, dependent-chain, and independent VOPD variants are implemented. Refine the residual wave-dependent VALU issue/occupancy behavior before relying on one-wave mixed-kernel predictions. Do not use the gfx942 `IssueRotation` or fast-VALU rules as gfx1151 evidence.
 - WMMA scoreboard latency is fixed to the 32-cycle execution latency and one-cycle VOPD latency. A full scoreboard-enabled calibration still needs a dependency probe.
-- A temporary 128-byte fetch-line/L1-line model did not move this probe, so the 64-byte fetch model remains a documented structural mismatch for larger kernels. Add a WMMA-free fetch/loop probe before changing it globally.
+- RDNA3.5 now uses 128-byte fetch and L1 lines. This did not move the WMMA probe. Add a WMMA-free fetch/loop probe to calibrate the remaining instruction-memory latency/L0I behavior for larger kernels.
 - Keep `s_delay_alu`, `s_waitcnt_depctr`, clause, and priority behavior out of the WMMA calibration until their own probes exist. They are currently hidden or untested.
 - Validate against instruction counts, wave-state distributions, `SQ_WAIT_INST_VALU`, `SQ_WAIT_IFETCH`, `SQ_INSTS_*`, and ATT issue intervals, not only elapsed time.
 
@@ -165,6 +165,6 @@ The warmup must cover the SCLK ramp. The reported clock should be stable near 15
 
 - Extend the current dependent chain with independent-accumulator and ratio variants. The current kernel already covers the occupancy and aggregate cases.
 - Refine the residual wave-dependent VALU issue/occupancy behavior. The VOPD-off, chain, and independent variants are now available.
-- Add a WMMA-free fetch/branch probe and calibrate the 64-byte versus 128-byte behavior before applying the model to larger kernels.
+- Add a WMMA-free fetch/branch probe to calibrate the remaining L0I/instruction-memory latency and branch redirect before applying the model to larger kernels.
 - Replace the fixed WMMA latency only after the chain and occupancy probes separate latency from aggregate throughput.
 - Use the calibrated WMMA aggregate path as an input to the FP16 matrix multiplication milestone.
