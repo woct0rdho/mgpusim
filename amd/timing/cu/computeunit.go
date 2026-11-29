@@ -46,6 +46,11 @@ type ComputeUnit struct {
 	SRegFile         RegisterFile
 	VRegFile         []RegisterFile
 
+	// Optional calibration diagnostics, sampled every tick.
+	WavefrontStateTracker      *WavefrontStateTracker
+	FrontendStateTracker       *FrontendStateTracker
+	SchedulerPopulationTracker *SchedulerPopulationTracker
+
 	// Port instances, resolved lazily from the component (ports are assigned
 	// externally after Build). Tests may set these fields directly.
 	ToACE     messaging.Port
@@ -111,6 +116,16 @@ func (cu *ComputeUnit) Tick() bool {
 	madeProgress := cu.completeSampledWaves()
 	if madeProgress {
 		cu.retireGroups()
+	}
+
+	if cu.WavefrontStateTracker != nil {
+		cu.WavefrontStateTracker.Tick()
+	}
+	if cu.SchedulerPopulationTracker != nil {
+		cu.SchedulerPopulationTracker.Tick()
+	}
+	if cu.FrontendStateTracker != nil {
+		cu.FrontendStateTracker.Tick()
 	}
 
 	madeProgress = cu.runPipeline() || madeProgress
@@ -371,6 +386,10 @@ func (cu *ComputeUnit) handleFetchReturn(
 	used := cu.continuesInstBuffer(wf, info)
 	if used {
 		wf.execution().InstBuffer = append(wf.execution().InstBuffer, rsp.Payload.(memprotocol.DataReadyRsp).Data...)
+		if cu.FrontendStateTracker != nil {
+			cu.FrontendStateTracker.RecordFetchedBytes(
+				len(rsp.Payload.(memprotocol.DataReadyRsp).Data))
+		}
 	}
 
 	wf.execution().IsFetching = cu.hasOutstandingFetch(info.WF)
@@ -577,19 +596,11 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 		access.Reg = insts.Regs[laneInfo.Register]
 		access.RegCount = laneInfo.Count
 		access.LaneID = laneInfo.Lane
-		if inst.FormatType == insts.FLAT && inst.Opcode == 16 { // FLAT_LOAD_UBYTE
-			access.Data = insts.Uint32ToBytes(uint32(rsp.Payload.(memprotocol.DataReadyRsp).Data[offset]))
-		} else if inst.FormatType == insts.FLAT && inst.Opcode == 18 {
-			access.Data = insts.Uint32ToBytes(uint32(rsp.Payload.(memprotocol.DataReadyRsp).Data[offset]))
-		} else {
-			end := offset + uint64(4*laneInfo.Count)
-			if end > uint64(len(rsp.Payload.(memprotocol.DataReadyRsp).Data)) {
-				end = uint64(len(rsp.Payload.(memprotocol.DataReadyRsp).Data))
-				if offset >= end {
-					continue
-				}
-			}
-			access.Data = rsp.Payload.(memprotocol.DataReadyRsp).Data[offset:end]
+		access.Data = vectorLoadData(
+			inst, rsp.Payload.(memprotocol.DataReadyRsp).Data,
+			offset, laneInfo.Count)
+		if access.Data == nil {
+			continue
 		}
 		cu.VRegFile[wf.execution().SIMDID].Write(access)
 	}
@@ -882,4 +893,36 @@ func (cu *ComputeUnit) sendWGCompletionMessage(
 	cu.acePort().Send(msg)
 
 	return true
+}
+
+// vectorLoadData extracts one lane's loaded data from a response, widening the
+// narrow FLAT loads to a full dword.
+func vectorLoadData(
+	inst *insts.Inst,
+	data []byte,
+	offset uint64,
+	regCount int,
+) []byte {
+	if inst.FormatType == insts.FLAT && inst.InstName == "flat_load_ubyte" {
+		return insts.Uint32ToBytes(uint32(data[offset]))
+	}
+
+	if inst.FormatType == insts.FLAT && inst.InstName == "flat_load_ushort" {
+		lo := uint32(data[offset])
+		hi := uint32(0)
+		if offset+1 < uint64(len(data)) {
+			hi = uint32(data[offset+1])
+		}
+		return insts.Uint32ToBytes(lo | hi<<8)
+	}
+
+	end := offset + uint64(4*regCount)
+	if end > uint64(len(data)) {
+		end = uint64(len(data))
+		if offset >= end {
+			return nil
+		}
+	}
+
+	return data[offset:end]
 }

@@ -38,6 +38,10 @@ func (wf *Wavefront) state() *WaveState {
 	return s
 }
 func (wf *Wavefront) execution() *wavefront.ExecutionState { return &wf.state().Execution }
+
+// LaneCount returns the number of lanes of the wavefront.
+func (wf *Wavefront) LaneCount() int { return wf.raw().LaneCount() }
+
 func (wf *Wavefront) raw() *kernels.WavefrontValue {
 	s := wf.state()
 	return &wf.cu.comp.State.Groups[s.Group].Raw.Wavefronts[s.Index]

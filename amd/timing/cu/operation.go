@@ -60,7 +60,19 @@ func (wf *operationWave) EXEC() uint64 {
 
 // SetEXEC sets the exec mask
 func (wf *operationWave) SetEXEC(v uint64) {
-	wf.value.EXEC = v
+	wf.value.EXEC = v & wf.execLaneMask()
+}
+
+func (wf *operationWave) execLaneMask() uint64 {
+	laneCount := 64
+	if wf.view != nil && wf.view.raw() != nil {
+		laneCount = wf.view.raw().LaneCount()
+	}
+	if laneCount <= 0 || laneCount >= 64 {
+		return ^uint64(0)
+	}
+
+	return (uint64(1) << laneCount) - 1
 }
 
 // VCC returns the vector condition code

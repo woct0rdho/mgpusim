@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
@@ -108,6 +109,7 @@ func (cu *ComputeUnit) newGroup(raw *kernels.WorkGroup, req messaging.Msg) *Work
 		value.Execution.SampleFinishTime = w.FinishTime
 		value.Execution.PID = req.Payload.(protocol.MapWGReq).PID
 		value.Execution.InstBuffer = make([]byte, 0, 256)
+		value.Execution.Scratch = cu.allocateScratch(w, raw)
 		cu.allocateWave(group, i, value)
 	}
 	return group
@@ -210,4 +212,29 @@ func (cu *ComputeUnit) retireGroup(index int) {
 		cu.releaseInstruction(next)
 	}
 	*group = WorkGroupState{}
+}
+
+// allocateScratch sizes the private segment of a wavefront from the dispatch
+// packet and the instructions that address it.
+func (cu *ComputeUnit) allocateScratch(
+	w *kernels.Wavefront,
+	wg *kernels.WorkGroup,
+) []byte {
+	co := wg.CodeObject
+	if co == nil {
+		return nil
+	}
+
+	privateSegmentSize := wg.Packet.PrivateSegmentSize
+	if privateSegmentSize == 0 {
+		privateSegmentSize = co.PrivateSegmentByteSize
+	}
+	privateSegmentSize = emu.RequiredScratchBytesPerLane(
+		cu.Decoder, co, privateSegmentSize)
+	if privateSegmentSize == 0 {
+		return nil
+	}
+
+	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
+	return make([]byte, perLaneBytes*w.LaneCount())
 }

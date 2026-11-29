@@ -319,6 +319,8 @@ func (s *SchedulerImpl) DoIssue() bool {
 		if unit.CanAcceptWave() {
 			wf.issueNext()
 
+			s.recordWaveIssue(wf, wf.InstID())
+
 			s.cu.beginInstruction(wf, wf.InstID())
 
 			if s.scoreboardEnabled && wf.scoreboard() != nil {
@@ -348,6 +350,8 @@ func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {
 	s.state().Internal = append(s.state().Internal, s.cu.useWave(wf))
 	wf.execution().State = wavefront.WfRunning
 
+	s.recordWaveIssue(wf, wf.InstID())
+
 	s.cu.beginInstruction(wf, wf.InstID())
 
 	return true
@@ -373,6 +377,7 @@ func (s *SchedulerImpl) getUnitToIssueTo(u insts.ExeUnit) SubComponent {
 
 // EvaluateInternalInst updates the status of the instruction being executed
 // in the scheduler.
+//nolint:funlen
 func (s *SchedulerImpl) EvaluateInternalInst() bool {
 	if s.state().Internal == nil {
 		return false
@@ -395,13 +400,23 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 		instCompleted := false
 		opensBarrier := false
 
-		switch executing.Inst().Opcode {
-		case 1: // S_ENDPGM
+		switch specialInstName(executing.Inst()) {
+		case "s_endpgm":
 			instProgress, instCompleted, opensBarrier = s.evalSEndPgm(executing)
-		case 10: // S_BARRIER
+		case "s_barrier":
 			instProgress, instCompleted, opensBarrier = s.evalSBarrier(executing)
-		case 12: // S_WAITCNT
+		case "s_waitcnt":
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
+		case "s_waitcnt_depctr":
+			instProgress, instCompleted = s.evalSWaitCntDepCtr(executing)
+		case "s_clause":
+			instProgress, instCompleted = s.evalSClause(executing)
+		case "s_delay_alu":
+			instProgress, instCompleted = s.evalSDelayALU(executing)
+		case "s_setprio":
+			instProgress, instCompleted = s.evalSSetPrio(executing)
+		case "buffer_gl0_inv":
+			instProgress, instCompleted = s.evalBufferGL0Inv(executing)
 		default:
 			// The program has to make progress
 			s.cu.UpdatePCAndSetReady(executing)
@@ -645,3 +660,27 @@ func workGroupTimings(wg *WorkGroup) []protocol.WavefrontTiming {
 }
 
 func (s *SchedulerImpl) state() *SchedulerState { return &s.cu.comp.State.Scheduler }
+
+// specialInstName returns the semantic name of an instruction that executes in
+// the scheduler. Descriptions decoded from RDNA3.5 ISA bytes always carry the
+// name; opcode-only descriptions (GCN3 unit tests and legacy fixtures) fall
+// back to the GCN3 special-instruction numbering.
+func specialInstName(inst *insts.Inst) string {
+	if inst == nil {
+		return ""
+	}
+	if inst.InstName != "" {
+		return inst.InstName
+	}
+
+	switch inst.Opcode {
+	case 1:
+		return "s_endpgm"
+	case 10:
+		return "s_barrier"
+	case 12:
+		return "s_waitcnt"
+	default:
+		return ""
+	}
+}

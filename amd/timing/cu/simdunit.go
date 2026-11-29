@@ -76,6 +76,9 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	if !u.uniformCycles && strings.Contains(wave.Inst().InstName, "f64") {
 		cycleLeft = 64 / (u.NumSinglePrecisionUnit / 2)
 	}
+	if isWMMAInst(wave.Inst()) {
+		cycleLeft = wmmaExecutionCycles
+	}
 
 	if u.scoreboardEnabled {
 		slot := SIMDSlotState{

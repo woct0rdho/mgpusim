@@ -135,6 +135,9 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 	}
 
 	s.sendInstFetch(wf, addr, blockSize, false)
+	if s.cu.FrontendStateTracker != nil {
+		s.cu.FrontendStateTracker.RecordFetchRequest()
+	}
 
 	state.NextFetchPC = addr + blockSize
 	state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(

@@ -3,6 +3,7 @@ package wavefront
 import (
 	"github.com/sarchlab/akita/v5/mem/vm"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 // ExecutionState is a wavefront's canonical register/control state. The CU
@@ -54,4 +55,35 @@ type ExecutionState struct {
 	OutstandingScalarMemAccess int
 	OutstandingVectorMemAccess int
 	InFlightInsts              int
+
+	// Scratch holds the per-lane private segment bytes.
+	Scratch []byte
+
+	// UserPriority is the counter-3 priority set by s_setprio.
+	UserPriority uint8
+
+	// Clause state: s_clause locks the next instructions to one execution
+	// unit.
+	PendingClauseLength int
+	ActiveClauseLength  int
+	ActiveClauseExeUnit insts.ExeUnit
+
+	// DelayALURules records the ready times of s_delay_alu dependencies.
+	DelayALURules []DelayALURule
+
+	// RecentVALUIssueCycles remembers the last four VALU issue cycles for
+	// s_delay_alu vector dependencies.
+	RecentVALUIssueCycles [4]uint64
+	RecentVALUIssueCount  int
+	LastScalarIssueCycle  uint64
+	HasScalarIssue        bool
+
+	// WaitCntDepCtrDelay counts down the dependency-counter wait.
+	WaitCntDepCtrDelay int
+}
+
+// DelayALURule describes when a future issued instruction may proceed.
+type DelayALURule struct {
+	InstructionOffset int
+	ReadyCycle        uint64
 }

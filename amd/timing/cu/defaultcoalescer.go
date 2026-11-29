@@ -265,9 +265,15 @@ func (c defaultCoalescer) readFlatAddr(
 	//   RegCount=2 -> OFF mode   (64-bit VGPR pair as the full address)
 	// This requires the timing CU to decode with the correct arch; the MI300X
 	// timing config wires a CDNA3 disassembler via WithDecoderBuilder.
-	hasSAddr := inst.Addr.RegCount == 1
+	// RDNA3.5 also uses explicit OFF/null SAdDR sentinels (0x7f, 124, 0),
+	// which FLAT-mode code may encode although the SADDR field is unused.
+	hasSAddr := inst.Addr.RegCount == 1 &&
+		inst.SAddr != nil &&
+		inst.SAddr.IntValue != 0x7F &&
+		inst.SAddr.IntValue != 124 &&
+		inst.SAddr.IntValue != 0
 	var scalarBase uint64
-	if hasSAddr && inst.SAddr != nil {
+	if hasSAddr {
 		sAddrReg := int(inst.SAddr.IntValue)
 		sAddrOperand := insts.NewSRegOperand(sAddrReg, sAddrReg, 2)
 		scalarBase = wf.ReadOperand(sAddrOperand, 0)
@@ -312,6 +318,11 @@ func (c defaultCoalescer) instRegCount(inst *insts.Inst) int {
 	if inst.FormatType == insts.MUBUF {
 		return 1
 	}
+
+	if inst.InstName == "flat_store_b128" || inst.InstName == "flat_load_b128" {
+		return 4
+	}
+
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20:
 		return 1

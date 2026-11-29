@@ -30,6 +30,14 @@ func (a *IssueArbiter) Arbitrate(
 		return []*Wavefront{}
 	}
 
+	if clauseWave := a.findClauseWavefront(wfPools); clauseWave != nil {
+		if a.canIssueWave(clauseWave) {
+			return []*Wavefront{clauseWave}
+		}
+
+		return []*Wavefront{}
+	}
+
 	wfToIssue := make([]*Wavefront, 0)
 	if a.rotation {
 		return a.arbitratePool(wfPools[a.cu.servedSIMD()], wfToIssue)
@@ -60,27 +68,15 @@ func (a *IssueArbiter) arbitratePool(
 	wfToIssue []*Wavefront,
 ) []*Wavefront {
 	typeMask := make([]bool, 7)
+	selectedByType := make([]*Wavefront, 7)
 	valuSlots := simdTurnVALUSlots
 	for _, handle := range wfPool.ids() {
 		wf := wfPool.cu.wave(handle)
-		if wf.execution().State != wavefront.WfReady {
+		if !a.canIssueWave(wf) {
 			continue
 		}
 
 		next := wf.NextInst()
-		if next == nil {
-			continue
-		}
-		if a.cu.sccBranchWaits(wf, next) {
-			continue
-		}
-		if a.scoreboardEnabled && wf.scoreboard() != nil {
-			sb := wf.scoreboard()
-			if sb.HasHazard(next) {
-				continue
-			}
-		}
-
 		switch {
 		case next.ExeUnit == insts.ExeUnitSpecial:
 			wfToIssue = append(wfToIssue, wf)
@@ -90,12 +86,95 @@ func (a *IssueArbiter) arbitratePool(
 				valuSlots -= slots
 			}
 		case !typeMask[next.ExeUnit]:
-			wfToIssue = append(wfToIssue, wf)
+			if a.rotation {
+				wfToIssue = append(wfToIssue, wf)
+			} else {
+				selectedByType[next.ExeUnit] = wf
+			}
 			typeMask[next.ExeUnit] = true
+		default:
+			if a.rotation {
+				break
+			}
+
+			candidate := selectedByType[next.ExeUnit]
+			if wf.execution().UserPriority > candidate.execution().UserPriority {
+				selectedByType[next.ExeUnit] = wf
+			}
+		}
+	}
+
+	if !a.rotation {
+		for _, wf := range selectedByType {
+			if wf != nil {
+				wfToIssue = append(wfToIssue, wf)
+			}
 		}
 	}
 
 	return wfToIssue
+}
+
+// canIssueWave reports whether a wavefront's next instruction may issue now.
+func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
+	if wf.execution().State != wavefront.WfReady {
+		return false
+	}
+
+	next := wf.NextInst()
+	if next == nil {
+		return false
+	}
+
+	if a.cu.sccBranchWaits(wf, next) {
+		return false
+	}
+
+	exec := wf.execution()
+	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
+		return false
+	}
+
+	if a.scoreboardEnabled && wf.scoreboard() != nil {
+		if wf.scoreboard().HasHazard(next) {
+			return false
+		}
+	}
+
+	return !a.waveBlockedByDelayALU(wf)
+}
+
+func (a *IssueArbiter) findClauseWavefront(
+	wfPools []*WavefrontPool,
+) *Wavefront {
+	for i := 0; i < len(wfPools); i++ {
+		simdID := (a.state().LastSIMD + i) % len(wfPools)
+		for _, wf := range wfPools[simdID].waves() {
+			if !a.waveHasClauseLock(wf) {
+				continue
+			}
+
+			return wf
+		}
+	}
+
+	return nil
+}
+
+func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
+	exec := wf.execution()
+	return exec.PendingClauseLength > 0 || exec.ActiveClauseLength > 0
+}
+
+func (a *IssueArbiter) waveBlockedByDelayALU(wf *Wavefront) bool {
+	currentCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+	for _, rule := range wf.execution().DelayALURules {
+		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+			return true
+		}
+	}
+
+	return false
 }
 
 // valuSlotsTaken returns how many of the VALU slots of a SIMD's turn the

@@ -256,6 +256,10 @@ func (u *VectorMemoryUnit) executeFlatInsts(
 	wavefront *Wavefront,
 ) bool {
 	inst := wavefront.Inst()
+	if inst.Segment == 1 {
+		return u.executeScratchInsts(wavefront)
+	}
+
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20, 21, 22, 23: // FLAT_LOAD_BYTE
 		return u.executeVectorLoad(wavefront)
@@ -409,3 +413,114 @@ func (u *VectorMemoryUnit) sendRequest() bool {
 }
 
 func (u *VectorMemoryUnit) state() *VectorUnitState { return &u.cu.comp.State.VectorUnit }
+
+// executeScratchInsts performs a private-segment (scratch) access. Scratch
+// memory is CU-local in this model, so the access completes without a memory
+// transaction.
+func (u *VectorMemoryUnit) executeScratchInsts(wave *Wavefront) bool {
+	inst := wave.Inst()
+	byteSize, ok := scratchOpcodeByteSize(int(inst.Opcode))
+	if !ok {
+		log.Panicf(
+			"Opcode %d for scratch FLAT format is not supported.",
+			inst.Opcode,
+		)
+	}
+
+	if inst.Opcode >= 24 {
+		u.executeScratchStore(wave, byteSize)
+	} else {
+		u.executeScratchLoad(wave, byteSize)
+	}
+
+	u.cu.completeInstruction(wave, wave.InstID())
+	wave.cu.UpdatePCAndSetReady(wave)
+
+	return true
+}
+
+func (u *VectorMemoryUnit) executeScratchLoad(
+	wave *Wavefront,
+	byteSize int,
+) {
+	exec := wave.EXEC()
+	scratch := wave.execution().Scratch
+	for laneID := 0; laneID < wave.LaneCount(); laneID++ {
+		if exec&(1<<uint(laneID)) == 0 {
+			continue
+		}
+
+		addr := scratchAddr(wave, laneID, wave.Inst().Offset0, byteSize)
+		wave.WriteOperandBytes(
+			wave.Inst().Dst,
+			laneID,
+			scratch[addr:addr+uint32(byteSize)],
+		)
+	}
+}
+
+func (u *VectorMemoryUnit) executeScratchStore(
+	wave *Wavefront,
+	byteSize int,
+) {
+	exec := wave.EXEC()
+	scratch := wave.execution().Scratch
+	for laneID := 0; laneID < wave.LaneCount(); laneID++ {
+		if exec&(1<<uint(laneID)) == 0 {
+			continue
+		}
+
+		addr := scratchAddr(wave, laneID, wave.Inst().Offset0, byteSize)
+		data := wave.ReadOperandBytes(wave.Inst().Data, laneID, byteSize)
+		copy(scratch[addr:addr+uint32(byteSize)], data)
+	}
+}
+
+func scratchOpcodeByteSize(opcode int) (int, bool) {
+	switch opcode {
+	case 20, 26:
+		return 4, true
+	case 21, 27:
+		return 8, true
+	case 22, 28:
+		return 12, true
+	case 23, 29:
+		return 16, true
+	case 24:
+		return 1, true
+	case 25:
+		return 2, true
+	default:
+		return 0, false
+	}
+}
+
+func scratchAddr(
+	wave *Wavefront,
+	laneID int,
+	offset uint32,
+	byteSize int,
+) uint32 {
+	scratch := wave.execution().Scratch
+	laneCount := wave.LaneCount()
+	if laneCount == 0 || len(scratch)%laneCount != 0 {
+		log.Panicf("invalid scratch layout for wavefront %d", wave.UID)
+	}
+
+	perLaneBytes := len(scratch) / laneCount
+	addr := laneID*perLaneBytes + int(offset)
+	laneBase := laneID * perLaneBytes
+	if addr < laneBase || addr+byteSize > laneBase+perLaneBytes {
+		log.Panicf(
+			"scratch access out of range for wavefront %d: lane=%d offset=%d size=%d per-lane=%d scratch=%d",
+			wave.UID,
+			laneID,
+			offset,
+			byteSize,
+			perLaneBytes,
+			len(scratch),
+		)
+	}
+
+	return uint32(addr)
+}
