@@ -1,6 +1,7 @@
 package cu
 
 import (
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -8,6 +9,11 @@ import (
 // branchPipelineCycles is the number of cycles from issuing a branch to its
 // write stage.
 const branchPipelineCycles = 3
+
+// rdna35BranchRedirectCycles is the pre-issue bubble after a taken branch
+// whose target is already buffered. Hardware reports about 5.4 SQ_WAIT_IFETCH
+// cycles per steady-state loop iteration.
+const rdna35BranchRedirectCycles = 5
 
 // A BranchUnit performs branch operations
 type BranchUnit struct {
@@ -96,9 +102,19 @@ func (u *BranchUnit) runWriteStage() bool {
 	wave := u.cu.wave(u.state().Write)
 	u.cu.completeInstruction(wave, wave.InstID())
 
-	if u.cu.comp.Spec.InstBlockByteSize > 0 && !u.cu.comp.State.BranchTaken {
-		// Fetch continues in sequence, so the buffered instructions stay valid.
-		u.setReadyAtNextPC(wave)
+	if !u.cu.comp.State.BranchTaken {
+		if u.cu.comp.Spec.InstBlockByteSize > 0 {
+			// Fetch continues in sequence, so the buffered instructions stay valid.
+			u.setReadyAtNextPC(wave)
+		} else {
+			wave.execution().InstBuffer = nil
+			u.setReadyAtNextPC(wave)
+			u.cu.redirectFetch(wave)
+		}
+	} else if u.keepBufferedBranchTarget(wave) {
+		// The target is already in the wave's instruction buffer. Keep the
+		// buffer and charge only the redirect bubble; do not request the line
+		// again from the instruction cache.
 	} else {
 		// The buffered lines are not on the taken path; drop them before the
 		// PC update walks the buffer.
@@ -109,6 +125,42 @@ func (u *BranchUnit) runWriteStage() bool {
 
 	u.state().Write = 0
 	u.state().Idle = false
+	return true
+}
+
+// keepBufferedBranchTarget handles a taken branch whose target is already in
+// the wavefront's instruction buffer. It advances the PC to the target, keeps
+// the buffered lines, and charges the RDNA3.5 branch-redirect bubble. It
+// reports whether the target was retained.
+func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
+	if u.cu.comp.Spec.ArchitectureType != arch.RDNA35 ||
+		u.cu.comp.Spec.InstBlockByteSize == 0 {
+		return false
+	}
+
+	inst := wave.Inst()
+	if inst == nil {
+		return false
+	}
+
+	target := wave.PC()
+	if !inst.AssignsPC() {
+		target += uint64(inst.ByteSize)
+	}
+
+	state := wave.execution()
+	start := state.InstBufferStartPC
+	end := start + uint64(len(state.InstBuffer))
+	if target < start || target+4 > end {
+		return false
+	}
+
+	wave.SetPC(target)
+	wave.execution().State = wavefront.WfReady
+	wave.execution().BranchRedirectNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
+		rdna35BranchRedirectCycles, u.cu.CurrentTime())
+	u.cu.removeStaleInstBuffer(wave)
+
 	return true
 }
 

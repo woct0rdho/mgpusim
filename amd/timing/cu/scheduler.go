@@ -230,6 +230,9 @@ func (s *SchedulerImpl) DoFetch() bool {
 		}
 		addr := s.cu.nextFetchPC(wf.execution())
 		s.sendInstFetch(wf, addr, unit, false)
+		if s.cu.FrontendStateTracker != nil {
+			s.cu.FrontendStateTracker.RecordFetchRequest()
+		}
 		wf.execution().NextFetchPC = addr + unit
 		madeProgress = true
 	}
@@ -371,7 +374,7 @@ func (s *SchedulerImpl) reserveReadyCycle(
 	}
 
 	simd := s.cu.simdUnit(wf.execution().SIMDID)
-	completion, ok := simd.reserveWMMA(now, wf.handle)
+	completion, ok := simd.reserveWMMA(now)
 	if !ok {
 		return 0, false
 	}

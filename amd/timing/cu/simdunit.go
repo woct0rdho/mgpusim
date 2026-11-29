@@ -76,14 +76,10 @@ func (u *SIMDUnit) IsIdle() bool {
 func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	cycleLeft := 64 / u.NumSinglePrecisionUnit
 	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
-		// RDNA3.5 issues one VALU instruction per SIMD per cycle, with fast
-		// VALU taking one cycle and VOPD or slow VALU taking two. The
-		// four-cycle value is the dependency latency used by the GCN3 model,
-		// not the independent-instruction throughput.
+		// RDNA3.5 issues one VALU instruction per SIMD per cycle, including a
+		// wave32 VOPD. The four-cycle value is the dependency latency used by
+		// the GCN3 model, not the independent-instruction throughput.
 		cycleLeft = 1
-		if wave.Inst().ExeUnit == insts.ExeUnitVALU {
-			cycleLeft = valuIssueCycles(wave.Inst())
-		}
 	}
 	if !u.uniformCycles && strings.Contains(wave.Inst().InstName, "f64") {
 		cycleLeft = 64 / (u.NumSinglePrecisionUnit / 2)
@@ -123,12 +119,11 @@ func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
 	return len(u.state().WMMACompletions) < wmmaPipeDepth
 }
 
-// reserveWMMA admits a WMMA from a wave to the pipe and returns the cycle at
-// which its result becomes available. The pipe is a FIFO. One wave's stream
-// sees the pipe latency; interleaving several waves reaches the initiation
-// interval, one cycle shorter on average. That models both the single-wave
-// latency measured by ATT and the four-wave throughput.
-func (u *SIMDUnit) reserveWMMA(now uint64, wave waveHandle) (uint64, bool) {
+// reserveWMMA admits a WMMA to the pipe and returns the cycle at which its
+// result becomes available. The pipe is a FIFO with a 100/3-cycle phase: a
+// 33-cycle service interval plus one extra cycle every third instruction,
+// which is the integer representation of the measured 33.33-cycle average.
+func (u *SIMDUnit) reserveWMMA(now uint64) (uint64, bool) {
 	if !u.canAcceptWMMA(now) {
 		return 0, false
 	}
@@ -146,63 +141,33 @@ func (u *SIMDUnit) reserveWMMA(now uint64, wave waveHandle) (uint64, bool) {
 		}
 	}
 
-	multiWave := false
-	for _, owner := range u.state().WMMAWaves {
-		if owner != wave {
-			multiWave = true
-			break
-		}
-	}
-
 	interval := uint64(wmmaPipeInterval)
-	if multiWave {
-		if u.state().WMMAPipeSequence%3 == 0 {
-			interval++
-		}
-	} else {
-		interval = wmmaSingleWaveInterval
+	if u.state().WMMAPipeSequence%3 == 0 {
+		interval++
 	}
 	u.state().WMMAPipeSequence++
 
 	completion := base + interval
 	u.state().WMMACompletions = append(completions, completion)
-	u.state().WMMAWaves = append(u.state().WMMAWaves, wave)
 	u.state().WMMAPipeReady = completion
 
 	return completion, true
 }
 
-// chargeVALU adds the issue cost of a non-WMMA VALU instruction to the shared
-// SIMD pipe. Every VALU instruction charges one and a half cycles, kept in
-// quarter-cycle units. Every WMMA in flight slips by the whole-cycle part of
-// the charge, so interleaved VALU work extends the WMMA stream by the observed
-// marginal cost. When the pipe is idle the charge is absorbed by the idle
-// interval.
+// chargeVALU adds one cycle of shared-pipe occupancy for a non-WMMA VALU
+// instruction. The charge applies to the next WMMA admission, not to WMMAs
+// that already issued, so it is causal. When the pipe is idle the charge is
+// absorbed by the idle interval.
 func (u *SIMDUnit) chargeVALU(now uint64) {
 	u.pruneWMMACompletions(now)
 
-	completions := u.state().WMMACompletions
-	if len(completions) == 0 && u.state().WMMAPipeReady <= now {
-		u.state().WMMAPipeDebt = 0
+	if len(u.state().WMMACompletions) == 0 && u.state().WMMAPipeReady <= now {
 		return
 	}
 
-	units := 6
-
-	debt := u.state().WMMAPipeDebt + units
-	cycles := uint64(debt / 4)
-	debt %= 4
-
-	if cycles > 0 {
-		for i := range completions {
-			completions[i] += cycles
-		}
-		if u.state().WMMAPipeReady > now {
-			u.state().WMMAPipeReady += cycles
-		}
+	if u.state().WMMAPipeReady > now {
+		u.state().WMMAPipeReady++
 	}
-
-	u.state().WMMAPipeDebt = debt
 }
 
 func (u *SIMDUnit) pruneWMMACompletions(now uint64) {
@@ -214,7 +179,6 @@ func (u *SIMDUnit) pruneWMMACompletions(now uint64) {
 
 	if n > 0 {
 		u.state().WMMACompletions = completions[n:]
-		u.state().WMMAWaves = u.state().WMMAWaves[n:]
 	}
 }
 

@@ -117,19 +117,11 @@ type SIMDState struct {
 	// available at its completion cycle; an entry is removed once that cycle
 	// has passed.
 	WMMACompletions []uint64
-	// WMMAWaves holds the wave that owns each completion, in the same order.
-	// One wave's stream uses the pipe latency; interleaving several waves
-	// reaches the pipe's initiation-interval throughput.
-	WMMAWaves []waveHandle
 
 	// WMMAPipeReady is the completion of the last admitted WMMA. Non-WMMA
-	// VALU instructions share the pipe and push it, and every in-flight
-	// completion, later by their issue cost.
+	// VALU instructions share the pipe and push the next admission later by
+	// one cycle each.
 	WMMAPipeReady uint64
-	// WMMAPipeDebt is the fractional part of that VALU issue cost, in
-	// quarter cycles. It lets two fast VALU instructions cost 1.5 cycles and
-	// a slow VALU or VOPD cost 1.5 cycles without a sub-cycle clock.
-	WMMAPipeDebt int
 	// WMMAPipeSequence lets the pipe use a 33-cycle interval with one extra
 	// cycle every third WMMA, an average of 33.33 cycles, without a
 	// sub-cycle clock.

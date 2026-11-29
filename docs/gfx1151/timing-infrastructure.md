@@ -2,11 +2,11 @@
 
 ## Status
 
-The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and some of the scheduling, scoreboard, and scratch behavior that is visible at instruction granularity. The register-only WMMA probe is now validated at counter level: deterministic instruction counts are exact and all gated cycle counters pass across base, VALU, chain, and VOPD-off variants. General-kernel cycle calibration remains deferred.
+The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and the scheduling, scoreboard, and scratch behavior visible at instruction granularity. The 16-cell register-only WMMA matrix passes the practical steady-state gate: deterministic instruction deltas are exact, busy/wave cycle slopes are within 1.83%, and the dominant delay/issue wait counter and wait sum match hardware. The line-fetch path still pays an extra loop-branch fetch (10 versus 5.4 cycles/group), and general-kernel cycle calibration remains deferred.
 
 rocprof, RGP, and ATT already provide good gfx1151 coverage at the aggregate and trace level. The reason to build this model is not to reproduce those aggregates, but to represent the internal mechanisms, arbitration, queues, and counterfactuals that the profilers cannot observe directly. The tools are the validation layer. The model is the structural hypothesis.
 
-The current platform is a scaffold outside the validated WMMA path: its caches, DRAM, MALL, fetch, and general issue settings are incomplete (details below). The RDNA3.5 register scoreboard and the WMMA/VALU pipe model are enabled and calibrated by the WMMA probe. Other mechanisms still need their own probes before they are treated as calibrated.
+The current platform is a scaffold outside the validated WMMA path: its caches, DRAM, MALL, general fetch, and cross-wave issue settings are incomplete (details below). The RDNA 3.5 register scoreboard and WMMA/VALU FIFO path are enabled and calibrated by the WMMA probe. Each other mechanism needs its own microkernel before being treated as final.
 
 This document replaces an earlier design that wrapped every timing knob in a nested `cu.TimingSpec` profile. That refactor was dropped in favor of the upstream Akita v5 layout: one flat, serializable `cu.Spec` per compute unit and per-architecture geometry in `amd/arch`.
 
@@ -105,9 +105,9 @@ The scoreboard tracks EXEC as an implicit destination of the `saveexec` family a
 
 ### WMMA issue, VMEM staging, and LDS fragments
 
-WMMA executes on the VALU but completes asynchronously. ATT shows one cycle of issue/execution and a per-SIMD FIFO with four entries. A single wave sees a 34-cycle pipe latency. Four waves reach a 33.33-cycle initiation interval. Adjacent WMMAs into the same accumulator forward C and can enter the pipe back-to-back. The model matches the base, VALU, dependent-chain, and VOPD-off variants at one and four waves per SIMD: deterministic instruction counts are exact and all gated cycle counters lie inside the hardware range plus the model's event granularity. Interleaved VALU work charges the shared pipe 1.5 cycles per instruction, which reproduces the high-wave marginal cost.
+WMMA issues in one cycle into a four-entry per-SIMD FIFO ahead of a ~33-cycle matrix pipe, and adjacent WMMAs targeting the same accumulator forward C back-to-back. The pipe uses a 33-cycle interval plus one cycle every third WMMA (33.33 average) and a 35-cycle non-C-reuse result latency. Every non-WMMA VALU instruction advances the next WMMA admission by one cycle. The charge applies to the next admission, not to WMMAs already in flight. RDNA3.5 decoders pass instructions through in the issue cycle and every VALU/VOPD occupies one issue cycle. The steady-state 16-cell gate is within 1.83% on `SQ_BUSY_CYCLES` and `SQ_WAVE_CYCLES`. The remaining fetch residual is described in `wmma-dualwave-scheduler.md`.
 
-The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest fixed that structural error. The fixed 32-cycle WMMA occupancy was then replaced by the FIFO, C-reuse, scoreboard, and corrected `s_delay_alu` model described in `wmma-dualwave-scheduler.md`.
+The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest fixed that structural error.
 
 VMEM staging is a first-class resource. Attention-shaped evidence shows a per-CU issue port and a shallow per-wave in-flight tracker, neither of which is modeled explicitly today. The shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 is a candidate explanation for cross-wave coupling, but its scope must come from placement and attention-shaped probes, not from a load-only threshold.
 

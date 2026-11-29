@@ -208,6 +208,7 @@ func (b *Builder) equipScalarUnits(cu *ComputeUnit) {
 	scalarDecoder := NewDecodeUnit(cu)
 	scalarDecoder.stage = "decode_scalar"
 	scalarDecoder.index = 0
+	scalarDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.ScalarDecoder = scalarDecoder
 	scalarUnit := NewScalarUnit(cu, b.resources.ALU)
 	scalarUnit.log2CachelineSize = b.spec.Log2CachelineSize
@@ -221,6 +222,7 @@ func (b *Builder) equipSIMDUnits(cu *ComputeUnit, name string) {
 	vectorDecoder := NewDecodeUnit(cu)
 	vectorDecoder.stage = "decode_vector"
 	vectorDecoder.index = 1
+	vectorDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	vectorDecoder.simdQueueLimit = 1
 	if b.spec.IssueRotation {
 		// One issue turn may take two fast VALU instructions of the same SIMD.
@@ -251,6 +253,7 @@ func (b *Builder) equipLDSUnit(cu *ComputeUnit) {
 	ldsDecoder := NewDecodeUnit(cu)
 	ldsDecoder.stage = "decode_lds"
 	ldsDecoder.index = 2
+	ldsDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.LDSDecoder = ldsDecoder
 
 	cu.LDSUnit = NewLDSUnit(cu, b.resources.ALU)
@@ -267,6 +270,7 @@ func (b *Builder) equipVectorMemoryUnit(cu *ComputeUnit, name string) {
 	vectorMemDecoder := NewDecodeUnit(cu)
 	vectorMemDecoder.stage = "decode_vmem"
 	vectorMemDecoder.index = 3
+	vectorMemDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.VectorMemDecoder = vectorMemDecoder
 
 	coalescer := &defaultCoalescer{

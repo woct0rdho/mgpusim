@@ -154,6 +154,10 @@ func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
 	}
 
 	exec := wf.execution()
+	if a.cu.CurrentTime() < exec.BranchRedirectNotBefore {
+		return false
+	}
+
 	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
 		return false
 	}
@@ -204,8 +208,13 @@ func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
 
 func (a *IssueArbiter) waveBlockedByDelayALU(wf *Wavefront) bool {
 	currentCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
-	for _, rule := range wf.execution().DelayALURules {
-		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+	exec := wf.execution()
+	for _, rule := range exec.DelayALURules {
+		if rule.InstructionOffset != 0 {
+			continue
+		}
+
+		if ready, ok := delayALURuleReady(exec, rule); ok && currentCycle < ready {
 			return true
 		}
 	}

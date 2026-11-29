@@ -38,3 +38,19 @@ func TestScoreboardCReuseBypassesTiedAccumulator(t *testing.T) {
 		t.Fatal("a C-reuse edge should bypass the tied accumulator hazard")
 	}
 }
+
+func TestZeroCycleSpecialDoesNotBreakWMMACReuse(t *testing.T) {
+	delay := insts.NewInst()
+	delay.ExeUnit = insts.ExeUnitSpecial
+	delay.InstName = "s_delay_alu"
+	if !isZeroCycleSpecial(delay) {
+		t.Fatal("s_delay_alu should be a zero-cycle special")
+	}
+
+	add := insts.NewInst()
+	add.ExeUnit = insts.ExeUnitVALU
+	add.InstName = "v_add_f32"
+	if isZeroCycleSpecial(add) {
+		t.Fatal("a VALU instruction must break C-reuse")
+	}
+}

@@ -128,7 +128,9 @@ func (s *SchedulerImpl) recordWaveIssue(
 		exec.LastIssuedWasWMMA = true
 		exec.LastWMMADstReg = operandRegIndex(inst.Dst)
 		exec.LastWMMADstRegCount = operandRegCount(inst.Dst)
-	} else {
+	} else if !isZeroCycleSpecial(inst) {
+		// A zero-cycle special, notably s_delay_alu, does not break the
+		// hardware C-reuse forwarding edge between adjacent WMMAs.
 		exec.LastIssuedWasWMMA = false
 	}
 
@@ -141,6 +143,19 @@ func (s *SchedulerImpl) recordWaveIssue(
 		} else {
 			s.clearClauseState(wf)
 		}
+	}
+}
+
+func isZeroCycleSpecial(inst *insts.Inst) bool {
+	if inst == nil || inst.ExeUnit != insts.ExeUnitSpecial {
+		return false
+	}
+
+	switch inst.InstName {
+	case "s_delay_alu", "s_nop", "s_clause", "s_setprio", "buffer_gl0_inv":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -194,27 +209,29 @@ func (s *SchedulerImpl) decodeDelayALURules(
 	instID1 := int((encoded >> 7) & 0xf)
 
 	rules := make([]wavefront.DelayALURule, 0, 2)
-	if readyCycle, ok := s.delayALUReadyCycle(wf, instID0); ok {
+	if instID0 != 0 {
 		rules = append(rules, wavefront.DelayALURule{
-			InstructionOffset: 0, ReadyCycle: readyCycle})
+			InstructionOffset: 0, DependencyCode: instID0})
 	}
 
-	if readyCycle, ok := s.delayALUReadyCycle(wf, instID1); ok {
+	if instID1 != 0 {
 		rules = append(rules, wavefront.DelayALURule{
 			InstructionOffset: delayALUInstructionOffset(instSkip),
-			ReadyCycle:        readyCycle,
+			DependencyCode:    instID1,
 		})
 	}
 
 	return rules
 }
 
-func (s *SchedulerImpl) delayALUReadyCycle(
-	wf *Wavefront,
+// delayALUReadyCycle resolves an s_delay_alu dependency against the wave's
+// current VALU/scalar issue history. It is evaluated when the target
+// instruction reaches the head of the wave, not when the marker executes, so
+// intervening VALU instructions are counted from the target's perspective.
+func delayALUReadyCycle(
+	exec *wavefront.ExecutionState,
 	depCode int,
 ) (uint64, bool) {
-	exec := wf.execution()
-
 	switch {
 	case depCode == 0:
 		return 0, false
@@ -239,6 +256,10 @@ func (s *SchedulerImpl) delayALUReadyCycle(
 	default:
 		return 0, false
 	}
+}
+
+func delayALURuleReady(exec *wavefront.ExecutionState, rule wavefront.DelayALURule) (uint64, bool) {
+	return delayALUReadyCycle(exec, rule.DependencyCode)
 }
 
 func (s *SchedulerImpl) consumeDelayALURules(wf *Wavefront) {
