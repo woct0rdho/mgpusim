@@ -1,0 +1,10 @@
+*/hip/build/
+*/hip/*.bc
+*/hip/*.hipfb
+*/hip/*.hipi
+*/hip/*.o
+*/hip/*.out
+*/hip/*.out.resolution.txt
+*/hip/*.s
+*.sqlite3
+*/.rocprofv3/

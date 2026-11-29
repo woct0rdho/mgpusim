@@ -71,3 +71,6 @@ _akita_local/
 # NVIDIA scripts
 scripts/
 mnt-collector/
+
+# rocprofv3 output
+.rocprofv3/
