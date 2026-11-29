@@ -8,6 +8,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
@@ -325,14 +326,20 @@ func (s *SchedulerImpl) DoIssue() bool {
 			continue
 		}
 
+		now := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+		readyCycle, ok := s.reserveReadyCycle(wf, inst, now)
+		if !ok {
+			continue
+		}
+
 		wf.issueNext()
 
-		s.recordWaveIssue(wf, wf.InstID())
+		s.recordWaveIssue(wf, wf.InstID(), readyCycle)
 
 		s.cu.beginInstruction(wf, wf.InstID())
 
 		if s.scoreboardEnabled && wf.scoreboard() != nil {
-			latency := scoreboardLatency(inst, s.uniformVALUCycles)
+			latency := int(readyCycle - now)
 			if latency > 0 {
 				wf.scoreboard().MarkBusy(
 					inst, latency)
@@ -352,16 +359,57 @@ func (s *SchedulerImpl) DoIssue() bool {
 	return madeProgress
 }
 
+// reserveReadyCycle returns when the instruction's result will be available.
+// A WMMA reserves a slot in the SIMD pipe and uses its assigned completion;
+// a non-C-reuse consumer waits for the longer register-file latency.
+func (s *SchedulerImpl) reserveReadyCycle(
+	wf *Wavefront, inst *insts.Inst, now uint64,
+) (uint64, bool) {
+	readyCycle := now + s.resultLatency(inst)
+	if !isWMMAInst(inst) {
+		return readyCycle, true
+	}
+
+	simd := s.cu.simdUnit(wf.execution().SIMDID)
+	completion, ok := simd.reserveWMMA(now, wf.handle)
+	if !ok {
+		return 0, false
+	}
+
+	readyCycle = completion
+	if !wmmaCReuse(wf.execution(), inst) &&
+		now+wmmaResultLatency > readyCycle {
+		readyCycle = now + wmmaResultLatency
+	}
+
+	return readyCycle, true
+}
+
 func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {
 	wf.issueNext()
 	s.state().Internal = append(s.state().Internal, s.cu.useWave(wf))
 	wf.execution().State = wavefront.WfRunning
 
-	s.recordWaveIssue(wf, wf.InstID())
+	s.recordWaveIssue(wf, wf.InstID(), 0)
 
 	s.cu.beginInstruction(wf, wf.InstID())
 
 	return true
+}
+
+// resultLatency returns the cycle at which an instruction's result becomes
+// available relative to its issue. WMMA normally overrides this with the SIMD
+// pipe's assigned completion.
+func (s *SchedulerImpl) resultLatency(inst *insts.Inst) uint64 {
+	if inst == nil {
+		return 0
+	}
+
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		return uint64(rdna35ScoreboardLatency(inst))
+	}
+
+	return uint64(scoreboardLatency(inst, s.uniformVALUCycles))
 }
 
 func (s *SchedulerImpl) getUnitToIssueTo(u insts.ExeUnit) SubComponent {

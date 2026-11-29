@@ -166,6 +166,11 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	if archType == arch.RDNA35 {
 		spec.Log2CachelineSize = 7
 		spec.InstFetchByteSize = 128
+		// gfx1151 completes WMMAs asynchronously in a per-SIMD pipe and
+		// tracks ordinary VALU results with a register scoreboard. The SIMD
+		// issue slot itself is one cycle wide; the scoreboard and WMMA pipe
+		// model the result latencies.
+		spec.RegisterScoreboard = true
 	}
 	return spec
 }

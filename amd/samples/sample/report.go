@@ -634,6 +634,18 @@ func (r *reporter) reportInstCount() {
 				Unit:     "cycles/inst",
 			},
 		)
+
+		for what, count := range t.tracer.byType {
+			r.dataRecorder.InsertData(
+				tableName,
+				metric{
+					Location: t.cu.Name(),
+					What:     "cu_" + what + "_inst_count",
+					Value:    float64(count),
+					Unit:     "count",
+				},
+			)
+		}
 	}
 }
 
@@ -984,6 +996,17 @@ func (r *reporter) reportSchedulerPopulations() {
 
 		r.reportCUSchedulerPopulation(tracker, total)
 		r.reportSIMDSchedulerPopulation(tracker, total)
+	}
+
+	// SQ_BUSY_CYCLES counts cycles in which the CU has at least one wave in
+	// the sequencer (ready or running). The scheduler population tracker
+	// already samples that population every cycle.
+	for _, tracker := range r.cuSchedulerPopulations {
+		busy := tracker.tracker.CUBusyWaveCycles()
+		r.recordMetric(tracker.component.Name(),
+			"cu_busy_cycles",
+			float64(busy),
+			"cycle")
 	}
 }
 

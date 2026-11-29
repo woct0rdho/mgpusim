@@ -73,12 +73,21 @@ type ExecutionState struct {
 	// DelayALURules records the ready times of s_delay_alu dependencies.
 	DelayALURules []DelayALURule
 
-	// RecentVALUIssueCycles remembers the last four VALU issue cycles for
-	// s_delay_alu vector dependencies.
-	RecentVALUIssueCycles [4]uint64
+	// RecentVALUReadyCycles remembers the completion cycles of the last four
+	// VALU instructions for s_delay_alu vector dependencies. A WMMA enters its
+	// assigned WMMA-pipe completion, so a delay rule naturally waits for the
+	// pipe rather than assuming a fixed ALU latency.
+	RecentVALUReadyCycles [4]uint64
 	RecentVALUIssueCount  int
 	LastScalarIssueCycle  uint64
 	HasScalarIssue        bool
+
+	// WMMA C-reuse: adjacent WMMAs into the same accumulator forward the C
+	// fragment in the WMMA pipe and do not wait for the previous result. The
+	// last issued instruction and its destination identify the next reuse edge.
+	LastIssuedWasWMMA   bool
+	LastWMMADstReg      int
+	LastWMMADstRegCount int
 
 	// LastIssueCycle is the cycle at which the wavefront last had an
 	// instruction accepted for execution. The issue arbiter uses it to serve

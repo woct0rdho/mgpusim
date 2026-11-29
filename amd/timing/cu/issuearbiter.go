@@ -159,12 +159,25 @@ func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
 	}
 
 	if a.scoreboardEnabled && wf.scoreboard() != nil {
-		if wf.scoreboard().HasHazard(next) {
+		cReuse := wmmaCReuse(exec, next)
+		if wf.scoreboard().HasHazardWithCReuse(next, cReuse) {
 			return false
 		}
 	}
 
-	return !a.waveBlockedByDelayALU(wf)
+	if a.waveBlockedByDelayALU(wf) {
+		return false
+	}
+
+	if isWMMAInst(next) {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if !simd.canAcceptWMMA(now) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func (a *IssueArbiter) findClauseWavefront(

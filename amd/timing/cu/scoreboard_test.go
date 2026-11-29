@@ -259,12 +259,12 @@ var _ = Describe("Scoreboard", func() {
 	})
 
 	Describe("scoreboardLatency", func() {
-		It("should return the WMMA execution latency", func() {
+		It("should return the WMMA pipe interval as its result latency", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_wmma_f32_16x16x16_f16"
 
-			Expect(scoreboardLatency(inst, false)).To(Equal(wmmaExecutionCycles))
+			Expect(scoreboardLatency(inst, false)).To(Equal(wmmaPipeInterval))
 		})
 
 		It("should return the VOPD execution latency", func() {
@@ -310,6 +310,21 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitBranch
 
 			Expect(scoreboardLatency(inst, false)).To(Equal(3))
+		})
+
+		It("should give RDNA3.5 VALU a five-cycle result latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_add_f32"
+
+			Expect(rdna35ScoreboardLatency(inst)).To(Equal(valuResultLatency))
+		})
+
+		It("should give RDNA3.5 SALU a one-cycle result latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitScalar
+
+			Expect(rdna35ScoreboardLatency(inst)).To(Equal(saluResultLatency))
 		})
 
 		It("should return 0 for VMem", func() {
