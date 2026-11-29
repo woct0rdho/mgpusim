@@ -301,40 +301,46 @@ func (s *SchedulerImpl) DoIssue() bool {
 		}
 
 		unit := s.getUnitToIssueTo(inst.ExeUnit)
-		if unit.CanAcceptWave() {
-			wf.issueNext()
-
-			s.recordWaveIssue(wf, wf.InstID())
-
-			s.cu.beginInstruction(wf, wf.InstID())
-
-			if s.scoreboardEnabled && wf.scoreboard() != nil {
-				latency := scoreboardLatency(inst, s.uniformVALUCycles)
-				if cycles := s.cu.matrixCoreCycles(inst); cycles > 0 {
-					latency = cycles
-					s.cu.occupyMatrixCore(wf, inst)
-				}
-				if latency > 0 {
-					wf.scoreboard().MarkBusy(
-						inst, latency)
-				}
+		if decoder, ok := unit.(*DecodeUnit); ok {
+			if !decoder.CanAcceptWaveFor(wf) {
+				continue
 			}
-
-			if s.sccToBranchCycles > 0 && isScalarALU(inst) {
-				wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
-					s.sccToBranchCycles, s.cu.CurrentTime())
-			}
-
-			if inst.ExeUnit == insts.ExeUnitVMem {
-				wf.state().VectorIssuedAt = s.cu.CurrentTime()
-			}
-
-			s.cu.noteIssue(wf, inst)
-			unit.AcceptWave(wf)
-			wf.execution().State = wavefront.WfRunning
-
-			madeProgress = true
+		} else if !unit.CanAcceptWave() {
+			continue
 		}
+
+		wf.issueNext()
+
+		s.recordWaveIssue(wf, wf.InstID())
+
+		s.cu.beginInstruction(wf, wf.InstID())
+
+		if s.scoreboardEnabled && wf.scoreboard() != nil {
+			latency := scoreboardLatency(inst, s.uniformVALUCycles)
+			if cycles := s.cu.matrixCoreCycles(inst); cycles > 0 {
+				latency = cycles
+				s.cu.occupyMatrixCore(wf, inst)
+			}
+			if latency > 0 {
+				wf.scoreboard().MarkBusy(
+					inst, latency)
+			}
+		}
+
+		if s.sccToBranchCycles > 0 && isScalarALU(inst) {
+			wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
+				s.sccToBranchCycles, s.cu.CurrentTime())
+		}
+
+		if inst.ExeUnit == insts.ExeUnitVMem {
+			wf.state().VectorIssuedAt = s.cu.CurrentTime()
+		}
+
+		s.cu.noteIssue(wf, inst)
+		unit.AcceptWave(wf)
+		wf.execution().State = wavefront.WfRunning
+
+		madeProgress = true
 	}
 	return madeProgress
 }

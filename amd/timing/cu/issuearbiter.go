@@ -60,6 +60,8 @@ const simdTurnVALUSlots = 2
 // special instruction, such as s_nop, runs in no execution unit, so every
 // ready one issues. With rotation, the VALU instructions share the VALU slots
 // of the SIMD's turn.
+//
+//nolint:gocognit,funlen
 func (a *IssueArbiter) arbitratePool(
 	wfPools []*WavefrontPool,
 	simdID int,
@@ -72,6 +74,7 @@ func (a *IssueArbiter) arbitratePool(
 	}
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
+	selectedByType := make([]*Wavefront, 7)
 	var turn valuTurn
 	for _, handle := range a.issueOrder(wfPool) {
 		wf := wfPool.cu.wave(handle)
@@ -109,12 +112,54 @@ func (a *IssueArbiter) arbitratePool(
 				wfToIssue = append(wfToIssue, wf)
 			}
 		case !typeMask[next.ExeUnit]:
-			wfToIssue = append(wfToIssue, wf)
+			if a.rotation {
+				wfToIssue = append(wfToIssue, wf)
+			} else {
+				selectedByType[next.ExeUnit] = wf
+			}
 			typeMask[next.ExeUnit] = true
+		default:
+			if a.rotation {
+				break
+			}
+
+			candidate := selectedByType[next.ExeUnit]
+			if candidate == nil || issueBefore(wf, candidate) {
+				selectedByType[next.ExeUnit] = wf
+			}
+		}
+	}
+
+	if !a.rotation {
+		for _, wf := range selectedByType {
+			if wf != nil {
+				wfToIssue = append(wfToIssue, wf)
+			}
 		}
 	}
 
 	return wfToIssue
+}
+
+// issueBefore reports whether a should issue before b at the same execution
+// unit. A higher user priority wins; otherwise a wavefront that has never
+// issued, or that has waited longer since its last issue, goes first. The UID
+// makes the order deterministic when issue times tie.
+func issueBefore(a, b *Wavefront) bool {
+	aexec, bexec := a.execution(), b.execution()
+	if aexec.UserPriority != bexec.UserPriority {
+		return aexec.UserPriority > bexec.UserPriority
+	}
+
+	if aexec.HasIssued != bexec.HasIssued {
+		return !aexec.HasIssued
+	}
+
+	if aexec.LastIssueCycle != bexec.LastIssueCycle {
+		return aexec.LastIssueCycle < bexec.LastIssueCycle
+	}
+
+	return a.UID < b.UID
 }
 
 func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {

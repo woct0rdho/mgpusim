@@ -201,5 +201,6 @@ func main() {
 	validateFlags()
 
 	b := NewBenchmark()
+	b.EnableVerification()
 	harness.RunExperiment(b.submit, b.verify)
 }

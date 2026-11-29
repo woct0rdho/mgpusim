@@ -404,5 +404,6 @@ func main() {
 	mode := validateFlags()
 
 	b := NewBenchmark(mode)
+	b.EnableVerification()
 	harness.RunExperiment(b.submit, b.verify)
 }

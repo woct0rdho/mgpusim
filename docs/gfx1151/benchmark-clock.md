@@ -74,7 +74,7 @@ For the register-only WMMA probe, leaving MCLK/FCLK dynamic is intentional: the 
 
 The APU does not jump to the requested SCLK immediately. In a test with a 20-workgroup WMMA load, `pp_dpm_sclk` rose from about 600 MHz to about 1480 MHz over roughly four seconds. The fixed target is 1500 MHz. The reported current value can remain slightly below it while the SMU ramps or rounds the frequency. Temperature stayed around 45 C and socket power around 28 W during that test.
 
-`fixed` verifies the `OD_SCLK` request, not that the current clock has already reached the target. `run` also does not create a warmup by itself. A benchmark must provide enough GPU work before its timed samples. Increase its warmup count or repeat the workload warmup until `pp_dpm_sclk` is stable at the target. Record the actual clock alongside the result.
+`fixed` verifies the `OD_SCLK` request, not that the current clock has already reached the target. `run` also does not create a warmup by itself. A benchmark must provide enough GPU work before its timed samples. Increase its warmup count or repeat the workload warmup until `pp_dpm_sclk` is stable at the target. The WMMA benchmark reports warm and timed SCLK plus min/median/p90/max over per-launch events, so use those values rather than assuming the requested clock. Record the actual clock alongside the result.
 
 `stable` selects the platform's standard pstate, which on this machine was about 607-700 MHz and was not useful as a 1500 MHz substitute. Restore with `auto` after either mode.
 

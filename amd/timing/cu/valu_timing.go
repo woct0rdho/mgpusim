@@ -2,9 +2,10 @@ package cu
 
 import "github.com/sarchlab/mgpusim/v5/amd/insts"
 
-// wmmaExecutionCycles is the execution time of one wave32 WMMA instruction.
-// It is a mechanism constant of the RDNA3.5 timing model, not a calibration
-// result.
+// wmmaExecutionCycles is the aggregate execution time of one wave32 WMMA
+// instruction. The register-only dual-wave probe measures 32.8-33.6 cycles per
+// WMMA per SIMD from one to eight waves, so 32 is a useful aggregate prior. It
+// is not a per-wave latency or a WMMA/VALU co-issue calibration.
 const wmmaExecutionCycles = 32
 
 func valuMetricName(inst *insts.Inst) string {

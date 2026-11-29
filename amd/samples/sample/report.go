@@ -191,14 +191,15 @@ func (r *reporter) injectFrontendStateTracker(s *simulation.Simulation) {
 		if !ok {
 			continue
 		}
-		computeUnit := cu.MiddlewareOf(cuComponent)
-		tracker := cu.NewFrontendStateTracker(computeUnit)
-		computeUnit.FrontendStateTracker = tracker
-		r.cuFrontendStates = append(r.cuFrontendStates,
-			&cuFrontendStateTracker{
-				cu:      component.(naming.Named),
-				tracker: tracker,
-			})
+		cuComponent.Middlewares.AddAfterInitialize(func(computeUnit *cu.ComputeUnit) {
+			tracker := cu.NewFrontendStateTracker(computeUnit)
+			computeUnit.FrontendStateTracker = tracker
+			r.cuFrontendStates = append(r.cuFrontendStates,
+				&cuFrontendStateTracker{
+					cu:      component.(naming.Named),
+					tracker: tracker,
+				})
+		})
 	}
 }
 
@@ -212,15 +213,16 @@ func (r *reporter) injectSchedulerPopulationTracker(s *simulation.Simulation) {
 		if !ok {
 			continue
 		}
-		computeUnit := cu.MiddlewareOf(cuComponent)
-		tracker := cu.NewSchedulerPopulationTracker(computeUnit)
-		computeUnit.SchedulerPopulationTracker = tracker
-		r.cuSchedulerPopulations = append(r.cuSchedulerPopulations,
-			&cuSchedulerPopulationTracker{
-				component: cuComponent,
-				cu:        computeUnit,
-				tracker:   tracker,
-			})
+		cuComponent.Middlewares.AddAfterInitialize(func(computeUnit *cu.ComputeUnit) {
+			tracker := cu.NewSchedulerPopulationTracker(computeUnit)
+			computeUnit.SchedulerPopulationTracker = tracker
+			r.cuSchedulerPopulations = append(r.cuSchedulerPopulations,
+				&cuSchedulerPopulationTracker{
+					component: cuComponent,
+					cu:        computeUnit,
+					tracker:   tracker,
+				})
+		})
 	}
 }
 
@@ -234,14 +236,15 @@ func (r *reporter) injectWavefrontStateTracker(s *simulation.Simulation) {
 		if !ok {
 			continue
 		}
-		computeUnit := cu.MiddlewareOf(cuComponent)
-		tracker := cu.NewWavefrontStateTracker(computeUnit)
-		computeUnit.WavefrontStateTracker = tracker
-		r.cuWavefrontStates = append(r.cuWavefrontStates,
-			&cuWavefrontStateTracker{
-				cu:      component.(naming.Named),
-				tracker: tracker,
-			})
+		cuComponent.Middlewares.AddAfterInitialize(func(computeUnit *cu.ComputeUnit) {
+			tracker := cu.NewWavefrontStateTracker(computeUnit)
+			computeUnit.WavefrontStateTracker = tracker
+			r.cuWavefrontStates = append(r.cuWavefrontStates,
+				&cuWavefrontStateTracker{
+					cu:      component.(naming.Named),
+					tracker: tracker,
+				})
+		})
 	}
 }
 
