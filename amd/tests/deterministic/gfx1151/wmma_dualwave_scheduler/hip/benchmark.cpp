@@ -113,6 +113,10 @@ int main(int argc, char** argv)
     bool valu = false;
     bool valu_chain = false;
     bool valu_novopd = false;
+    bool indep2 = false;
+    bool indep4 = false;
+    bool indep2_valu = false;
+    bool indep4_valu = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--repeat-groups") == 0) {
@@ -131,6 +135,14 @@ int main(int argc, char** argv)
             valu_chain = true;
         } else if (std::strcmp(argv[i], "--valu-novopd") == 0) {
             valu_novopd = true;
+        } else if (std::strcmp(argv[i], "--indep2") == 0) {
+            indep2 = true;
+        } else if (std::strcmp(argv[i], "--indep4") == 0) {
+            indep4 = true;
+        } else if (std::strcmp(argv[i], "--indep2-valu") == 0) {
+            indep2_valu = true;
+        } else if (std::strcmp(argv[i], "--indep4-valu") == 0) {
+            indep4_valu = true;
         } else {
             fail(std::string("unknown argument: ") + argv[i]);
         }
@@ -149,11 +161,19 @@ int main(int argc, char** argv)
     float* device_out = nullptr;
     checkHip(hipMalloc(&device_out, out_bytes), "hipMalloc");
 
-    const KernelFn kernel = valu_novopd
-        ? wmma_valu_novopd_scheduler_kernel
-        : (valu_chain
-            ? wmma_valu_chain_scheduler_kernel
-            : (valu ? wmma_valu_scheduler_kernel : wmma_dualwave_scheduler_kernel));
+    const KernelFn kernel = indep2_valu
+        ? wmma_indep2_valu_scheduler_kernel
+        : (indep4_valu
+            ? wmma_indep4_valu_scheduler_kernel
+            : (indep2
+                ? wmma_indep2_scheduler_kernel
+                : (indep4
+                    ? wmma_indep4_scheduler_kernel
+                    : (valu_novopd
+                        ? wmma_valu_novopd_scheduler_kernel
+                        : (valu_chain
+                            ? wmma_valu_chain_scheduler_kernel
+                            : (valu ? wmma_valu_scheduler_kernel : wmma_dualwave_scheduler_kernel))))));
 
     for (uint32_t i = 0; i < warmup; ++i) {
         launchKernel(kernel, grid_x, wg_x, device_out, repeat_groups);
