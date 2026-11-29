@@ -131,6 +131,8 @@ func (cu *ComputeUnit) redirectFetch(wf *Wavefront) {
 	state.InstBuffer = nil
 	state.InstBufferStartPC = wf.PC() &^ (cu.fetchUnitByteSize() - 1)
 	wf.state().Issue.Fallthrough = 0
+	state.PrevInstBuffer = nil
+	state.PrevInstBufferStartPC = 0
 	state.FetchEpoch++
 	state.NextFetchPC = 0
 	state.IssuedEnd = 0

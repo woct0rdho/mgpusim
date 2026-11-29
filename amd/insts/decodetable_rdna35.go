@@ -184,6 +184,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_mad_u32_u24", 523, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 
 	// VOP1 instructions
+	d.addInstType(&InstType{"v_nop", 0, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_mov_b32_e32", 1, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_readfirstlane_b32", 2, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cvt_f32_i32", 5, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})

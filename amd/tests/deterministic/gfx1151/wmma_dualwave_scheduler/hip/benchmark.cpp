@@ -41,9 +41,9 @@ uint32_t parseUintArg(char** argv, int& index, int argc, const char* flag)
     return static_cast<uint32_t>(std::strtoul(argv[index], nullptr, 10));
 }
 
-float expectedOutput(const uint32_t repeat_groups)
+float expectedOutput(const uint32_t repeat_groups, const uint32_t wmma_ops_per_group)
 {
-    return static_cast<float>(repeat_groups * kWmmaOpsPerRepeatGroup * kProductsPerWmma);
+    return static_cast<float>(repeat_groups * wmma_ops_per_group * kProductsPerWmma);
 }
 
 // readSclkMHz reads the DPM-selected SCLK from sysfs. It returns zero when the
@@ -101,6 +101,38 @@ void launchKernel(KernelFn kernel, uint32_t grid_x, uint32_t wg_x,
              "hipLaunchKernel");
 }
 
+KernelFn ratioKernel(const uint32_t k, const bool vopd)
+{
+    if (k == 0) {
+        return wmma_ratio_k0_scheduler_kernel;
+    }
+
+    if (vopd) {
+        switch (k) {
+        case 2: return wmma_ratio_vopd_k2_scheduler_kernel;
+        case 4: return wmma_ratio_vopd_k4_scheduler_kernel;
+        case 8: return wmma_ratio_vopd_k8_scheduler_kernel;
+        case 16: return wmma_ratio_vopd_k16_scheduler_kernel;
+        case 24: return wmma_ratio_vopd_k24_scheduler_kernel;
+        case 32: return wmma_ratio_vopd_k32_scheduler_kernel;
+        default: break;
+        }
+    } else {
+        switch (k) {
+        case 1: return wmma_ratio_vop2_k1_scheduler_kernel;
+        case 2: return wmma_ratio_vop2_k2_scheduler_kernel;
+        case 4: return wmma_ratio_vop2_k4_scheduler_kernel;
+        case 8: return wmma_ratio_vop2_k8_scheduler_kernel;
+        case 16: return wmma_ratio_vop2_k16_scheduler_kernel;
+        case 24: return wmma_ratio_vop2_k24_scheduler_kernel;
+        case 32: return wmma_ratio_vop2_k32_scheduler_kernel;
+        default: break;
+        }
+    }
+
+    fail("--valu-ratio has no kernel for this K/mode");
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -117,6 +149,10 @@ int main(int argc, char** argv)
     bool indep4 = false;
     bool indep2_valu = false;
     bool indep4_valu = false;
+    uint32_t valu_ratio = 0;
+    bool ratio_selected = false;
+    bool ratio_vopd = false;
+    bool dab = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--repeat-groups") == 0) {
@@ -143,6 +179,15 @@ int main(int argc, char** argv)
             indep2_valu = true;
         } else if (std::strcmp(argv[i], "--indep4-valu") == 0) {
             indep4_valu = true;
+        } else if (std::strcmp(argv[i], "--valu-ratio") == 0) {
+            valu_ratio = parseUintArg(argv, i, argc, "--valu-ratio");
+            ratio_selected = true;
+        } else if (std::strcmp(argv[i], "--ratio-vopd") == 0) {
+            ratio_vopd = true;
+        } else if (std::strcmp(argv[i], "--ratio-vop2") == 0) {
+            ratio_vopd = false;
+        } else if (std::strcmp(argv[i], "--dab") == 0) {
+            dab = true;
         } else {
             fail(std::string("unknown argument: ") + argv[i]);
         }
@@ -161,7 +206,11 @@ int main(int argc, char** argv)
     float* device_out = nullptr;
     checkHip(hipMalloc(&device_out, out_bytes), "hipMalloc");
 
-    const KernelFn kernel = indep2_valu
+    const KernelFn kernel = ratio_selected
+        ? ratioKernel(valu_ratio, ratio_vopd)
+        : (dab
+        ? wmma_dab_chain_scheduler_kernel
+        : (indep2_valu
         ? wmma_indep2_valu_scheduler_kernel
         : (indep4_valu
             ? wmma_indep4_valu_scheduler_kernel
@@ -173,7 +222,7 @@ int main(int argc, char** argv)
                         ? wmma_valu_novopd_scheduler_kernel
                         : (valu_chain
                             ? wmma_valu_chain_scheduler_kernel
-                            : (valu ? wmma_valu_scheduler_kernel : wmma_dualwave_scheduler_kernel))))));
+                            : (valu ? wmma_valu_scheduler_kernel : wmma_dualwave_scheduler_kernel))))))));
 
     for (uint32_t i = 0; i < warmup; ++i) {
         launchKernel(kernel, grid_x, wg_x, device_out, repeat_groups);
@@ -209,7 +258,8 @@ int main(int argc, char** argv)
     std::vector<float> host_out(thread_count, 0.0f);
     checkHip(hipMemcpy(host_out.data(), device_out, out_bytes, hipMemcpyDeviceToHost), "hipMemcpyDtoH");
 
-    const float want = expectedOutput(repeat_groups);
+    const uint32_t wmma_ops_per_group = ratio_selected ? 2 : kWmmaOpsPerRepeatGroup;
+    const float want = dab ? 1.0f : expectedOutput(repeat_groups, wmma_ops_per_group);
     for (size_t i = 0; i < host_out.size(); ++i) {
         if (host_out[i] == want) {
             continue;
@@ -230,6 +280,9 @@ int main(int argc, char** argv)
               << "  valu_interleave: " << (valu ? "yes" : "no") << "\n"
               << "  valu_chain: " << (valu_chain ? "yes" : "no") << "\n"
               << "  valu_novopd: " << (valu_novopd ? "yes" : "no") << "\n"
+              << "  valu_ratio: " << valu_ratio << "\n"
+              << "  ratio_mode: " << (ratio_vopd ? "vopd" : "vop2") << "\n"
+              << "  dab_chain: " << (dab ? "yes" : "no") << "\n"
               << "  warm_sclk_mhz: " << warm_sclk_mhz << "\n"
               << "  timed_sclk_mhz: " << timed_sclk_mhz << "\n"
               << "  avg ms: " << avg_ms << "\n"

@@ -7,6 +7,7 @@ import (
 	"math"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
@@ -175,7 +176,16 @@ func makeKernelArgs(outPtr gpuruntime.Ptr, launch harness.LaunchDims) []byte {
 }
 
 func expectedOutputValue() float32 {
-	return float32(*repeatGroupsFlag * wmmaOpsPerRepeatGroup * wmmaProductsPerWMMAOp)
+	if strings.Contains(*kernelNameFlag, "dab_chain") {
+		return 1.0
+	}
+
+	opsPerGroup := uint(wmmaOpsPerRepeatGroup)
+	if strings.Contains(*kernelNameFlag, "wmma_ratio") {
+		opsPerGroup = 2
+	}
+
+	return float32(*repeatGroupsFlag * opsPerGroup * uint(wmmaProductsPerWMMAOp))
 }
 
 func validateFlags() {

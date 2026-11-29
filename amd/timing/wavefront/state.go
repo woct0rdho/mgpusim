@@ -17,6 +17,11 @@ type ExecutionState struct {
 	CompletedLanes                    int
 	InstBuffer                        []byte
 	InstBufferStartPC                 uint64
+	// PrevInstBuffer holds the most recently dropped instruction-buffer line.
+	// A backward branch may target it after the current line advanced, so the
+	// line-fetch path can restore a two-line window instead of refetching it.
+	PrevInstBuffer        []byte
+	PrevInstBufferStartPC uint64
 	// IsFetching is true while any fetch of this wavefront is outstanding,
 	// including fetches made obsolete by a taken branch.
 	IsFetching bool
