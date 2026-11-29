@@ -64,7 +64,7 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
   - 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair)
   - 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, 32 MiB MALL
   - 256-bit LPDDR5X-8000, shared with the CPU
-  - WMMA runs on the VALU. The register-only probe measures about 32.8-33.6 cycles per WMMA per SIMD, so the model uses 32 as an aggregate prior. It still needs a VALU co-issue and VOPD issue model for mixed streams.
+  - WMMA runs on the VALU. The register-only probe measures about 32.8-33.6 cycles per WMMA per SIMD, so the model uses 32 as an aggregate prior. RDNA3.5 non-WMMA VALU uses one-cycle independent throughput and VOPD one issue slot. True WMMA/VALU co-issue and dependency latency still need a probe.
 - Target frequency and power: 1.5 GHz base, 2.9 GHz boost. APU power modes and CPU/GPU sharing make clocks workload-dependent, so record clock/power telemetry or normalize to cycles.
 - Current model caveat: the timing platform represents the 20 WGPs as 20 one-CU shader arrays. It currently uses a 2 MiB L2 with 64 B lines but an ideal 100-cycle DRAM, no MALL, no explicit 256 KiB GL1, a default 16 KiB/20-cycle L1V, no per-CU VMEM issue port or per-wave in-flight tracker, and no scoreboard, block-fetch, prefetch, or issue configuration for gfx1151. Those values are placeholders, not hardware calibration.
 - Primary FP16 milestone source:
