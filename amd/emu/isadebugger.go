@@ -43,6 +43,7 @@ func (h *ISADebugger) Func(ctx hooking.HookCtx) {
 	h.logWholeWf(wf)
 }
 
+//nolint:funlen // The debugger emits one structured snapshot covering the whole wavefront state.
 func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 	output := ""
 	if h.isFirstEntry {
@@ -64,29 +65,45 @@ func (h *ISADebugger) logWholeWf(wf *Wavefront) {
 	output += fmt.Sprintf(`"SCC":%d,`, wf.SCC())
 
 	output += fmt.Sprintf(`"SGPRs":[`)
-	for i := 0; i < int(wf.CodeObject.WFSgprCount); i++ {
+	maxSGPRs := int(wf.CodeObject.WFSgprCount)
+	if maxSGPRs > 102 {
+		maxSGPRs = 102
+	}
+	for i := 0; i < maxSGPRs; i++ {
 		if i > 0 {
 			output += ","
 		}
-		regValue := insts.BytesToUint32(wf.ReadReg(insts.SReg(i), 1, 0))
+		regBytes := wf.ReadReg(insts.SReg(i), 1, 0)
+		if len(regBytes) < 4 {
+			padded := make([]byte, 4)
+			copy(padded, regBytes)
+			regBytes = padded
+		}
+		regValue := insts.BytesToUint32(regBytes)
 		output += fmt.Sprintf("%d", regValue)
 	}
 	output += "]"
 
 	output += `,"VGPRs":[`
+	laneCount := wf.LaneCount()
 	for i := 0; i < int(wf.CodeObject.WIVgprCount); i++ {
 		if i > 0 {
 			output += ","
 		}
 		output += "["
 
-		for laneID := 0; laneID < 64; laneID++ {
+		for laneID := 0; laneID < laneCount; laneID++ {
 			if laneID > 0 {
 				output += ","
 			}
 
-			regValue := insts.BytesToUint32(
-				wf.ReadReg(insts.VReg(i), 1, laneID))
+			regBytes := wf.ReadReg(insts.VReg(i), 1, laneID)
+			if len(regBytes) < 4 {
+				padded := make([]byte, 4)
+				copy(padded, regBytes)
+				regBytes = padded
+			}
+			regValue := insts.BytesToUint32(regBytes)
 			output += fmt.Sprintf("%d", regValue)
 		}
 

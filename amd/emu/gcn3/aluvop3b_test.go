@@ -65,6 +65,27 @@ var _ = Describe("ALU", func() {
 		Expect(state.ReadOperand(state.inst.SDst, 0)).To(Equal(uint64(0x1)))
 	})
 
+	It("should run RDNA35 V_SUB_CO_U32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3b
+		state.inst.Opcode = 769
+		state.inst.InstName = "v_sub_co_u32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewIntOperand(0, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 2, 1)
+		state.inst.SDst = insts.NewSRegOperand(0, 0, 1)
+		state.exec = 3
+
+		writeVRegU32(state, 0, 0, 0)
+		writeVRegU32(state, 1, 0, 2)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0) & 0xffffffff).To(Equal(uint64(0xffffffff)))
+		Expect(state.ReadOperand(state.inst.Dst, 1) & 0xffffffff).To(Equal(uint64(1)))
+		Expect(state.ReadOperand(state.inst.SDst, 0)).To(Equal(uint64(0x1)))
+	})
+
 	It("should run V_SUBREV_U32 VOP3b", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP3b

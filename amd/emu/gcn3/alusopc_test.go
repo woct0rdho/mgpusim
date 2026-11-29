@@ -273,4 +273,34 @@ var _ = Describe("ALU", func() {
 
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
+
+	It("should run S_CMP_GE_U32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Opcode = 9
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(2))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(1))
+
+		alu.Run(state)
+
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
+	It("should run S_CMP_LE_U32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Opcode = 11
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(1))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(2))
+
+		alu.Run(state)
+
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
 })

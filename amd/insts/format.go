@@ -16,6 +16,8 @@ const (
 	VOP3a
 	VOP3b
 	VOPC
+	VOPD
+	VOP3P
 	VINTRP
 	DS
 	MUBUF
@@ -55,6 +57,8 @@ func initFormatTable() {
 	FormatTable[SMEM] = &Format{SMEM, "smem", 0xC0000000, 0xFC000000, 8, 18, 25}
 	FormatTable[VOP3a] = &Format{VOP3a, "vop3a", 0xD0000000, 0xFC000000, 8, 16, 25}
 	FormatTable[VOP3b] = &Format{VOP3b, "vop3b", 0xD0000000, 0xFC000000, 8, 16, 25}
+	FormatTable[VOPD] = &Format{VOPD, "vopd", 0xC8000000, 0xFC000000, 8, 22, 25}
+	FormatTable[VOP3P] = &Format{VOP3P, "vop3p", 0xCC000000, 0xFC000000, 8, 16, 22}
 	FormatTable[VINTRP] = &Format{VINTRP, "vintrp", 0xC8000000, 0xFC000000, 4, 16, 17}
 	FormatTable[DS] = &Format{DS, "ds", 0xD8000000, 0xFC000000, 8, 17, 24}
 	FormatTable[MUBUF] = &Format{MUBUF, "mubuf", 0xE0000000, 0xFC000000, 8, 18, 24}

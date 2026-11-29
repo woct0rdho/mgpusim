@@ -78,6 +78,26 @@ var _ = Describe("ALU", func() {
 		Expect(lds[201]).To(Equal(uint8(0x78)))
 	})
 
+	It("should use decoded combined offset for DS_STORE_B16", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.DS
+		state.inst.InstName = "ds_store_b16"
+		state.inst.Offset0 = 0x120
+		state.inst.Offset1 = 0x01
+		state.inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Data = insts.NewVRegOperand(0, 4, 1)
+
+		state.exec = 0x01
+		state.WriteReg(insts.VReg(0), 1, 0, insts.Uint32ToBytes(0x10))
+		state.WriteReg(insts.VReg(4), 1, 0, insts.Uint32ToBytes(0x12345678))
+
+		alu.Run(state)
+
+		lds := alu.LDS()
+		Expect(lds[0x130]).To(Equal(uint8(0x78)))
+		Expect(lds[0x131]).To(Equal(uint8(0x56)))
+	})
+
 	It("should run DS_READ_B32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.DS
@@ -198,6 +218,27 @@ var _ = Describe("ALU", func() {
 		Expect(insts.BytesToUint32(buf[0:4])).To(Equal(uint32(12)))
 		// Second 8 bytes from addr1
 		Expect(insts.BytesToUint32(buf[8:12])).To(Equal(uint32(156)))
+	})
+
+	It("should use decoded combined offset for DS_LOAD_B128", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.DS
+		state.inst.InstName = "ds_load_b128"
+		state.inst.Offset0 = 0x134
+		state.inst.Offset1 = 0x01
+		state.inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 4, 4)
+
+		state.exec = 0x1
+		state.WriteReg(insts.VReg(0), 1, 0, insts.Uint32ToBytes(0x10))
+
+		lds := alu.LDS()
+		copy(lds[0x144:], []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16})
+
+		alu.Run(state)
+
+		buf := state.ReadReg(insts.VReg(4), 4, 0)
+		Expect(buf).To(Equal([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}))
 	})
 
 })

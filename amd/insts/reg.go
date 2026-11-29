@@ -28,6 +28,11 @@ func (r *Reg) IsSReg() bool {
 	return r.RegType >= S0 && r.RegType <= S101
 }
 
+// IsTTMP checks if a register is a trap temporary register.
+func (r *Reg) IsTTMP() bool {
+	return r.RegType >= TTMP0 && r.RegType <= TTMP15
+}
+
 // RegIndex returns the index of the index in the s-series or the v-series.
 // If the register is not s or v register, -1 is returned.
 func (r *Reg) RegIndex() int {
@@ -421,6 +426,7 @@ const (
 	XnackMaskHi
 	Status
 	Mode
+	Null
 	M0
 	Trapsts
 	Tba
@@ -441,6 +447,22 @@ const (
 	Timp9
 	Timp10
 	Timp11
+	TTMP0
+	TTMP1
+	TTMP2
+	TTMP3
+	TTMP4
+	TTMP5
+	TTMP6
+	TTMP7
+	TTMP8
+	TTMP9
+	TTMP10
+	TTMP11
+	TTMP12
+	TTMP13
+	TTMP14
+	TTMP15
 	VMCNT
 	EXPCNT
 	LGKMCNT
@@ -825,6 +847,7 @@ var Regs = map[RegType]*Reg{
 	XnackMaskHi:    {XnackMaskHi, "xnackmaskhi", 4, false},
 	Status:         {Status, "status", 4, false},
 	Mode:           {Mode, "mode", 4, false},
+	Null:           {Null, "null", 4, false},
 	M0:             {M0, "m0", 4, false},
 	Trapsts:        {Trapsts, "trapsts", 4, false},
 	Tba:            {Tba, "tba", 8, false},
@@ -845,6 +868,22 @@ var Regs = map[RegType]*Reg{
 	Timp9:          {Timp9, "timp9", 4, false},
 	Timp10:         {Timp10, "timp10", 4, false},
 	Timp11:         {Timp11, "timp11", 4, false},
+	TTMP0:          {TTMP0, "ttmp0", 4, false},
+	TTMP1:          {TTMP1, "ttmp1", 4, false},
+	TTMP2:          {TTMP2, "ttmp2", 4, false},
+	TTMP3:          {TTMP3, "ttmp3", 4, false},
+	TTMP4:          {TTMP4, "ttmp4", 4, false},
+	TTMP5:          {TTMP5, "ttmp5", 4, false},
+	TTMP6:          {TTMP6, "ttmp6", 4, false},
+	TTMP7:          {TTMP7, "ttmp7", 4, false},
+	TTMP8:          {TTMP8, "ttmp8", 4, false},
+	TTMP9:          {TTMP9, "ttmp9", 4, false},
+	TTMP10:         {TTMP10, "ttmp10", 4, false},
+	TTMP11:         {TTMP11, "ttmp11", 4, false},
+	TTMP12:         {TTMP12, "ttmp12", 4, false},
+	TTMP13:         {TTMP13, "ttmp13", 4, false},
+	TTMP14:         {TTMP14, "ttmp14", 4, false},
+	TTMP15:         {TTMP15, "ttmp15", 4, false},
 	VMCNT:          {VMCNT, "vmcnt", 1, false},
 	EXPCNT:         {EXPCNT, "expcnt", 1, false},
 	LGKMCNT:        {LGKMCNT, "lgkmcnt", 1, false},

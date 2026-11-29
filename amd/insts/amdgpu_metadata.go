@@ -43,6 +43,7 @@ type amdGPUCodeObjectMetadata struct {
 
 const efAMDGPUMachGFX942 = 0x4c
 const efAMDGPUMachGFX950 = 0x4f
+const efAMDGPUMachGFX1151 = 0x4a
 
 func isCDNAMachine(id uint32) bool { return id == efAMDGPUMachGFX942 || id == efAMDGPUMachGFX950 }
 
@@ -72,6 +73,8 @@ func kernelMetadataNote(name string, file *elf.File, machID uint32) (amdGPUKerne
 						machID = efAMDGPUMachGFX950
 					} else if machID == 0 && strings.HasSuffix(target, "-gfx942") {
 						machID = efAMDGPUMachGFX942
+					} else if machID == 0 && strings.HasSuffix(target, "-gfx1151") {
+						machID = efAMDGPUMachGFX1151
 					}
 					return kernel, machID
 				}
@@ -89,7 +92,9 @@ func applyAMDGPUNotes(meta *KernelCodeObjectMeta, kernel amdGPUKernelMetadata, m
 	}
 	if isCDNAMachine(machID) {
 		applyKernargSize(meta, kernel)
-		applyAMDGPUMetadataCounts(meta, kernel)
+		applyAMDGPUMetadataCountsForMach(meta, kernel, machID)
+	} else if machID == efAMDGPUMachGFX1151 {
+		applyAMDGPUMetadataCountsForMach(meta, kernel, machID)
 	}
 }
 
@@ -124,10 +129,31 @@ func amdGPUCodeObjectMetadataInNotes(data []byte, order binary.ByteOrder) []amdG
 }
 
 func applyAMDGPUMetadataCounts(meta *KernelCodeObjectMeta, kernel amdGPUKernelMetadata) {
+	applyAMDGPUMetadataCountsForMach(meta, kernel, 0)
+}
+
+func applyAMDGPUMetadataCountsForMach(
+	meta *KernelCodeObjectMeta,
+	kernel amdGPUKernelMetadata,
+	machID uint32,
+) {
 	// The note's SGPR total already includes reserved registers such as VCC,
 	// unlike the assembler's numbered_sgpr symbol. Only round for allocation.
 	sgprs := (uint32(kernel.SGPR) + 7) &^ 7
 	vgprs := (uint32(kernel.VGPR) + 3) &^ 3
+
+	// The gfx1151 V5 descriptor's granulated counts overstate the
+	// allocation, so the note replaces rather than raises them.
+	if machID == efAMDGPUMachGFX1151 {
+		if sgprs <= 128 {
+			meta.WFSgprCount = uint16(sgprs)
+		}
+		if vgprs <= 512 {
+			meta.WIVgprCount = uint16(vgprs)
+		}
+		return
+	}
+
 	if sgprs <= 128 {
 		meta.WFSgprCount = max(meta.WFSgprCount, uint16(sgprs))
 	}
