@@ -96,3 +96,46 @@ extern "C" __global__ void wmma_valu_scheduler_kernel(
                        "v"(s4), "v"(s5), "v"(s6), "v"(s7));
     out[tid] = c_frag[0];
 }
+
+extern "C" __global__ void wmma_valu_chain_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups)
+{
+    const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+
+    half reg_a[16];
+    half reg_b[16];
+    #pragma unroll
+    for (int i = 0; i < 16; ++i) {
+        reg_a[i] = static_cast<half>(1.0f);
+        reg_b[i] = static_cast<half>(1.0f);
+    }
+
+    const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
+    const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
+    fp32x8_t c_frag = {};
+    float s = float(tid);
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeat_groups; ++group) {
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+        c_frag = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c_frag);
+        s += 1.0f;
+    }
+
+    asm volatile("" :: "v"(s));
+    out[tid] = c_frag[0];
+}

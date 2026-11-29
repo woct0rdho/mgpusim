@@ -259,6 +259,21 @@ var _ = Describe("Scoreboard", func() {
 	})
 
 	Describe("scoreboardLatency", func() {
+		It("should return the WMMA execution latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_wmma_f32_16x16x16_f16"
+
+			Expect(scoreboardLatency(inst, false)).To(Equal(wmmaExecutionCycles))
+		})
+
+		It("should return the VOPD execution latency", func() {
+			inst := insts.NewInst()
+			inst.FormatType = insts.VOPD
+
+			Expect(scoreboardLatency(inst, false)).To(Equal(vopdExecutionCycles))
+		})
+
 		It("should return 4 for VALU FP32", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitVALU

@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/hooking"
 	"github.com/sarchlab/akita/v5/sim/tasks"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 )
 
@@ -73,6 +74,12 @@ func (u *SIMDUnit) IsIdle() bool {
 // AcceptWave moves one wavefront into the read buffer of the branch unit
 func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	cycleLeft := 64 / u.NumSinglePrecisionUnit
+	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		// RDNA3.5 issues one VALU operation per SIMD per cycle. The four-cycle
+		// value is the dependency latency used by the GCN3 model, not the
+		// independent-instruction throughput.
+		cycleLeft = 1
+	}
 	if !u.uniformCycles && strings.Contains(wave.Inst().InstName, "f64") {
 		cycleLeft = 64 / (u.NumSinglePrecisionUnit / 2)
 	}

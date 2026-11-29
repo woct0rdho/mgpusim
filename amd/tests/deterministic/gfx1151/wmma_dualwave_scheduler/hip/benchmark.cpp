@@ -111,6 +111,7 @@ int main(int argc, char** argv)
     uint32_t warmup = 5;
     uint32_t iters = 50;
     bool valu = false;
+    bool valu_chain = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--repeat-groups") == 0) {
@@ -125,6 +126,8 @@ int main(int argc, char** argv)
             iters = parseUintArg(argv, i, argc, "--iters");
         } else if (std::strcmp(argv[i], "--valu") == 0) {
             valu = true;
+        } else if (std::strcmp(argv[i], "--valu-chain") == 0) {
+            valu_chain = true;
         } else {
             fail(std::string("unknown argument: ") + argv[i]);
         }
@@ -143,9 +146,9 @@ int main(int argc, char** argv)
     float* device_out = nullptr;
     checkHip(hipMalloc(&device_out, out_bytes), "hipMalloc");
 
-    const KernelFn kernel = valu
-        ? wmma_valu_scheduler_kernel
-        : wmma_dualwave_scheduler_kernel;
+    const KernelFn kernel = valu_chain
+        ? wmma_valu_chain_scheduler_kernel
+        : (valu ? wmma_valu_scheduler_kernel : wmma_dualwave_scheduler_kernel);
 
     for (uint32_t i = 0; i < warmup; ++i) {
         launchKernel(kernel, grid_x, wg_x, device_out, repeat_groups);
@@ -200,6 +203,7 @@ int main(int argc, char** argv)
               << "  repeat_groups: " << repeat_groups << "\n"
               << "  waves_per_wg: " << (wg_x / kWaveSize) << "\n"
               << "  valu_interleave: " << (valu ? "yes" : "no") << "\n"
+              << "  valu_chain: " << (valu_chain ? "yes" : "no") << "\n"
               << "  warm_sclk_mhz: " << warm_sclk_mhz << "\n"
               << "  timed_sclk_mhz: " << timed_sclk_mhz << "\n"
               << "  avg ms: " << avg_ms << "\n"

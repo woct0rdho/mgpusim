@@ -9,10 +9,9 @@ import "github.com/sarchlab/mgpusim/v5/amd/insts"
 const wmmaExecutionCycles = 32
 
 // vopdExecutionCycles is the first-order issue occupancy of a dual-VALU VOPD
-// instruction. A VOPD is one issue slot for two independent operations, not two
-// separate VALU instructions. Two cycles is a provisional prior from the
-// WMMA/VALU interleave probe; it does not yet model co-issue with WMMA.
-const vopdExecutionCycles = 2
+// instruction on RDNA3.5. A VOPD is one issue slot for two independent
+// operations, not two separate VALU instructions.
+const vopdExecutionCycles = 1
 
 func valuMetricName(inst *insts.Inst) string {
 	switch {

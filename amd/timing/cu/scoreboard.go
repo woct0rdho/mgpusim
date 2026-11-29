@@ -229,6 +229,13 @@ func isScalarALU(inst *insts.Inst) bool {
 // uniformVALUCycles is set. LDS/VMem instructions return 0 (not tracked by
 // scoreboard; handled by s_waitcnt).
 func scoreboardLatency(inst *insts.Inst, uniformVALUCycles bool) int {
+	if isWMMAInst(inst) {
+		return wmmaExecutionCycles
+	}
+	if isVOPDInst(inst) {
+		return vopdExecutionCycles
+	}
+
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
 		if !uniformVALUCycles && strings.Contains(inst.InstName, "f64") {
