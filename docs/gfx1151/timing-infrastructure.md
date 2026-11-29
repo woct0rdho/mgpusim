@@ -1,0 +1,154 @@
+# gfx1151 Timing Model
+
+## Status
+
+The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and some of the scheduling, scoreboard, and scratch behavior that is visible at instruction granularity. Precise cycle calibration is deferred: the model does not yet claim accuracy against hardware runtime.
+
+rocprof, RGP, and ATT already provide good gfx1151 coverage at the aggregate and trace level. The reason to build this model is not to reproduce those aggregates, but to represent the internal mechanisms, arbitration, queues, and counterfactuals that the profilers cannot observe directly. The tools are the validation layer. The model is the structural hypothesis.
+
+The current platform is a scaffold, not a calibrated model: its caches, DRAM, MALL, scoreboard, fetch, and issue settings are incomplete (details below). Fixing those structural gaps comes before parameter fitting.
+
+This document replaces an earlier design that wrapped every timing knob in a nested `cu.TimingSpec` profile. That refactor was dropped in favor of the upstream Akita v5 layout: one flat, serializable `cu.Spec` per compute unit and per-architecture geometry in `amd/arch`.
+
+## Calibration Boundary
+
+The implemented mechanisms are causal and documented by the ISA:
+- wave32 launch and EXEC masking
+- architecture-selected CU geometry and resource-allocation rules
+- named special instructions (`s_waitcnt_depctr`, `s_clause`, `s_delay_alu`,
+  `s_setprio`, `buffer_gl0_inv`)
+- scoreboard hazards on EXEC, SCC, and VCC
+- WMMA execution occupancy
+- private-segment (scratch) address formation and completion
+- narrow FLAT load writeback and wide buffer-access coalescing
+
+The model deliberately does not carry the branch's previous probe-fitted constants: asynchronous VMEM completion delays, hot-reload windows, peer-wave and overload penalties, sparse-load bonuses, load-use integer-add schedules, or WMMA peer latencies. The upstream VMEM and pipeline model replaced the code those constants patched, and no direct hardware evidence justified carrying the numbers over. Calibration must re-establish them one mechanism at a time.
+
+Validation must also be counter-by-counter, not only end-to-end. A model that matches one kernel time while attributing the time to the wrong wait reason, cache level, or queue is not a precise timing model. The gfx942 values cannot be reused for gfx1151.
+
+### Non-transferable gfx942 values
+
+The current MI300X preset is calibrated to CDNA3, not to RDNA 3.5. Do not port its numeric values or fitted policies:
+- Its wave-issue rotation, two-simple-VALU-per-SIMD-turn rule, VALU issue overlap, uniform f64 cycles, SCC-to-branch wait, block fetch and prefetch policy, and L1I/branch latencies are gfx942 measurements. gfx1151 has wave32 issue, VOPD dual issue, clauses, `s_delay_alu`, and `s_waitcnt_depctr`.
+- Its MALL size and bank latency, per-XCD L2 model, HBM3 timings, and fixed clock are CDNA3/MI300X values. gfx1151 has a 32 MB MALL at the coherent stations, a 2 MB L2, a 256-bit LPDDR5X-8000 memory system, and workload-dependent APU clocks.
+- Its MFMA/AGPR matrix pipeline, wave64 LDS phase groups, per-XCD dispatch throughput, and discrete-VRAM page-migration model have no direct gfx1151 equivalent.
+
+## Observability and Profiler Boundary
+
+On the development machine, rocprofv3 exposes gfx1151 counters for stall reasons, instruction mix, occupancy, TCP/GL1/GL2/GCEA traffic, LDS conflicts, and coherence probes. ATT is trace-only on gfx1151 (no perfcounter streaming on Navi), but AMD documents it as strongest validated on gfx1151/1153 and it provides near-cycle-accurate instruction tracing, exact wave paths, and scheduling/stall timing. RGP supports counter collection on RDNA3.5 APUs on recent drivers. UMR can dump active wave state and registers. Infinity Fabric `DATA_BW` counters can expose MALL/coherent-station traffic, although their gfx1151 instance IDs are undocumented.
+
+These tools still do not expose the per-cycle scheduler candidate set, operand-collector and VGPR-bank conflicts, MSHR and queue occupancy, MALL set/way state, GCEA/SARB per-client arbitration, hidden structural hazards, or the full per-wave critical path. That is the part the model must supply. Counter descriptions also warn that several SQ stall counters are nondeterministic or emulated, some use quad-cycle units, `TCP_REQ_sum` is reported as zero in single-pass gfx1151 collection in ROCm Compute Profiler, and `max_mclk` may need an `amd-smi` correction. Counter parity therefore requires semantic care, not just matching names.
+
+## Configuration Model
+
+### Flat CU specification
+
+`amd/timing/cu/comp.go` keeps the upstream flat `cu.Spec`. The gfx1151 work adds only fields that the RDNA 3.5 allocation and wave32 execution require:
+- `ArchitectureType` selects ISA decode and architecture-specific behavior.
+- `WavefrontSize` is the number of lanes per wavefront.
+- `SGPRAllocationGranularity`, `VGPRAllocationGranularity`, and `LDSAllocationGranularity` round allocations up to hardware quanta.
+- `MaxLDSPerWorkGroup` caps a work-group's LDS allocation.
+- `MaxBarrierWorkGroups` limits concurrently reserved barrier resources.
+- `SingleWaveWGBypassBarrier` lets single-wave work-groups skip the barrier reservation.
+
+`Spec` remains a plain Akita v5 component specification, so the standard checkpoint validator serializes it without custom marshalers.
+
+### Architecture geometry
+
+`amd/arch.Config` now carries the timing geometry that is intrinsic to an architecture: CU and shader-array counts, SIMD count, wave slots, register-file capacities, allocation quanta, and the RDNA 3.5 LDS and barrier limits. `arch.RDNA35Config` records the values used by the gfx1151 platform.
+
+`cu.SpecForArchitecture(archType)` copies that geometry into a fresh `cu.Spec`: SIMD count, wave-pool size, per-SIMD VGPR counts, SGPR count, LDS size, the allocation granularities, the LDS and barrier limits, and the wavefront size. Platform builders remain free to override individual fields.
+
+### gfx1151 platform
+
+`amd/samples/runner/timingconfig/gfx1151` models one logical timing CU per WGP:
+- 20 logical CUs, one per WGP, represented as 20 one-CU shader arrays (hardware has 2 shader arrays)
+- 4 SIMD32 units per WGP, 16 wave slots per SIMD
+- 768 KiB VGPR file per WGP (49,152 lane-dwords per SIMD, 1536 VGPRs per lane) and a 32 KiB SGPR file per WGP (6,784 modeled SGPR words)
+- 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair), with CU and WGP modes
+- SGPR, VGPR, and LDS allocation quanta of 8 words, 24 dwords, and 1024 bytes
+- 32 barrier reservations per WGP, bypassed by single-wave work-groups
+- SIMD allocation order `0, 2, 1, 3`
+
+The command processor observes the same geometry through the CU dispatcher view, so work-group residency uses the RDNA 3.5 rules instead of GCN3 defaults.
+
+The hardware target that the platform should converge to has, per AMD's GPU specifications and the RDNA 3.5 ISA: 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, and a 32 MiB MALL at the coherent stations, fed by a 256-bit LPDDR5X-8000 memory system. The current platform is not there yet: it uses an ideal 100-cycle DRAM with no MALL, has no explicit 256 KiB GL1, leaves the L1V at a default 16 KiB/20-cycle bank latency, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. Those are structural gaps, not calibrated values.
+
+The LDS bank layout needs particular care. The ISA describes 128 KiB per WGP as 64 banks of 512x32-bit two-port RAMs, split into two 32-bank sets that each serve a pair of SIMD32s. ROCm Compute Profiler's gfx1151 SoC file reports 32 banks per CU, which matches one partition. A model that flattens this to a single 32-bank array will mispredict conflict and capacity behavior.
+
+## Implemented Mechanisms
+
+### Wave32 execution
+
+The launch wave size travels from `DeviceProperties.WavefrontSize` through the driver request, `KernelLaunchInfo`, and the grid builder into the formed wavefronts. The emulator and timing CU size their vector register files and lane loops from the wavefront, and every EXEC write is masked to the active lane count. Register initialization and the ISA debugger use the same lane count.
+
+### Instruction names across architectures
+
+Opcode numbers collide between GCN3 and RDNA 3.5. The disassembler records the decoded name, and the emulator and timing model dispatch on names for special instructions, timing classification, and ALU operations. Opcode-based fallbacks remain only for legacy opcode-only test fixtures.
+
+### Scheduler special instructions
+
+The scheduler executes, by name:
+- `s_endpgm`, `s_barrier`, and `s_waitcnt` with the upstream semantics
+- `s_waitcnt_depctr`: a wait whose counters name only `VA_VDST` stalls until the scoreboard reports no busy VGPR, then drains for three cycles. The other dependency counters are treated as satisfied because vector-memory dependencies are covered by `s_waitcnt`. This is a known gap: LLVM's `AMDGPUWaitSGPRHazards` inserts waits on `va_sdst`, `va_vcc`, and `sa_sdst` for VALU-to-SGPR/VCC producers such as `v_readfirstlane_b32` and `v_cmp`, which the Feather kernels execute before scalar branches and `saveexec`, so those forwarding paths have real latencies that still have to be measured.
+- `s_clause`: bits `[5:0]` of the immediate encode a clause length of 2 to 63 instructions. The clause locks issuing to one execution unit and gives the clause-owning wave priority over the rest of the pools.
+- `s_delay_alu`: the immediate names VALU and scalar issue slots. VALU dependencies 1 to 7 resolve five cycles after the named recent VALU issue. Scalar dependencies 9 to 11 resolve 1 to 3 cycles after the last scalar issue. Rules apply to the next instruction and, through the skip field, to later instructions in the stream.
+- `s_setprio`: bits `[1:0]` of the immediate set the wave's user priority. When issue rotation is disabled for gfx1151, the arbiter prefers the highest-priority ready wave of each execution-unit type.
+- `buffer_gl0_inv`: completes without side effects.
+
+The attention target makes three further scheduler behaviors important, but they are not yet modeled: `s_sleep`/`s_wakeup` producer-consumer synchronization, `s_sendmsg` VGPR deallocation before `s_endpgm`, and barrier cost/de-phasing. They are gating items for attention, not optional diagnostics.
+
+### Scoreboard
+
+The scoreboard tracks EXEC as an implicit destination of the `saveexec` family and of branches that read it. Instructions that read SCC, VCC, or EXEC wait for the corresponding producer latency. `AnyVGPRBusy` exposes the aggregate busy state that `s_waitcnt_depctr` needs.
+
+### WMMA issue, VMEM staging, and LDS fragments
+
+WMMA executes on the VALU. The current model charges a fixed 32-cycle occupancy, but attention-shaped evidence shows that both the WMMA issue interval and the marginal cost of interleaved VALU depend strongly on the number of waves per SIMD. A fixed 32-cycle value is insufficient. The model needs a wave-count-dependent WMMA issue interval and VALU co-issue.
+
+VMEM staging is a first-class resource. Attention-shaped evidence shows a per-CU issue port and a shallow per-wave in-flight tracker, neither of which is modeled explicitly today. The shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 is a candidate explanation for cross-wave coupling, but its scope must come from placement and attention-shaped probes, not from a load-only threshold.
+
+LDS fragment access is not captured by bank conflicts alone. Attention-shaped evidence shows fragment reads duplicate lanes and are strongly pitch-sensitive. The model needs the fragment access shape, lane duplication, pitch, CU versus WGP mode, and the two 32-bank halves, as well as the 1-versus-2-WMMA-per-fragment choice.
+
+Scratch accesses complete locally: the vector-memory unit reads and writes the wavefront's private segment and retires the instruction without a memory transaction. Narrow FLAT loads widen to a full dword on writeback, and wide buffer accesses reserve four VGPRs. FLAT scalar-address sentinels `0x7F`, `124`, and `0` mean "no scalar base".
+
+### Scratch allocation
+
+`prepareLocalMemory` copies the kernel's private-segment size into the dispatch packet. Before a wave starts, the CU sizes its scratch from the packet or code object and scans the kernel's instructions for a larger required per-lane allocation. The allocation is rounded to a dword per lane. Unsupported scratch-relevant opcodes fail explicitly instead of under-allocating. Both the emulation CU and the timing CU use the same inference rule.
+
+## Diagnostics
+
+When metric reporting is enabled, the runner records:
+- `mgpusim_cu_timing_specs`: one row per timing CU with its location, architecture, and the complete flat `cu.Spec` as JSON.
+- `WavefrontState.*` and `FrontendState.*` wave-cycle breakdowns per CU.
+- `SchedulerPopulation.*` per-CU and per-SIMD ready and running wave populations, averages, and maxima.
+
+The trackers are injected by `--report-all` or individually by `--report-wavefront-state`, `--report-frontend-state`, and `--report-scheduler-population`. `run_timing_probe.sh` runs the Feather harnesses with all trackers enabled and writes wave-state, front-end, scheduler-population, timing-specification, and launch summaries next to the raw SQLite metrics.
+
+These diagnostics describe what the current model does. They are not evidence that the modeled latencies match hardware.
+
+## Validation
+
+```bash
+go build ./...
+go test ./...
+golangci-lint run ./... --timeout=10m
+
+./amd/tests/deterministic/gfx1151/run_matrix.sh mm_fp16 anchored
+./amd/tests/deterministic/gfx1151/run_matrix.sh scaled_mm anchored
+```
+
+The full hardware-oracle matrices and the five microkernel matrices are described in `plan.md`. Functional correctness is the regression gate: timing work must not change the bit-for-bit hardware comparisons. Timing changes also need counter-level validation: compare simulator issue counts, wait reasons, cache hit/miss, LDS conflicts, and queue stalls against rocprof/RGP/ATT measurements, not only kernel time. Keep clock/power state separate from the microarchitecture model.
+
+## Calibration Order
+
+Resume calibration only after the structural skeleton and counter parity are in place, one mechanism at a time:
+- Build the observability harness and counter-parity layer: rocprof PMCs, ATT traces, RGP captures, UMR wave dumps, clock/power telemetry, and fabric `DATA_BW` counters on the hardware side. Matching issue, wait, cache, LDS, and queue counters on the simulator side.
+- Model the front end and scheduler: L0I, block fetch, prefetch distance, branch targets, clauses, per-SIMD issue and arbitration, VOPD pairing and VGPR banks, `s_delay_alu`, `s_setprio`, `s_waitcnt_depctr`, barrier/de-phasing, and `s_sleep`/`s_wakeup`.
+- Model execution and LDS: VALU latency/throughput by class, scoreboard and wait-counter semantics, WMMA/VALU issue scaling with waves, the two 32-bank LDS partitions, CU/WGP modes, fragment lane duplication, pitch, and bank conflicts.
+- Model the memory hierarchy: L0V/L0S, GL1, GL2, MALL at the coherent stations, GCEA/SARB, LPDDR5X, MSHR/queues, write-combining, atomics, cache policies (GLC/SLC/DLC, no-allocate/streaming), and CPU coherency probes.
+- Model compute-load overlap: per-CU VMEM issue port, per-wave in-flight tracker, VMEM pipeline and queue occupancy, outstanding-load limits, issue-time VGPR reads, return ordering, store/atomic acknowledgement, flat dual-path behavior, and load clauses. Return ordering includes the shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 (RDNA 4 removed it): a wave's `s_waitcnt vmcnt` waits behind earlier requests of other waves. Its scope and depth come from placement and attention-shaped probes, not from a load-only threshold.
+- Validate on held-out Feather FP16/scaled-MM tiles and the microkernel matrices, comparing intermediate counters and ATT timelines as well as total time. Close the LDS-fed WMMA, VMEM port/tracker, WMMA/VALU scaling, barrier/de-phasing, and L2/MALL/LLC gates before starting attention. Keep clock/power state separate from the microarchitecture model.
+- After the matmul gates, calibrate the FeatherAttn bf16 D128 forward: LDS fragment bandwidth and fragment sharing, softmax VALU across occupancy, staging behavior, barrier/de-phasing, priority/clause/sleep-wakeup, and persistent/LLC-aware tile order. Validate trends and counters, not only runtime.
+
+Add a new timing rule only with a probe or counter that isolates it, and record its evidence in the corresponding microkernel document.
