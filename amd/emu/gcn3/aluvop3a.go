@@ -50,11 +50,213 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 
 	u.vop3aPreprocess(state)
 
+	switch inst.InstName {
+	case "v_mov_b16_e64":
+		u.runVMOVB16E64(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cvt_f16_f32_e64":
+		u.runVCVTF16F32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_add_f32_e64":
+		u.runVADDF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_sub_f32_e64":
+		// Shared with the GCN3 table; the VOP3 handler applies the ABS/NEG
+		// source modifiers that the VOP2 handler does not model.
+		u.runVSUBF32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_subrev_f32_e64":
+		u.runVSUBREVF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_mul_f32_e64":
+		u.runVMULF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_mul_u32_u24_e64":
+		u.runVMULU32U24(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_mul_hi_u32_u24_e64":
+		u.runVMULHIU32U24(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_min_f32_e64":
+		u.runVMINF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_max_f32_e64":
+		u.runVMAXF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_min_i32_e64":
+		u.runVMINI32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_max_i32_e64":
+		u.runVMAXI32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_min_u32_e64":
+		u.runVMINU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_max_u32_e64":
+		u.runVMAXU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_lshlrev_b32_e64":
+		u.runVLSHLREVB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_lshrrev_b32_e64":
+		u.runVLSHRREVB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_ashrrev_i32_e64":
+		u.runVASHRREVI32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_and_b32_e64":
+		u.runVANDB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_or_b32_e64":
+		u.runVORB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_xor_b32_e64":
+		u.runVXORB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_xnor_b32_e64":
+		u.runVXNORB32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_add_nc_u32_e64":
+		u.runVADDNCU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_sub_nc_u32_e64":
+		u.runVSUBNCU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_subrev_nc_u32_e64":
+		u.runVSUBREVNCU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_fmac_f32_e64":
+		u.runVFMACF32E64(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cndmask_b32_e64":
+		// Shared with the GCN3 table; the mask operand is explicit in Src2.
+		u.runVCNDMASKB32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_lshlrev_b16":
+		u.runVLshlrevB16(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_or_b16":
+		u.runVOrB16(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_mad_u32_u24":
+		u.runVMadU32U24(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_add_nc_u16":
+		u.runVAddSubNcU16(state, false)
+		u.vop3aPostprocess(state)
+		return
+	case "v_sub_nc_u16":
+		u.runVAddSubNcU16(state, true)
+		u.vop3aPostprocess(state)
+		return
+	case "v_max_u16":
+		u.runVMinMaxU16(state, true)
+		u.vop3aPostprocess(state)
+		return
+	case "v_min_u16":
+		u.runVMinMaxU16(state, false)
+		u.vop3aPostprocess(state)
+		return
+	case "v_mul_lo_u16":
+		u.runVMulLoU16(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_lt_i32_e64":
+		u.runVCmpLtI32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_eq_i32_e64":
+		u.runVCmpEqU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_le_i32_e64":
+		u.runVCmpLeI32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_gt_i32_e64":
+		u.runVCmpGtI32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ne_i32_e64", "v_cmp_lg_i32_e64":
+		u.runVCmpLgU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ge_i32_e64":
+		u.runVCmpGEI32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_lt_u32_e64":
+		u.runVCmpLtU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_lt_i64_e64":
+		u.runVCmpLtI64VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_eq_u32_e64":
+		u.runVCmpEqU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_le_u32_e64":
+		u.runVCmpLeU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_gt_u32_e64":
+		u.runVCmpGtU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_gt_i64_e64":
+		u.runVCmpGtI64VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ne_u32_e64":
+		u.runVCmpLgU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_cmp_ge_u32_e64":
+		u.runVCmpGeU32VOP3a(state)
+		u.vop3aPostprocess(state)
+		return
+	}
+
 	switch inst.Opcode {
 	case 65: // 0x41
 		u.runVCmpLtF32VOP3a(state)
 	case 68: //0x44
 		u.runVCmpGtF32VOP3a(state)
+	case 74:
+		u.runVCmpEqU32VOP3a(state)
+	case 76:
+		u.runVCmpGtU32VOP3a(state)
 	case 78: // 0x41
 		u.runVCmpNltF32VOP3a(state)
 	case 193: // 0xC1
@@ -81,19 +283,37 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVCmpLtU64VOP3a(state)
 	case 264: // 0x108 v_mul_u32_u24 (VOP3a form)
 		u.runVMULU32U24(state)
-	case 256:
+	case 256, 257:
 		u.runVCNDMASKB32VOP3a(state)
 	case 258:
 		u.runVSUBF32VOP3a(state)
+	case 280:
+		u.runVLSHLREVB32(state)
+	case 281:
+		u.runVLSHRREVB32(state)
+	case 282:
+		u.runVASHRREVI32(state)
+	case 283:
+		u.runVANDB32(state)
+	case 284:
+		u.runVORB32(state)
+	case 285:
+		u.runVXORB32(state)
+	case 293:
+		u.runVADDNCU32(state)
+	case 394:
+		u.runVCVTF16F32(state)
+	case 412:
+		u.runVMOVB16E64(state)
 	case 449:
 		u.runVMADF32(state)
-	case 450:
+	case 450, 522:
 		u.runVMADI32I24(state)
 	case 451, 488:
 		u.runVMADU64U32(state)
-	case 456:
+	case 456, 528:
 		u.runVBFEU32(state)
-	case 457:
+	case 457, 529:
 		u.runVBFEI32(state)
 	case 460:
 		u.runVFMAF64(state)
@@ -119,6 +339,12 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVDIVFIXUPF64(state)
 	case 483:
 		u.runVDIVFMASF64(state)
+	case 509, 582:
+		u.runVLSHLADDU32(state)
+	case 510, 583:
+		u.runVADDLSHLU32(state)
+	case 493, 580:
+		u.runVPERMB32(state)
 	case 640:
 		u.runVADDF64(state)
 	case 641:
@@ -133,8 +359,20 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVASHRREVI64(state)
 	case 511:
 		u.runVADD3U32(state)
+	case 597:
+		u.runVADD3U32(state)
+	case 598:
+		u.runVLSHLORB32(state)
+	case 599:
+		u.runVANDORB32(state)
+	case 600:
+		u.runVOR3B32(state)
 	case 520:
 		u.runVLSHLADDU64(state)
+	case 812:
+		u.runVMULLOU32(state)
+	case 828:
+		u.runVLSHLREVB64(state)
 	default:
 		log.Panicf("Opcode %d for VOP3a format is not implemented", inst.Opcode)
 	}
@@ -150,6 +388,34 @@ func (u *ALU) vop3aPostprocess(state emu.InstEmuState) {
 
 	if inst.Omod != 0 {
 		log.Panic("Output modifiers are not supported.")
+	}
+}
+
+func (u *ALU) runVMOVB16E64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	srcHi := inst.OpSel != 0
+	dstHi := inst.OpSelHi != 0
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src := uint32(state.ReadOperand(inst.Src0, i))
+		dst := uint32(state.ReadOperand(inst.Dst, i))
+		moved := src & 0xffff
+		if srcHi {
+			moved = src >> 16
+		}
+
+		if dstHi {
+			dst = (dst & 0x0000ffff) | (moved << 16)
+		} else {
+			dst = (dst & 0xffff0000) | moved
+		}
+
+		state.WriteOperand(inst.Dst, i, uint64(dst))
 	}
 }
 
@@ -391,6 +657,40 @@ func (u *ALU) runVCmpLtU64VOP3a(state emu.InstEmuState) {
 	state.WriteOperand(inst.Dst, 0, dst)
 }
 
+func (u *ALU) runVCmpLtI64VOP3a(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var dst uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := asInt64(state.ReadOperand(inst.Src0, i))
+		src1 := asInt64(state.ReadOperand(inst.Src1, i))
+		if src0 < src1 {
+			dst |= 1 << uint(i)
+		}
+	}
+	state.WriteOperand(inst.Dst, 0, dst)
+}
+
+func (u *ALU) runVCmpGtI64VOP3a(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var dst uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := asInt64(state.ReadOperand(inst.Src0, i))
+		src1 := asInt64(state.ReadOperand(inst.Src1, i))
+		if src0 > src1 {
+			dst |= 1 << uint(i)
+		}
+	}
+	state.WriteOperand(inst.Dst, 0, dst)
+}
+
 func (u *ALU) runVCNDMASKB32VOP3a(state emu.InstEmuState) {
 	inst := state.Inst()
 	exec := state.EXEC()
@@ -528,6 +828,138 @@ func (u *ALU) runVADD3U32(state emu.InstEmuState) {
 		src1 := uint32(state.ReadOperand(inst.Src1, i))
 		src2 := uint32(state.ReadOperand(inst.Src2, i))
 		state.WriteOperand(inst.Dst, i, uint64(src0+src1+src2))
+	}
+}
+
+func (u *ALU) runVLSHLORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		shift := uint32(state.ReadOperand(inst.Src1, i)) & 0x1F
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)|src2))
+	}
+}
+
+func (u *ALU) runVADDLSHLU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		shift := uint32(state.ReadOperand(inst.Src2, i)) & 0x1F
+		state.WriteOperand(inst.Dst, i, uint64((src0+src1)<<shift))
+	}
+}
+
+func (u *ALU) runVLSHLADDU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		shift := uint32(state.ReadOperand(inst.Src1, i)) & 0x1F
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0<<shift)+src2))
+	}
+}
+
+func (u *ALU) runVPERMB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		sel := uint32(state.ReadOperand(inst.Src2, i))
+
+		result := uint32(permByte(src0, src1, byte(sel))) |
+			(uint32(permByte(src0, src1, byte(sel>>8))) << 8) |
+			(uint32(permByte(src0, src1, byte(sel>>16))) << 16) |
+			(uint32(permByte(src0, src1, byte(sel>>24))) << 24)
+		state.WriteOperand(inst.Dst, i, uint64(result))
+	}
+}
+
+func permByte(src0, src1 uint32, selector byte) byte {
+	inputBytes := [8]byte{
+		byte(src1),
+		byte(src1 >> 8),
+		byte(src1 >> 16),
+		byte(src1 >> 24),
+		byte(src0),
+		byte(src0 >> 8),
+		byte(src0 >> 16),
+		byte(src0 >> 24),
+	}
+
+	switch {
+	case selector >= 13:
+		return 0xff
+	case selector == 12:
+		return 0x00
+	case selector == 11:
+		return signFillByte(inputBytes[7])
+	case selector == 10:
+		return signFillByte(inputBytes[5])
+	case selector == 9:
+		return signFillByte(inputBytes[3])
+	case selector == 8:
+		return signFillByte(inputBytes[1])
+	default:
+		return inputBytes[selector]
+	}
+}
+
+func signFillByte(value byte) byte {
+	if value&0x80 != 0 {
+		return 0xff
+	}
+
+	return 0x00
+}
+
+func (u *ALU) runVANDORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0&src1)|src2))
+	}
+}
+
+func (u *ALU) runVOR3B32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0|src1|src2))
 	}
 }
 
@@ -973,4 +1405,172 @@ func (u *ALU) isDIVFIXUPF64Overflow(
 ) bool {
 	return int64(exponentSrc2-exponentSrc1) < -1075 ||
 		exponentSrc1 == 2047
+}
+
+func (u *ALU) runVMulLoU16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i)) & 0xffff
+		src1 := uint32(state.ReadOperand(inst.Src1, i)) & 0xffff
+		state.WriteOperand(inst.Dst, i, uint64(src0*src1))
+	}
+}
+
+func (u *ALU) runVAddSubNcU16(state emu.InstEmuState, subtract bool) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint16(state.ReadOperand(inst.Src0, i))
+		src1 := uint16(state.ReadOperand(inst.Src1, i))
+		var result uint16
+		if subtract {
+			result = src0 - src1
+		} else {
+			result = src0 + src1
+		}
+		state.WriteOperand(inst.Dst, i, uint64(result))
+	}
+}
+
+func (u *ALU) runVMinMaxU16(state emu.InstEmuState, isMax bool) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint16(state.ReadOperand(inst.Src0, i))
+		src1 := uint16(state.ReadOperand(inst.Src1, i))
+		result := min(src0, src1)
+		if isMax {
+			result = max(src0, src1)
+		}
+		state.WriteOperand(inst.Dst, i, uint64(result))
+	}
+}
+
+func (u *ALU) runVMaxI16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := int16(state.ReadOperand(inst.Src0, i))
+		src1 := int16(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(uint16(max(src0, src1))))
+	}
+}
+
+func (u *ALU) runVMinI16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := int16(state.ReadOperand(inst.Src0, i))
+		src1 := int16(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(uint16(min(src0, src1))))
+	}
+}
+
+func (u *ALU) runVLshlrevB16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		shift := uint32(state.ReadOperand(inst.Src0, i)) & 0xf
+		value := uint16(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(value<<shift))
+	}
+}
+
+func (u *ALU) runVOrB16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint16(state.ReadOperand(inst.Src0, i))
+		src1 := uint16(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0|src1))
+	}
+}
+
+func (u *ALU) runVMadU32U24(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i)) & 0xffffff
+		src1 := uint32(state.ReadOperand(inst.Src1, i)) & 0xffffff
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0*src1+src2))
+	}
+}
+
+func (u *ALU) runVXNORB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(^(src0 ^ src1)))
+	}
+}
+
+func (u *ALU) runVSUBNCU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(src0-src1))
+	}
+}
+
+func (u *ALU) runVSUBREVNCU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		state.WriteOperand(inst.Dst, i, uint64(src1-src0))
+	}
+}
+
+func (u *ALU) runVFMACF32E64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
+		src1 := math.Float32frombits(uint32(state.ReadOperand(inst.Src1, i)))
+		src2 := math.Float32frombits(uint32(state.ReadOperand(inst.Src2, i)))
+		state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(src0*src1+src2)))
+	}
 }

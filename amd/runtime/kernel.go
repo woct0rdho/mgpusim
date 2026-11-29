@@ -98,6 +98,7 @@ func prepareLocalMemory(co *insts.KernelCodeObject, args any, packet *kernels.Hs
 		}
 	}
 	packet.GroupSegmentSize = lds
+	packet.PrivateSegmentSize = co.PrivateSegmentByteSize
 	return captured.Interface()
 }
 

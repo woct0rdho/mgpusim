@@ -22,9 +22,17 @@ type amdGPUCodeObjectMetadata struct {
 	Kernels []amdGPUKernelMetadata `msgpack:"amdhsa.kernels"`
 }
 
+// EF_AMDGPU_MACH values whose linked images carry authoritative AMDHSA
+// metadata notes. gfx1151 is RDNA3.5 (EF_AMDGPU_MACH_AMDGCN_GFX1151).
+const (
+	efAMDGPUMachGFX942  = 0x4c
+	efAMDGPUMachGFX1151 = 0x4a
+)
+
 func overrideRegisterCountsFromNotes(meta *KernelCodeObjectMeta, name string, file *elf.File, machID uint32) {
-	const efAMDGPUMachGFX942 = 0x4c
-	if file.Machine != elf.EM_AMDGPU || file.Type != elf.ET_DYN || (machID != 0 && machID != efAMDGPUMachGFX942) {
+	supportedMach := machID == 0 ||
+		machID == efAMDGPUMachGFX942 || machID == efAMDGPUMachGFX1151
+	if file.Machine != elf.EM_AMDGPU || file.Type != elf.ET_DYN || !supportedMach {
 		return
 	}
 
@@ -43,14 +51,16 @@ func overrideRegisterCountsFromNotes(meta *KernelCodeObjectMeta, name string, fi
 			continue
 		}
 		// The opened ELF API cannot recover e_flags. The metadata target
-		// identifies gfx942 even if the original ELF header is unavailable.
+		// identifies the architecture even if the original ELF header is
+		// unavailable.
 		target, _, _ := strings.Cut(note.Target, ":")
-		if machID == 0 && !strings.HasSuffix(target, "-gfx942") {
+		if machID == 0 && !strings.HasSuffix(target, "-gfx942") &&
+			!strings.HasSuffix(target, "-gfx1151") {
 			continue
 		}
 		for _, kernel := range note.Kernels {
 			if kernel.Name == name {
-				applyAMDGPUMetadataCounts(meta, kernel)
+				applyAMDGPUMetadataCounts(meta, kernel, machID)
 				return
 			}
 		}
@@ -84,11 +94,29 @@ func amdGPUCodeObjectMetadataInNotes(data []byte, order binary.ByteOrder) *amdGP
 	return nil
 }
 
-func applyAMDGPUMetadataCounts(meta *KernelCodeObjectMeta, kernel amdGPUKernelMetadata) {
+func applyAMDGPUMetadataCounts(
+	meta *KernelCodeObjectMeta,
+	kernel amdGPUKernelMetadata,
+	machID uint32,
+) {
 	// The note's SGPR total already includes reserved registers such as VCC,
 	// unlike the assembler's numbered_sgpr symbol. Only round for allocation.
 	sgprs := (uint32(kernel.SGPR) + 7) &^ 7
 	vgprs := (uint32(kernel.VGPR) + 3) &^ 3
+
+	// The gfx1151 V5 kernel descriptor's granulated counts overstate the
+	// allocation (wave32 granulation differs from the gfx9 layout), so the
+	// note replaces it instead of raising it.
+	if machID == efAMDGPUMachGFX1151 {
+		if sgprs <= 128 {
+			meta.WFSgprCount = uint16(sgprs)
+		}
+		if vgprs <= 512 {
+			meta.WIVgprCount = uint16(vgprs)
+		}
+		return
+	}
+
 	if sgprs <= 128 {
 		meta.WFSgprCount = max(meta.WFSgprCount, uint16(sgprs))
 	}

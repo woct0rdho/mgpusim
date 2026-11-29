@@ -42,6 +42,17 @@ type Inst struct {
 	Dst  *Operand
 	SDst *Operand // For VOP3b
 
+	VOPDXInstName string
+	VOPDYInstName string
+	VOPDXOpcode   int
+	VOPDYOpcode   int
+	VOPDSrc0X     *Operand
+	VOPDSrc1X     *Operand
+	VOPDDstX      *Operand
+	VOPDSrc0Y     *Operand
+	VOPDSrc1Y     *Operand
+	VOPDDstY      *Operand
+
 	Addr   *Operand
 	Data   *Operand
 	Data1  *Operand
@@ -49,9 +60,6 @@ type Inst struct {
 	Offset *Operand
 	SImm16 *Operand
 	SAddr  *Operand // FLAT scalar address (0x7F = OFF for global addressing)
-	// Segment is the CDNA3 FLAT encoding's SEG field: 0=FLAT, 1=SCRATCH,
-	// 2=GLOBAL. GCN3 leaves it zero.
-	Segment uint32
 
 	Abs                 int
 	Omod                int
@@ -67,8 +75,19 @@ type Inst struct {
 	Imm                 bool
 	Clamp               bool
 	GDS                 bool
+	// Segment is the FLAT encoding's SEG field: 0=FLAT, 1=SCRATCH,
+	// 2=GLOBAL. RDNA3.5 and CDNA3 decode it; GCN3 leaves it zero.
+	Segment             uint32
+	ScratchVGPREnabled  bool
 	VMCNT               int
 	LKGMCNT             int
+	DepCtrHoldCnt       int
+	DepCtrSaSdst        int
+	DepCtrVaVdst        int
+	DepCtrVaSdst        int
+	DepCtrVaSsrc        int
+	DepCtrVaVcc         int
+	DepCtrVmVsrc        int
 
 	//Fields for SDWA extensions
 	IsSdwa    bool

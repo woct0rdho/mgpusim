@@ -35,7 +35,7 @@ func TestAMDGPUKernelRegisterNote(t *testing.T) {
 	}
 
 	meta := &KernelCodeObjectMeta{WFSgprCount: 8, WIVgprCount: 4}
-	applyAMDGPUMetadataCounts(meta, kernels[0])
+	applyAMDGPUMetadataCounts(meta, kernels[0], 0)
 	if meta.WFSgprCount != 24 || meta.WIVgprCount != 28 {
 		t.Fatalf("register allocation: SGPR=%d VGPR=%d", meta.WFSgprCount, meta.WIVgprCount)
 	}

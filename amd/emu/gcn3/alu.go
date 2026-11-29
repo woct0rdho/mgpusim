@@ -37,6 +37,35 @@ func (u *ALU) LDS() []byte {
 	return u.lds
 }
 
+type laneCountState interface {
+	LaneCount() int
+}
+
+func execLaneCount(state emu.InstEmuState) int {
+	laneState, ok := state.(laneCountState)
+	if !ok {
+		return 64
+	}
+
+	laneCount := laneState.LaneCount()
+	if laneCount <= 0 || laneCount > 64 {
+		return 64
+	}
+
+	return laneCount
+}
+
+func forEachExecLane(state emu.InstEmuState, fn func(lane int)) {
+	exec := state.EXEC()
+	for lane := 0; lane < execLaneCount(state); lane++ {
+		if exec&(1<<uint(lane)) == 0 {
+			continue
+		}
+
+		fn(lane)
+	}
+}
+
 // Run executes the instruction in the scatchpad of the InstEmuState
 //
 //nolint:gocyclo
@@ -63,6 +92,10 @@ func (u *ALU) Run(state emu.InstEmuState) {
 		u.runVOP3B(state)
 	case insts.VOPC:
 		u.runVOPC(state)
+	case insts.VOPD:
+		u.runVOPD(state)
+	case insts.VOP3P:
+		u.runVOP3P(state)
 	case insts.FLAT:
 		u.runFlat(state)
 	case insts.SOPP:
@@ -71,6 +104,8 @@ func (u *ALU) Run(state emu.InstEmuState) {
 		u.runSOPK(state)
 	case insts.DS:
 		u.runDS(state)
+	case insts.MUBUF:
+		u.runMUBUF(state)
 	default:
 		log.Panicf("Inst format %s is not supported", inst.Format.FormatName)
 	}
@@ -144,9 +179,40 @@ func (u *ALU) runSLOADDWORDX16(state emu.InstEmuState) {
 	state.WriteOperandBytes(inst.Data, 0, buf)
 }
 
-//nolint:gocyclo
+//nolint:gocyclo,funlen
 func (u *ALU) runSOPP(state emu.InstEmuState) {
 	inst := state.Inst()
+	if inst.InstName != "" {
+		switch inst.InstName {
+		case "s_nop":
+			return
+		case "s_branch":
+			u.runSCBRANCH(state)
+			return
+		case "s_cbranch_scc0":
+			u.runSCBRANCHSCC0(state)
+			return
+		case "s_cbranch_scc1":
+			u.runSCBRANCHSCC1(state)
+			return
+		case "s_cbranch_vccz":
+			u.runSCBRANCHVCCZ(state)
+			return
+		case "s_cbranch_vccnz":
+			u.runSCBRANCHVCCNZ(state)
+			return
+		case "s_cbranch_execz":
+			u.runSCBRANCHEXECZ(state)
+			return
+		case "s_cbranch_execnz":
+			u.runSCBRANCHEXECNZ(state)
+			return
+		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu",
+			"s_set_inst_prefetch_distance":
+			return
+		}
+	}
+
 	switch inst.Opcode {
 	case 0: // S_NOP
 	// Do nothing
@@ -166,9 +232,22 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 		u.runSCBRANCHEXECNZ(state)
 	case 12: // S_WAITCNT
 	// Do nothing
+	case 15: // S_SETPRIO
+	// Do nothing for functional emulation.
+	case 54: // S_SENDMSG on RDNA3.5
+	// Do nothing for functional emulation.
 	default:
 		log.Panicf("Opcode %d for SOPP format is not implemented", inst.Opcode)
 	}
+}
+
+func (u *ALU) runMUBUF(state emu.InstEmuState) {
+	inst := state.Inst()
+	if inst.InstName == "buffer_gl0_inv" {
+		return
+	}
+
+	log.Panicf("Opcode %d for MUBUF format is not implemented", inst.Opcode)
 }
 
 func (u *ALU) runSCBRANCH(state emu.InstEmuState) {

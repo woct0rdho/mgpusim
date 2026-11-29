@@ -133,7 +133,7 @@ func (b Builder) buildComputeUnit(
 	isCDNA3 := b.archType == arch.CDNA3
 
 	disassembler := insts.NewDisassembler()
-	disassembler.IsCDNA3 = isCDNA3
+	disassembler.SetArchitecture(b.archType)
 
 	storageAccessor := emu.NewStorageAccessor(
 		b.storage,

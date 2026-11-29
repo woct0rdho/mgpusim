@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 )
 
 // Operand types
@@ -120,8 +122,12 @@ func (o Operand) regOperandToString() string {
 	return o.Register.Name
 }
 
-//nolint:gocyclo,funlen
 func getOperand(num uint16) (*Operand, error) {
+	return getOperandForArch(arch.GCN3, num)
+}
+
+//nolint:gocyclo,funlen
+func getOperandForArch(archType arch.Type, num uint16) (*Operand, error) {
 	code := int(num)
 	switch {
 	case num >= 0 && num <= 101:
@@ -138,6 +144,12 @@ func getOperand(num uint16) (*Operand, error) {
 		return NewRegOperand(code, VCCLO, 0), nil
 	case num == 107:
 		return NewRegOperand(code, VCCHI, 0), nil
+	case archType == arch.RDNA35 && num >= 108 && num <= 123:
+		return NewRegOperand(code, TTMP0+RegType(num-108), 0), nil
+	case archType == arch.RDNA35 && num == 124:
+		return NewRegOperand(code, Null, 0), nil
+	case archType == arch.RDNA35 && num == 125:
+		return NewRegOperand(code, M0, 0), nil
 	case num == 108:
 		return NewRegOperand(code, TbaLo, 0), nil
 	case num == 109:

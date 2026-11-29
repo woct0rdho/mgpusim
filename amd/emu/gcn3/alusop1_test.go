@@ -96,6 +96,38 @@ var _ = Describe("ALU", func() {
 		Expect(dst).To(Equal(uint64(0xffffffff00000004)))
 	})
 
+	It("should run s_bcnt1_i32_b32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP1
+		state.inst.Opcode = 24
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(0b10110100))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 2, 1), 0)
+		Expect(dst).To(Equal(uint64(4)))
+		Expect(state.SCC()).To(Equal(byte(0x1)))
+	})
+
+	It("should run s_bcnt0_i32_b32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP1
+		state.inst.Opcode = 22
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(0xffffffff))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 2, 1), 0)
+		Expect(dst).To(Equal(uint64(0)))
+		Expect(state.SCC()).To(Equal(byte(0x0)))
+	})
+
 	It("should run s_and_saveexec_b64", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP1

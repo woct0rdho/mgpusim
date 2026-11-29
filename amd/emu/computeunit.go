@@ -118,7 +118,7 @@ func (p *cuProcessor) runWG(
 	defer clear(p.instCache)
 	p.wfs[wg] = nil
 	defer delete(p.wfs, wg)
-	p.initWfs(wg, req)
+	p.initWfs(comp, wg, req)
 
 	alu := comp.Resources.ALU
 	for !p.isAllWfCompleted(wg) {
@@ -139,6 +139,7 @@ func (p *cuProcessor) runWG(
 }
 
 func (p *cuProcessor) initWfs(
+	comp *Comp,
 	wg *kernels.WorkGroup,
 	req messaging.Msg,
 ) {
@@ -147,6 +148,8 @@ func (p *cuProcessor) initWfs(
 	for _, wf := range wg.Wavefronts {
 		managedWf := NewWavefront(wf)
 		managedWf.LDS = lds
+		managedWf.Scratch = p.initScratch(
+			comp.Resources.Decoder, managedWf, req)
 		managedWf.pid = req.Payload.(protocol.MapWGReq).PID
 		p.wfs[wg] = append(p.wfs[wg], managedWf)
 	}
@@ -160,6 +163,34 @@ func (p *cuProcessor) initLDS(req messaging.Msg) []byte {
 	ldsSize := req.Payload.(protocol.MapWGReq).WorkGroup.Packet.Packet.GroupSegmentSize
 	lds := make([]byte, ldsSize)
 	return lds
+}
+
+func (p *cuProcessor) initScratch(
+	decoder Decoder,
+	wf *Wavefront,
+	req messaging.Msg,
+) []byte {
+	privateSegmentSize := req.Payload.(protocol.MapWGReq).
+		WorkGroup.Packet.Packet.PrivateSegmentSize
+	if privateSegmentSize == 0 {
+		privateSegmentSize = wf.CodeObject.PrivateSegmentByteSize
+	}
+	privateSegmentSize = p.requiredScratchBytesPerLane(
+		decoder, wf.CodeObject, privateSegmentSize)
+	if privateSegmentSize == 0 {
+		return nil
+	}
+
+	perLaneBytes := int((privateSegmentSize + 3) &^ 3)
+	return make([]byte, perLaneBytes*wf.LaneCount())
+}
+
+func (p *cuProcessor) requiredScratchBytesPerLane(
+	decoder Decoder,
+	co *insts.KernelCodeObject,
+	base uint32,
+) uint32 {
+	return RequiredScratchBytesPerLane(decoder, co, base)
 }
 
 //nolint:funlen,gocyclo
@@ -265,7 +296,8 @@ func (p *cuProcessor) initWfRegs(wf *Wavefront) {
 	}
 
 	var x, y, z int
-	for i := wf.FirstWiFlatID; i < wf.FirstWiFlatID+64; i++ {
+	laneCount := wf.LaneCount()
+	for i := wf.FirstWiFlatID; i < wf.FirstWiFlatID+laneCount; i++ {
 		z = i / (wf.WG.SizeX * wf.WG.SizeY)
 		y = i % (wf.WG.SizeX * wf.WG.SizeY) / wf.WG.SizeX
 		x = i % (wf.WG.SizeX * wf.WG.SizeY) % wf.WG.SizeX
@@ -313,7 +345,10 @@ func (p *cuProcessor) runWfUntilBarrier(comp *Comp, wf *Wavefront) {
 		pc := wf.PC()
 		inst, ok := p.instCache[pc]
 		if !ok {
-			instBuf := resources.StorageAccessor.Read(wf.pid, pc, 8)
+			// Some emitted RDNA3.5 instructions, such as VOPD with a trailing
+			// literal, are 12 bytes wide. Read a slightly larger fetch window so
+			// decode can consume the full instruction in one pass.
+			instBuf := resources.StorageAccessor.Read(wf.pid, pc, 16)
 			var err error
 			inst, err = resources.Decoder.Decode(instBuf)
 			if err != nil {
@@ -329,13 +364,13 @@ func (p *cuProcessor) runWfUntilBarrier(comp *Comp, wf *Wavefront) {
 
 		wf.SetPC(wf.PC() + uint64(inst.ByteSize))
 
-		if inst.FormatType == insts.SOPP && inst.Opcode == 10 { // S_BARRIER
+		if inst.FormatType == insts.SOPP && soppInstName(inst) == "s_barrier" {
 			wf.AtBarrier = true
 			p.logInst(comp, wf, inst)
 			break
 		}
 
-		if inst.FormatType == insts.SOPP && inst.Opcode == 1 { // S_ENDPGM
+		if inst.FormatType == insts.SOPP && soppInstName(inst) == "s_endpgm" {
 			wf.Completed = true
 			p.logInst(comp, wf, inst)
 			break

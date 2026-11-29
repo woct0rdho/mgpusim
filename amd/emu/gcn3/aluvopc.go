@@ -3,79 +3,133 @@ package gcn3
 import (
 	"log"
 	"math"
+	"strings"
 
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 //nolint:gocyclo,funlen
 func (u *ALU) runVOPC(state emu.InstEmuState) {
 	inst := state.Inst()
-	switch inst.Opcode {
-	case 0x41: // v_cmp_lt_f32
+	oldVCC := state.VCC()
+	isCmpX := strings.HasPrefix(vopcInstName(inst), "v_cmpx_")
+
+	switch vopcInstName(inst) {
+	case "v_cmp_lt_f32_e32":
 		u.runVCmpLtF32(state)
-	case 0x42: // v_cmp_eq_f32
+	case "v_cmp_eq_f32_e32":
 		u.runVCmpEqF32(state)
-	case 0x43: // v_cmp_le_f32
+	case "v_cmp_le_f32_e32":
 		u.runVCmpLeF32(state)
-	case 0x44: // v_cmp_gt_f32
+	case "v_cmp_gt_f32_e32":
 		u.runVCmpGtF32(state)
-	case 0x45: // v_cmp_lg_f32
+	case "v_cmp_lg_f32_e32":
 		u.runVCmpLgF32(state)
-	case 0x46: // v_cmp_lg_f32
+	case "v_cmp_ge_f32_e32":
 		u.runVCmpGeF32(state)
-	case 0x49: // v_cmp_nge_f32
+	case "v_cmp_nge_f32_e32":
 		u.runVCmpNgeF32(state)
-	case 0x4A: // v_cmp_nlg_f32
+	case "v_cmp_nlg_f32_e32":
 		u.runVCmpNlgF32(state)
-	case 0x4B: // v_cmp_ngt_f32
+	case "v_cmp_ngt_f32_e32":
 		u.runVCmpNgtF32(state)
-	case 0x4C: // v_cmp_nle_f32
+	case "v_cmp_nle_f32_e32":
 		u.runVCmpNleF32(state)
-	case 0x4D: // v_cmp_neq_f32
+	case "v_cmp_neq_f32_e32":
 		u.runVCmpNeqF32(state)
-	case 0x4E: // v_cmp_nlt_f32
+	case "v_cmp_nlt_f32_e32":
 		u.runVCmpNltF32(state)
-	case 0xC1: // v_cmp_lt_i32
+	case "v_cmp_lt_i32_e32":
 		u.runVCmpLtI32(state)
-	case 0xC3: // v_cmp_le_i32
+	case "v_cmp_le_i32_e32":
 		u.runVCmpLeI32(state)
-	case 0xC4: // v_cmp_gt_i32
+	case "v_cmp_gt_i32_e32":
 		u.runVCmpGtI32(state)
-	case 0xC5: // v_cmp_lg_i32
+	case "v_cmp_lg_i32_e32":
 		u.runVCmpLgI32(state)
-	case 0xC6: // v_cmp_ge_i32
+	case "v_cmp_ge_i32_e32":
 		u.runVCmpGeI32(state)
-	case 0xC9: // v_cmp_lt_u32
+	case "v_cmp_lt_u32_e32":
 		u.runVCmpLtU32(state)
-	case 0xCA: // v_cmp_eq_u32
+	case "v_cmp_eq_u32_e32", "v_cmpx_eq_u32_e32":
 		u.runVCmpEqU32(state)
-	case 0xCB: // v_cmp_le_u32
+	case "v_cmp_le_u32_e32":
 		u.runVCmpLeU32(state)
-	case 0xCC: // v_cmp_gt_u32
+	case "v_cmp_gt_u32_e32", "v_cmpx_gt_u32_e32":
 		u.runVCmpGtU32(state)
-	case 0xCD: // v_cmp_ne_u32
+	case "v_cmp_ne_u32_e32", "v_cmpx_ne_u32_e32":
 		u.runVCmpNeU32(state)
-	case 0xCE: // v_cmp_ge_u32
+	case "v_cmp_ge_u32_e32":
 		u.runVCmpGeU32(state)
-	case 0xE8:
+	case "v_cmp_f_u64":
 		u.runVCmpFU64(state)
-	case 0xE9:
+	case "v_cmp_lt_u64":
 		u.runVCmpLtU64(state)
-	case 0xEA:
+	case "v_cmp_eq_u64":
 		u.runVCmpEqU64(state)
-	case 0xEB:
+	case "v_cmp_le_u64":
 		u.runVCmpLeU64(state)
-	case 0xEC:
+	case "v_cmp_gt_u64":
 		u.runVCmpGtU64(state)
-	case 0xED:
+	case "v_cmp_lg_u64":
 		u.runVCmpLgU64(state)
-	case 0xEE:
+	case "v_cmp_ge_u64":
 		u.runVCmpGeU64(state)
-	case 0xEF:
+	case "v_cmp_tru_u64":
 		u.runVCmpTruU64(state)
 	default:
 		log.Panicf("Opcode 0x%02X for VOPC format is not implemented", inst.Opcode)
 	}
+
+	if isCmpX {
+		execResult := state.VCC()
+		state.SetEXEC(execResult)
+		state.SetVCC(oldVCC)
+	}
+}
+
+var vopcSemanticNames = map[insts.Opcode]string{
+	0x41: "v_cmp_lt_f32_e32",
+	0x42: "v_cmp_eq_f32_e32",
+	0x43: "v_cmp_le_f32_e32",
+	0x44: "v_cmp_gt_f32_e32",
+	0x45: "v_cmp_lg_f32_e32",
+	0x46: "v_cmp_ge_f32_e32",
+	0x49: "v_cmp_nge_f32_e32",
+	0x4A: "v_cmp_nlg_f32_e32",
+	0x4B: "v_cmp_ngt_f32_e32",
+	0x4C: "v_cmp_nle_f32_e32",
+	0x4D: "v_cmp_neq_f32_e32",
+	0x4E: "v_cmp_nlt_f32_e32",
+	0xC1: "v_cmp_lt_i32_e32",
+	0xC3: "v_cmp_le_i32_e32",
+	0xC4: "v_cmp_gt_i32_e32",
+	0xC5: "v_cmp_lg_i32_e32",
+	0xC6: "v_cmp_ge_i32_e32",
+	0xC9: "v_cmp_lt_u32_e32",
+	0xCA: "v_cmp_eq_u32_e32",
+	0xCB: "v_cmp_le_u32_e32",
+	0xCC: "v_cmp_gt_u32_e32",
+	0xCD: "v_cmp_ne_u32_e32",
+	0xCE: "v_cmp_ge_u32_e32",
+	0xDA: "v_cmpx_eq_u32_e32",
+	0xE8: "v_cmp_f_u64",
+	0xE9: "v_cmp_lt_u64",
+	0xEA: "v_cmp_eq_u64",
+	0xEB: "v_cmp_le_u64",
+	0xEC: "v_cmp_gt_u64",
+	0xED: "v_cmp_lg_u64",
+	0xEE: "v_cmp_ge_u64",
+	0xEF: "v_cmp_tru_u64",
+}
+
+func vopcInstName(inst *insts.Inst) string {
+	if inst.InstName != "" {
+		return inst.InstName
+	}
+
+	return vopcSemanticNames[inst.Opcode]
 }
 
 func (u *ALU) runVCmpLtF32(state emu.InstEmuState) {
