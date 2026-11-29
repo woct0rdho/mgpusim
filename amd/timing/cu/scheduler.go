@@ -83,9 +83,45 @@ func (s *SchedulerImpl) Run() bool {
 	}
 
 	if s.state().NoProgress > s.stopTickingAfterNCyclesNoProgress {
+		if s.hasPendingWork() {
+			return true
+		}
 		return false
 	}
 	return true
+}
+
+// hasPendingWork reports whether an asynchronous result -- an instruction
+// fetch, a memory return, a branch-redirect bubble, or a WMMA pipe slot -- will
+// make the scheduler runnable later. The no-progress cutoff must not stop the
+// clock while such work is outstanding, or the event that would wake the
+// scheduler never arrives.
+func (s *SchedulerImpl) hasPendingWork() bool {
+	now := s.cu.CurrentTime()
+
+	for _, pool := range s.cu.WfPools {
+		for _, handle := range pool.ids() {
+			wf := s.cu.wave(handle)
+			state := wf.execution()
+			if state.IsFetching ||
+				state.OutstandingScalarMemAccess > 0 ||
+				state.OutstandingVectorMemAccess > 0 ||
+				state.BranchRedirectNotBefore > now {
+				return true
+			}
+		}
+	}
+
+	cycle := s.cu.comp.Spec.Freq.Cycle(now)
+	for i := range s.cu.SIMDUnit {
+		simd := s.cu.simdUnit(i)
+		simd.pruneWMMACompletions(cycle)
+		if len(simd.state().WMMACompletions) > 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // wakeForIssueTurns schedules a tick at the next turn of every SIMD, other

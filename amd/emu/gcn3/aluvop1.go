@@ -11,6 +11,8 @@ import (
 //nolint:gocyclo,funlen
 func (u *ALU) runVOP1(state emu.InstEmuState) {
 	switch vop1InstName(state.Inst()) {
+	case "v_nop":
+		// No architectural effect; the issue slot and pipe advance normally.
 	case "v_mov_b32_e32":
 		u.runVMOVB32(state)
 	case "v_readfirstlane_b32":

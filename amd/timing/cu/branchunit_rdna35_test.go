@@ -40,3 +40,40 @@ func TestRDNA35BranchTargetRetainedInBuffer(t *testing.T) {
 		t.Fatal("no branch redirect bubble was charged")
 	}
 }
+
+func TestRDNA35BranchTargetRestoresPreviousLine(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.InstBlockByteSize = 0
+	cu.comp.Spec.InstFetchByteSize = 128
+
+	wave := newTestWave()
+	registerTestWave(cu, wave)
+	state := wave.execution()
+	state.InstBufferStartPC = 0x180
+	state.InstBuffer = make([]byte, 128)
+	state.PrevInstBufferStartPC = 0x100
+	state.PrevInstBuffer = make([]byte, 128)
+	wave.SetPC(0x10c)
+
+	inst := testInst(testIDs.NewID(), insts.NewInst())
+	inst.Inst.FormatType = insts.SOPP
+	inst.Inst.ByteSize = 4
+	wave.setTestInst(inst)
+
+	bu := NewBranchUnit(cu, nil)
+	if !bu.keepBufferedBranchTarget(wave) {
+		t.Fatal("the branch target in the previous line was not retained")
+	}
+	if wave.PC() != 0x110 {
+		t.Fatalf("PC = %#x, want the target 0x110", wave.PC())
+	}
+	if state.InstBufferStartPC != 0x100 || len(state.InstBuffer) != 256 {
+		t.Fatalf("restored buffer = [%#x,%#x), want [0x100,0x200)",
+			state.InstBufferStartPC,
+			state.InstBufferStartPC+uint64(len(state.InstBuffer)))
+	}
+	if len(state.PrevInstBuffer) != 0 {
+		t.Fatal("the previous-line copy was not consumed")
+	}
+}

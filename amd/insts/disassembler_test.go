@@ -543,6 +543,16 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(inst.LKGMCNT).To(Equal(63))
 	})
 
+	It("should decode RDNA35 v_nop", func() {
+		buf := []byte{0x00, 0x00, 0x00, 0x7e}
+
+		inst, err := disassembler.Decode(buf)
+
+		Expect(err).To(BeNil())
+		Expect(inst.InstName).To(Equal("v_nop"))
+		Expect(inst.ExeUnit).To(Equal(insts.ExeUnitVALU))
+	})
+
 	It("should decode RDNA35 s_setprio", func() {
 		buf := []byte{0x01, 0x00, 0xb5, 0xbf}
 

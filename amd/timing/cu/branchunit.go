@@ -133,8 +133,7 @@ func (u *BranchUnit) runWriteStage() bool {
 // the buffered lines, and charges the RDNA3.5 branch-redirect bubble. It
 // reports whether the target was retained.
 func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
-	if u.cu.comp.Spec.ArchitectureType != arch.RDNA35 ||
-		u.cu.comp.Spec.InstBlockByteSize == 0 {
+	if u.cu.comp.Spec.ArchitectureType != arch.RDNA35 {
 		return false
 	}
 
@@ -149,10 +148,10 @@ func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
 	}
 
 	state := wave.execution()
-	start := state.InstBufferStartPC
-	end := start + uint64(len(state.InstBuffer))
-	if target < start || target+4 > end {
-		return false
+	if !instTargetInBuffer(state, target) {
+		if !restorePrevInstBuffer(state, target) {
+			return false
+		}
 	}
 
 	wave.SetPC(target)
@@ -160,6 +159,38 @@ func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
 	wave.execution().BranchRedirectNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
 		rdna35BranchRedirectCycles, u.cu.CurrentTime())
 	u.cu.removeStaleInstBuffer(wave)
+
+	return true
+}
+
+func instTargetInBuffer(state *wavefront.ExecutionState, target uint64) bool {
+	start := state.InstBufferStartPC
+	end := start + uint64(len(state.InstBuffer))
+
+	return target >= start && target+4 <= end
+}
+
+// restorePrevInstBuffer puts the most recently dropped line back in front of
+// the current buffer when the branch target is there. The two lines are
+// contiguous by construction, so the restored buffer is a valid fetch window.
+func restorePrevInstBuffer(state *wavefront.ExecutionState, target uint64) bool {
+	if len(state.PrevInstBuffer) == 0 {
+		return false
+	}
+
+	start := state.PrevInstBufferStartPC
+	end := start + uint64(len(state.PrevInstBuffer))
+	if target < start || target+4 > end {
+		return false
+	}
+
+	restored := make([]byte, 0, len(state.PrevInstBuffer)+len(state.InstBuffer))
+	restored = append(restored, state.PrevInstBuffer...)
+	restored = append(restored, state.InstBuffer...)
+	state.InstBuffer = restored
+	state.InstBufferStartPC = start
+	state.PrevInstBuffer = nil
+	state.PrevInstBufferStartPC = 0
 
 	return true
 }

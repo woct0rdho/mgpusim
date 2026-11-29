@@ -695,6 +695,8 @@ func (cu *ComputeUnit) removeStaleInstBuffer(wf *Wavefront) {
 
 	unit := cu.fetchUnitByteSize()
 	for wf.PC() >= state.InstBufferStartPC+unit && uint64(len(state.InstBuffer)) >= unit {
+		state.PrevInstBuffer = append([]byte(nil), state.InstBuffer[:unit]...)
+		state.PrevInstBufferStartPC = state.InstBufferStartPC
 		state.InstBuffer = state.InstBuffer[unit:]
 		state.InstBufferStartPC += unit
 	}
