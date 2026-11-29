@@ -56,9 +56,9 @@ func (a *FetchArbiter) canFetchFromWF(wf *Wavefront) bool {
 		return false
 	}
 
-	nextFetchPC := nextFetchPC(state)
+	nextFetchPC := wf.cu.nextFetchPC(state)
 	bufferEnd := state.InstBufferStartPC + uint64(len(state.InstBuffer))
-	if nextFetchPC-bufferEnd >= InstFetchByteSize {
+	if nextFetchPC-bufferEnd >= wf.cu.fetchUnitByteSize() {
 		return false
 	}
 
@@ -106,10 +106,20 @@ const DefaultInstBufByteSize = 256
 // nextFetchPC returns the address of the next line the wavefront requests:
 // the line after those buffered and in flight in the current fetch stream.
 func nextFetchPC(state *wavefront.ExecutionState) uint64 {
+	return nextFetchPCWithUnit(state, InstFetchByteSize)
+}
+
+func nextFetchPCWithUnit(state *wavefront.ExecutionState, unit uint64) uint64 {
 	bufferEnd := state.InstBufferStartPC + uint64(len(state.InstBuffer))
-	bufferEnd &^= InstFetchByteSize - 1
+	bufferEnd &^= unit - 1
 
 	return max(state.NextFetchPC, bufferEnd)
+}
+
+// nextFetchPC returns the next line of this CU's fetch stream. The package
+// function is the 64-byte default used by tests and callers without a CU.
+func (cu *ComputeUnit) nextFetchPC(state *wavefront.ExecutionState) uint64 {
+	return nextFetchPCWithUnit(state, cu.fetchUnitByteSize())
 }
 
 // redirectFetch starts a new fetch stream at the wavefront's PC, whose
@@ -131,6 +141,9 @@ func (cu *ComputeUnit) redirectFetch(wf *Wavefront) {
 // with block fetch, otherwise a line.
 func (cu *ComputeUnit) fetchUnitByteSize() uint64 {
 	if b := cu.comp.Spec.InstBlockByteSize; b > 0 {
+		return uint64(b)
+	}
+	if b := cu.comp.Spec.InstFetchByteSize; b > 0 {
 		return uint64(b)
 	}
 

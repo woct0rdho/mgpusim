@@ -99,7 +99,7 @@ func MakeBuilder() Builder {
 		numShaderArray:                 arch.RDNA35Config.TimingNumShaderArrays,
 		l2CacheSize:                    2 * mem.MB,
 		numMemoryBank:                  16,
-		log2CacheLineSize:              6,
+		log2CacheLineSize:              7,
 		log2PageSize:                   12,
 		log2MemoryBankInterleavingSize: 7,
 		memAddrOffset:                  0,

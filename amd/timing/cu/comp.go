@@ -116,6 +116,10 @@ type Spec struct {
 	// one line, and a prefetch reads one whole line.
 	Log2CachelineSize uint64 `json:"log2_cacheline_size"`
 
+	// InstFetchByteSize is the instruction-fetch line size without block
+	// fetch. Zero uses the package default of 64 bytes.
+	InstFetchByteSize int `json:"inst_fetch_byte_size"`
+
 	// NumSinglePrecisionUnits is the number of single-precision units per
 	// SIMD. GCN3 uses 16, CDNA3 uses 32.
 	NumSinglePrecisionUnits int `json:"num_single_precision_units"`

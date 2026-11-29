@@ -29,6 +29,7 @@ func DefaultSpec() Spec {
 		LDSBytes:                     64 * 1024,
 		LDSReturnCycles:              44,
 		Log2CachelineSize:            6,
+		InstFetchByteSize:            InstFetchByteSize,
 		NumSinglePrecisionUnits:      16,
 		VecMemInstPipelineStages:     6,
 		VecMemTransPipelineStages:    10,
@@ -162,6 +163,10 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.MaxLDSPerWorkGroup = cfg.TimingMaxLDSPerWorkGroup
 	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
 	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
+	if archType == arch.RDNA35 {
+		spec.Log2CachelineSize = 7
+		spec.InstFetchByteSize = 128
+	}
 	return spec
 }
 

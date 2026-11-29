@@ -223,12 +223,13 @@ func (s *SchedulerImpl) DoFetch() bool {
 			continue
 		}
 
+		unit := s.cu.fetchUnitByteSize()
 		if len(wf.execution().InstBuffer) == 0 {
-			wf.execution().InstBufferStartPC = wf.PC() &^ (InstFetchByteSize - 1)
+			wf.execution().InstBufferStartPC = wf.PC() &^ (unit - 1)
 		}
-		addr := nextFetchPC(wf.execution())
-		s.sendInstFetch(wf, addr, InstFetchByteSize, false)
-		wf.execution().NextFetchPC = addr + InstFetchByteSize
+		addr := s.cu.nextFetchPC(wf.execution())
+		s.sendInstFetch(wf, addr, unit, false)
+		wf.execution().NextFetchPC = addr + unit
 		madeProgress = true
 	}
 
