@@ -13,9 +13,11 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging/twowaybuffered"
 	"github.com/sarchlab/akita/v5/sim/modeling"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/cdna"
+	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gfx1151"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi300x"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi355x"
@@ -181,6 +183,8 @@ func (b Builder) WithWaferScaleMesh(width, height int) Builder {
 
 // Build registers the hardware platform and returns its Runtime. The Driver,
 // GPUs, and all the connections register themselves with the simulation.
+//
+//nolint:funlen
 func (b Builder) Build() *gpuruntime.Runtime {
 	b.adjustConfigForGPUType()
 	b.sampler = sampling.NewSimulationEngine(
@@ -230,7 +234,11 @@ func (b Builder) Build() *gpuruntime.Runtime {
 		// Count the dispatch destinations. An array can have inactive CUs.
 		runtimeSpec.Devices = append(
 			runtimeSpec.Devices,
-			gpuruntime.DeviceProperties{CUCount: len(gpu.CommandProcessor.Spec.CUs), DRAMSize: b.gpuMemSize},
+			gpuruntime.DeviceProperties{
+				CUCount:       len(gpu.CommandProcessor.Spec.CUs),
+				DRAMSize:      b.gpuMemSize,
+				WavefrontSize: wavefrontSizeForGPUType(b.gpuType),
+			},
 		)
 	}
 	runtime := gpuruntime.NewRuntime(b.simulation, "Runtime", runtimeSpec, pageTable, b.globalStorage)
@@ -385,6 +393,7 @@ func (b *Builder) cdnaFactory() func() cdna.Builder {
 	}
 }
 
+//nolint:funlen
 func (b *Builder) createGPUBuilder(
 	mmuComponent *mmu.Comp, index int,
 ) gpubuilder.GPUBuilder {
@@ -402,6 +411,17 @@ func (b *Builder) createGPUBuilder(
 	}
 
 	switch newGPU := b.cdnaFactory(); {
+	case kind == "gfx1151":
+		gpu := gfx1151.MakeBuilder().WithSampler(b.sampler).WithMonitor(b.monitor).
+			WithSimulation(b.simulation).
+			WithLog2PageSize(b.log2PageSize).
+			WithGlobalStorage(b.globalStorage)
+		if mmuComponent != nil {
+			gpu = gpu.WithMMU(mmuComponent)
+		} else {
+			gpu = gpu.WithPageTableMMU(local)
+		}
+		gpuBuilder = gpu
 	case newGPU != nil:
 		gpu := newGPU().WithSampler(b.sampler).WithMonitor(b.monitor).
 			WithDramSize(b.gpuMemSize).
@@ -512,4 +532,13 @@ func (b *Builder) createGPU(
 	}
 
 	return gpu
+}
+
+// wavefrontSizeForGPUType returns the launch wave size of a timing GPU type.
+func wavefrontSizeForGPUType(gpuType string) int {
+	if gpuType == "gfx1151" {
+		return arch.RDNA35Config.WavefrontSize
+	}
+
+	return 64
 }

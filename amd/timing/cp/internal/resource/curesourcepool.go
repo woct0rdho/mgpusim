@@ -2,6 +2,7 @@ package resource
 
 import (
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 )
 
 // DispatchableCU handles dispatch resource
@@ -24,6 +25,34 @@ type DispatchableCU interface {
 
 	// LDSBytes returns the number of bytes in the LDS storage. -1 is unlimited.
 	LDSBytes() int
+
+	// WavefrontSize returns the number of lanes in a wavefront.
+	WavefrontSize() int
+
+	// SGPRAllocationGranularity returns the SGPR allocation quantum per wave.
+	SGPRAllocationGranularity() int
+
+	// VGPRAllocationGranularity returns the VGPR allocation quantum per wave.
+	VGPRAllocationGranularity() int
+
+	// LDSAllocationGranularity returns the LDS allocation quantum per
+	// work-group.
+	LDSAllocationGranularity() int
+
+	// MaxLDSPerWorkGroup returns the largest LDS allocation allowed for one
+	// work-group.
+	MaxLDSPerWorkGroup() int
+
+	// MaxBarrierWorkGroups returns the number of multi-wave work-groups that
+	// may reserve barrier resources concurrently.
+	MaxBarrierWorkGroups() int
+
+	// SingleWaveWGBypassBarrier reports whether single-wave work-groups
+	// bypass the barrier limit.
+	SingleWaveWGBypassBarrier() bool
+
+	// ArchitectureType returns the target architecture of the CU.
+	ArchitectureType() arch.Type
 }
 
 // CUResourcePool centralized all the CU resources.
@@ -80,14 +109,18 @@ func (p *CUResourcePoolImpl) createSRegMask(
 	u DispatchableCU,
 ) {
 	r.config.ScalarCount = u.SRegCount()
+	r.config.ScalarGranularity = u.SGPRAllocationGranularity()
+	if r.config.ScalarGranularity <= 0 {
+		r.config.ScalarGranularity = 16
+	}
 
 	if r.config.ScalarCount < 0 {
 		r.state().Scalar = Mask{Unlimited: true}
 		return
 	}
 
-	p.countMustBeAMultipleOfGranularity(r.config.ScalarCount, 16)
-	r.state().Scalar = newResourceMask(r.config.ScalarCount / 16)
+	r.state().Scalar = newResourceMask(
+		p.unitsForCount(r.config.ScalarCount, r.config.ScalarGranularity))
 }
 
 func (p *CUResourcePoolImpl) createVRegMasks(
@@ -95,6 +128,14 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 	u DispatchableCU,
 ) {
 	r.config.VectorCounts = u.VRegCounts()
+	r.config.VectorGranularity = u.VGPRAllocationGranularity()
+	if r.config.VectorGranularity <= 0 {
+		r.config.VectorGranularity = 4
+	}
+	r.config.WavefrontLanes = u.WavefrontSize()
+	if r.config.WavefrontLanes <= 0 {
+		r.config.WavefrontLanes = 64
+	}
 
 	for i := 0; i < len(r.config.VectorCounts); i++ {
 		if r.config.VectorCounts[i] < 0 {
@@ -102,10 +143,9 @@ func (p *CUResourcePoolImpl) createVRegMasks(
 			continue
 		}
 
-		p.countMustBeAMultipleOfGranularity(
-			r.config.VectorCounts[i], 4*64)
+		unit := r.config.VectorGranularity * r.config.WavefrontLanes
 		r.state().Vector = append(r.state().Vector,
-			newResourceMask(r.config.VectorCounts[i]/4/64))
+			newResourceMask(p.unitsForCount(r.config.VectorCounts[i], unit)))
 	}
 }
 
@@ -114,20 +154,51 @@ func (p *CUResourcePoolImpl) createLDSMask(
 	u DispatchableCU,
 ) {
 	r.config.LDSCapacity = u.LDSBytes()
+	r.config.LDSGranularity = u.LDSAllocationGranularity()
+	if r.config.LDSGranularity <= 0 {
+		r.config.LDSGranularity = 256
+	}
+	r.config.LDSWorkGroupLimit = u.MaxLDSPerWorkGroup()
+	r.config.BarrierWorkGroupLimit = u.MaxBarrierWorkGroups()
+	r.config.SingleWaveBypass = u.SingleWaveWGBypassBarrier()
+	r.config.Architecture = u.ArchitectureType()
+	r.config.SIMDAllocationOrder = simdAllocationOrder(
+		u.ArchitectureType(), len(u.WfPoolSizes()))
 
 	if r.config.LDSCapacity < 0 {
 		r.state().LDS = Mask{Unlimited: true}
+		r.config.LDSWorkGroupLimit = 0
 		return
 	}
 
-	p.countMustBeAMultipleOfGranularity(r.config.LDSCapacity, 256)
-	r.state().LDS = newResourceMask(r.config.LDSCapacity / 256)
+	if r.config.LDSWorkGroupLimit == 0 ||
+		r.config.LDSCapacity < r.config.LDSWorkGroupLimit {
+		r.config.LDSWorkGroupLimit = r.config.LDSCapacity
+	}
+
+	r.state().LDS = newResourceMask(
+		p.unitsForCount(r.config.LDSCapacity, r.config.LDSGranularity))
 }
 
-func (p *CUResourcePoolImpl) countMustBeAMultipleOfGranularity(
-	count, granularity int,
-) {
-	if count%granularity != 0 {
-		panic("the count is not a multiple of the granularity")
+// unitsForCount returns the number of allocation units needed to hold count,
+// rounding up so that a capacity is never reported as smaller than it is.
+func (p *CUResourcePoolImpl) unitsForCount(count, granularity int) int {
+	if count%granularity == 0 {
+		return count / granularity
 	}
+
+	return count/granularity + 1
+}
+
+func simdAllocationOrder(archType arch.Type, simdCount int) []int {
+	order := make([]int, simdCount)
+	for i := range order {
+		order[i] = i
+	}
+
+	if archType == arch.RDNA35 && simdCount == 4 {
+		return []int{0, 2, 1, 3}
+	}
+
+	return order
 }
