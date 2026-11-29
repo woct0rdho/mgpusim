@@ -174,6 +174,10 @@ func (b Builder) Build(name string) Dispatcher {
 			0, 0, 0, 0, // 5-8 WFs
 			0, 0, 0, 0, // 9-12 WFs
 			0, 0, 0, 0, // 13-16 WFs
+			0, 0, 0, 0, // 17-20 WFs
+			0, 0, 0, 0, // 21-24 WFs
+			0, 0, 0, 0, // 25-28 WFs
+			0, 0, 0, 0, // 29-32 WFs
 		},
 		constantKernelOverhead:         b.constantKernelOverhead,
 		constantKernelLaunchOverhead:   b.constantKernelLaunchOverhead,

@@ -192,4 +192,29 @@ var _ = Describe("GridBuilder", func() {
 
 		Expect(wg7).To(BeNil())
 	})
+	It("should preserve the launch wavefront size through its snapshot", func() {
+		codeObject := new(insts.KernelCodeObject)
+		packet := new(HsaKernelDispatchPacket)
+		packet.WorkgroupSizeX = 1024
+		packet.WorkgroupSizeY = 1
+		packet.WorkgroupSizeZ = 1
+		packet.GridSizeX = 1024
+		packet.GridSizeY = 1
+		packet.GridSizeZ = 1
+		builder.SetKernel(KernelLaunchInfo{
+			CodeObject:    codeObject,
+			Packet:        packet,
+			PacketAddr:    0,
+			WavefrontSize: 32,
+		})
+
+		state := builder.Snapshot()
+		wg := NextWorkGroup(&state, sim.MakeBuilder().Build())
+
+		Expect(wg.Wavefronts).To(HaveLen(32))
+		for _, wf := range wg.Wavefronts {
+			Expect(wf.WavefrontSize).To(Equal(32))
+		}
+	})
+
 })

@@ -189,6 +189,7 @@ type GridBuilderState struct {
 	Packet        PacketValue
 	Selection     WGSelection
 	PacketAddress uint64
+	WavefrontSize int
 	NumWG         int
 	X, Y, Z       int
 }
@@ -199,6 +200,7 @@ func (b *gridBuilderImpl) Snapshot() GridBuilderState {
 		Packet:        PacketSnapshot(b.packet),
 		Selection:     b.selection,
 		PacketAddress: b.packetAddr,
+		WavefrontSize: b.wavefrontSize,
 		NumWG:         b.numWG,
 		X:             b.xid,
 		Y:             b.yid,
@@ -211,6 +213,7 @@ func (b *gridBuilderImpl) Restore(state GridBuilderState) {
 	b.packet = state.Packet.Restore()
 	b.selection = state.Selection
 	b.packetAddr = state.PacketAddress
+	b.wavefrontSize = state.WavefrontSize
 	b.numWG = state.NumWG
 	b.xid, b.yid, b.zid = state.X, state.Y, state.Z
 }
