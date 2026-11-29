@@ -66,6 +66,10 @@ func (a *IssueArbiter) arbitratePool(
 	wfToIssue []*Wavefront,
 ) []*Wavefront {
 	wfPool := wfPools[simdID]
+	if clauseWave := a.findClauseWavefront(wfPool); clauseWave != nil &&
+		a.canIssueWave(clauseWave) {
+		return append(wfToIssue, clauseWave)
+	}
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
 	var turn valuTurn
@@ -114,8 +118,65 @@ func (a *IssueArbiter) arbitratePool(
 }
 
 func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
+	exec := wf.execution()
+	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
+		return true
+	}
+	if a.waveBlockedByDelayALU(wf) {
+		return true
+	}
+
 	return a.cu.issueDelayed(wf, next) ||
 		(a.scoreboardEnabled && wf.scoreboard() != nil && wf.scoreboard().HasHazard(next))
+}
+
+// canIssueWave reports whether a wavefront's next instruction may issue now.
+func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
+	if wf.execution().State != wavefront.WfReady {
+		return false
+	}
+
+	next := wf.NextInst()
+	if next == nil {
+		return false
+	}
+	if a.cu.sccBranchWaits(wf, next) || a.cu.waitsForOrderedVector(wf, next) ||
+		a.cu.matrixCoreWaits(wf, next) {
+		return false
+	}
+
+	return !a.issueBlocked(wf, next)
+}
+
+func (a *IssueArbiter) findClauseWavefront(wfPool *WavefrontPool) *Wavefront {
+	for _, wf := range wfPool.waves() {
+		if a.waveHasClauseLock(wf) {
+			return wf
+		}
+	}
+
+	return nil
+}
+
+func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
+	exec := wf.execution()
+	if exec.ActiveClauseLength > 0 {
+		return true
+	}
+
+	return exec.PendingClauseLength > 0 &&
+		exec.State == wavefront.WfReady && wf.NextInst() != nil
+}
+
+func (a *IssueArbiter) waveBlockedByDelayALU(wf *Wavefront) bool {
+	currentCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+	for _, rule := range wf.execution().DelayALURules {
+		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+			return true
+		}
+	}
+
+	return false
 }
 
 // fairVectorWave returns the wavefront, among those ready to issue a vector

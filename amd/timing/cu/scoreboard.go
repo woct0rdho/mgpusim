@@ -87,6 +87,10 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	if inst.Format != nil && inst.FormatType == insts.VOPC {
 		s.raise(&s.VCCBusyUntil, latency)
 	}
+
+	if instWritesEXEC(inst) {
+		s.raise(&s.EXECBusyUntil, latency)
+	}
 }
 
 // raise keeps a counter busy for at least latency cycles and keeps MaxBusy
@@ -185,6 +189,18 @@ func (s *Scoreboard) HasHazard(inst *insts.Inst) bool {
 		if s.operandHasHazard(op) {
 			return true
 		}
+	}
+
+	if instReadsSCC(inst) && s.SCCBusyUntil > 0 {
+		return true
+	}
+
+	if instReadsVCC(inst) && s.VCCBusyUntil > 0 {
+		return true
+	}
+
+	if instReadsEXEC(inst) && s.EXECBusyUntil > 0 {
+		return true
 	}
 
 	return false
@@ -300,4 +316,83 @@ func scoreboardLatency(inst *insts.Inst, uniformVALUCycles bool) int {
 	default:
 		return 0 // LDS/VMem/Special - don't track
 	}
+}
+
+func instReadsSCC(inst *insts.Inst) bool {
+	switch instructionName(inst) {
+	case "s_cbranch_scc0", "s_cbranch_scc1", "s_cselect_b32":
+		return true
+	}
+
+	return false
+}
+
+func instReadsVCC(inst *insts.Inst) bool {
+	switch instructionName(inst) {
+	case "s_cbranch_vccz", "s_cbranch_vccnz":
+		return true
+	}
+
+	return false
+}
+
+func instReadsEXEC(inst *insts.Inst) bool {
+	switch instructionName(inst) {
+	case "s_cbranch_execz", "s_cbranch_execnz",
+		"s_and_saveexec_b32", "s_or_saveexec_b32",
+		"s_xor_saveexec_b32", "s_andn2_saveexec_b32",
+		"s_orn2_saveexec_b32", "s_nand_saveexec_b32",
+		"s_nor_saveexec_b32", "s_xnor_saveexec_b32":
+		return true
+	}
+
+	return false
+}
+
+func instWritesEXEC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+
+	if operandWritesEXEC(inst.Dst) || operandWritesEXEC(inst.SDst) {
+		return true
+	}
+
+	return instReadsEXEC(inst)
+}
+
+func operandWritesEXEC(op *insts.Operand) bool {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return false
+	}
+
+	switch op.Register.RegType {
+	case insts.EXEC, insts.EXECLO, insts.EXECHI:
+		return true
+	default:
+		return false
+	}
+}
+
+// AnyVGPRBusy returns true if any VGPR destination is still busy.
+func (s *Scoreboard) AnyVGPRBusy() bool {
+	for _, v := range s.VGPRBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+	for _, v := range s.SGPRBusyUntil {
+		if v > 0 {
+			return true
+		}
+	}
+	return s.SCCBusyUntil > 0 || s.VCCBusyUntil > 0 || s.EXECBusyUntil > 0
+}
+
+func instructionName(inst *insts.Inst) string {
+	if inst == nil || inst.InstType == nil {
+		return ""
+	}
+
+	return inst.InstName
 }
