@@ -61,7 +61,7 @@ A `wmma_valu_scheduler_kernel` variant is now part of the same HSACO and the har
 | 1 wave/SIMD (`wg-x=128`) | 11.7865 | 11.9748 | 1.60% | 4.31 | 0.54 |
 | 4 waves/SIMD (`wg-x=512`) | 46.1588 | 47.1740 | 2.20% | 23.2 | 2.91 |
 
-The marginal cost is roughly 4.3 cycles per group at one wave and 23.2 cycles per group at four waves for eight adds, or about 0.54 and 2.91 cycles per add. The current model, after the per-SIMD queue fix, adds about 21 cycles/group at one wave and 64 cycles/group at four waves for this variant. It has no VALU co-issue with WMMA and charges the four VOPD instructions as full VALU slots. The queue interaction makes the four-wave case worse still. This is a remaining spurious part of the model, not a constant that can be fixed by changing 32 to another number. A formal VOPD-on/off and dependent-consumer probe is still needed before fitting it.
+The marginal cost is roughly 4.3 cycles per group at one wave and 23.2 cycles per group at four waves for eight adds, or about 0.54 and 2.91 cycles per add. The current model now gives a VOPD a two-cycle issue occupancy instead of treating it as two full VALU instructions. After the per-SIMD queue fix it still adds about 13 cycles/group at one wave and 32 cycles/group at four waves for this variant, versus 4.3 and 23.2 on hardware. It has no VALU co-issue with WMMA and does not split a VOPD into two operations, so it remains too expensive. This is a remaining spurious part of the model, not a constant that can be fixed by changing 32 to another number. A VOPD-off and dependent-consumer probe is still needed before fitting the remaining gap.
 
 ### Current model audit
 
@@ -71,7 +71,7 @@ The marginal cost is roughly 4.3 cycles per group at one wave and 23.2 cycles pe
 | SIMD execution | One non-pipelined execution slot, scoreboard disabled | Cannot overlap WMMA with independent VALU or with another wave's WMMA. This is now the main remaining execution-side gap. |
 | Vector decoder | One four-entry FIFO per CU, shared by four SIMDs | Was the dominant high-wave error: one SIMD's WMMAs filled the queue and starved other SIMDs' prologue VOPDs. Now limited to one queued instruction per SIMD. The aggregate WMMA fit improved from +54%/+114% to -2.5%/-2.2% at four/eight waves. |
 | VALU co-issue | None while WMMA occupies the SIMD | Contradicted by the interleave measurement and attention evidence. |
-| VOPD | Functional execution only. Timing treats it as one VALU instruction and does not split two operations | Not calibrated. The compiler already emits VOPD in the setup and in the added-VALU variant. |
+| VOPD | Functional execution only. Timing gives it a provisional two-cycle issue occupancy and does not split two operations | Not fully calibrated. The compiler already emits VOPD in the setup and in the added-VALU variant. It remains too expensive because there is no co-issue. |
 | Issue rotation / `isFastVALU` | Detailed classification exists, but rotation is off for gfx1151 | Inert and overcomplicated for this probe. Do not calibrate from WMMA results. |
 | Scoreboard WMMA latency | `scoreboardLatency` returns 4 cycles for any VALU and has no WMMA rule | Latent bug. If the scoreboard is enabled before this is fixed, WMMA results are released 28 cycles too early. |
 | `s_delay_alu` | VALU dependencies resolve five cycles after issue | A conservative rule, not a gfx1151 calibration. The compiler emits it around the WMMA loop. The current 32-cycle SIMD occupancy hides it. |

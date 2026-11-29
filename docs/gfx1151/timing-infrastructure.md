@@ -105,7 +105,7 @@ The scoreboard tracks EXEC as an implicit destination of the `saveexec` family a
 
 ### WMMA issue, VMEM staging, and LDS fragments
 
-WMMA executes on the VALU. In the register-only dual-wave probe, the measured aggregate cost was about 32.8-33.6 cycles per WMMA per SIMD from one to eight waves per SIMD, close to the nominal 32-cycle occupancy. That does not validate 32 cycles as a latency: per-wave WMMA latency and the cost of interleaved VALU both depend on waves per SIMD. A register-only `--valu` variant showed a marginal cost of roughly 0.5 cycles per add at one wave and 2.9 at four, while the current model still charges full VALU slots and has no WMMA/VALU co-issue.
+WMMA executes on the VALU. In the register-only dual-wave probe, the measured aggregate cost was about 32.8-33.6 cycles per WMMA per SIMD from one to eight waves per SIMD, close to the nominal 32-cycle occupancy. That does not validate 32 cycles as a latency: per-wave WMMA latency and the cost of interleaved VALU both depend on waves per SIMD. A register-only `--valu` variant showed a marginal cost of roughly 0.5 cycles per add at one wave and 2.9 at four, while the model gives each VOPD a provisional two-cycle occupancy and has no WMMA/VALU co-issue.
 
 The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest brought the register-only model within about 3% at two to eight waves per SIMD and grid 20. The RDNA3.5 model now needs a separate VALU co-issue probe. The aggregate WMMA constant is a useful prior, not a calibrated latency model.
 
