@@ -29,7 +29,10 @@ type Wavefront struct {
 	TTMPFile []byte
 	VRegFile []byte
 	LDS      []byte
-	Scratch  []byte
+
+	hardwareID1 uint32
+	hardwareID2 uint32
+	Scratch     []byte
 }
 
 // NewWavefront returns the Wavefront that wraps the nativeWf
@@ -57,6 +60,12 @@ func (wf *Wavefront) Inst() *insts.Inst {
 func (wf *Wavefront) PID() vm.PID {
 	return wf.pid
 }
+
+// HardwareID1 returns the simulated HW_ID1 placement value.
+func (wf *Wavefront) HardwareID1() uint32 { return wf.hardwareID1 }
+
+// HardwareID2 returns the simulated HW_ID2 queue/pipeline value.
+func (wf *Wavefront) HardwareID2() uint32 { return wf.hardwareID2 }
 
 // PC returns the program counter
 func (wf *Wavefront) PC() uint64 {

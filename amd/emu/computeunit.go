@@ -7,6 +7,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/hooking"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
@@ -155,7 +156,7 @@ func (p *cuProcessor) initWfs(
 	}
 
 	for _, managedWf := range p.wfs[wg] {
-		p.initWfRegs(managedWf)
+		p.initWfRegs(comp, managedWf)
 	}
 }
 
@@ -194,7 +195,9 @@ func (p *cuProcessor) requiredScratchBytesPerLane(
 }
 
 //nolint:funlen,gocyclo
-func (p *cuProcessor) initWfRegs(wf *Wavefront) {
+func (p *cuProcessor) initWfRegs(comp *Comp, wf *Wavefront) {
+	p.initPlacement(comp, wf)
+
 	co := wf.CodeObject
 	pkt := wf.Packet
 
@@ -323,6 +326,29 @@ func (p *cuProcessor) initWfRegs(wf *Wavefront) {
 			}
 		}
 	}
+}
+
+func (p *cuProcessor) initPlacement(comp *Comp, wf *Wavefront) {
+	if comp.Spec.Architecture != arch.RDNA35 {
+		return
+	}
+
+	waveIndex := wf.FirstWiFlatID / wf.LaneCount()
+	simdID := arch.WaveSIMDForIndex(comp.Spec.Architecture, waveIndex, 4)
+	placement := arch.WavePlacement{
+		WaveID: uint32(waveIndex / 4),
+		SIMDID: uint32(simdID),
+	}
+
+	if comp.Spec.Architecture == arch.RDNA35 {
+		block := wf.WG.IDX
+		placement.WGPID = uint32(block % 5)
+		placement.ShaderArrayID = uint32((block / 5) % 2)
+		placement.ShaderEngineID = uint32((block / 10) % 2)
+	}
+
+	wf.hardwareID1 = placement.HWID1()
+	wf.hardwareID2 = placement.HWID2()
 }
 
 func (p *cuProcessor) isAllWfCompleted(wg *kernels.WorkGroup) bool {

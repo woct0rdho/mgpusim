@@ -35,6 +35,7 @@ var sopkSemanticNames = map[insts.Opcode]string{
 	2:  "s_cmpk_eq_i32",
 	3:  "s_cmpk_lg_i32",
 	15: "s_mulk_i32",
+	17: "s_getreg_b32",
 }
 
 func sopkInstName(inst *insts.Inst) string {
@@ -53,8 +54,27 @@ func (u *ALU) runSMOVKI32(state emu.InstEmuState) {
 
 func (u *ALU) runSGETREGB32(state emu.InstEmuState) {
 	inst := state.Inst()
-	// The functional emulator has no architectural cycle register source.
-	state.WriteOperand(inst.Dst, 0, 0)
+	raw := uint32(state.ReadOperand(inst.SImm16, 0))
+	regID := raw & 0x3f
+	offset := (raw >> 6) & 0x1f
+	size := ((raw >> 11) & 0x1f) + 1
+
+	var value uint32
+	if hw, ok := state.(emu.HWIDState); ok {
+		switch regID {
+		case 23:
+			value = hw.HardwareID1()
+		case 24:
+			value = hw.HardwareID2()
+		}
+	}
+
+	value >>= offset
+	if size < 32 {
+		value &= (1 << size) - 1
+	}
+
+	state.WriteOperand(inst.Dst, 0, uint64(value))
 }
 
 func (u *ALU) runSCMOVKI32(state emu.InstEmuState) {

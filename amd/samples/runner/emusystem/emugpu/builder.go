@@ -151,6 +151,7 @@ func (b Builder) buildComputeUnit(
 
 	spec := emu.DefaultSpec()
 	spec.Freq = b.freq
+	spec.Architecture = b.archType
 
 	cu := emu.MakeBuilder().
 		WithSimulation(b.simulation).

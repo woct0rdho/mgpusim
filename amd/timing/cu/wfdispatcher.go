@@ -3,6 +3,7 @@ package cu
 import (
 	"log"
 
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 )
@@ -52,6 +53,22 @@ func (d *WfDispatcherImpl) setWfInfo(
 	co *insts.CodeObjectMetadata,
 ) {
 	wf.execution().SIMDID = location.SIMDID
+	if d.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		waveIndex := wf.raw().FirstWiFlatID / wf.raw().LaneCount()
+		simdCount := d.cu.comp.Spec.SIMDCount
+		if simdCount <= 0 {
+			simdCount = 1
+		}
+		placement := arch.WavePlacement{
+			WaveID:         uint32(waveIndex / simdCount),
+			SIMDID:         uint32(location.SIMDID),
+			WGPID:          uint32(d.cu.comp.Spec.HardwareWGPID),
+			ShaderArrayID:  uint32(d.cu.comp.Spec.HardwareShaderArrayID),
+			ShaderEngineID: uint32(d.cu.comp.Spec.HardwareShaderEngineID),
+		}
+		wf.execution().HardwareID1 = placement.HWID1()
+		wf.execution().HardwareID2 = placement.HWID2()
+	}
 	wf.execution().SRegOffset = location.SGPROffset
 	wf.execution().VRegOffset = location.VGPROffset
 	wf.execution().LDSOffset = location.LDSOffset

@@ -460,7 +460,11 @@ func (b *Builder) buildSAs() {
 
 	for i := 0; i < b.numShaderArray; i++ {
 		saName := fmt.Sprintf("%s.SA[%d]", b.name, i)
-		sa := saBuilder.Build(saName)
+		saSpec := cuSpec
+		saSpec.HardwareWGPID = i % 5
+		saSpec.HardwareShaderArrayID = (i / 5) % 2
+		saSpec.HardwareShaderEngineID = (i / 10) % 2
+		sa := saBuilder.WithCUSpec(saSpec).Build(saName)
 
 		b.sas = append(b.sas, sa)
 	}

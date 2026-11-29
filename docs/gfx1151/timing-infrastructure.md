@@ -69,6 +69,7 @@ These tools still do not expose the per-cycle scheduler candidate set, operand-c
 - SGPR, VGPR, and LDS allocation quanta of 8 words, 24 dwords, and 1024 bytes
 - 32 barrier reservations per WGP, bypassed by single-wave work-groups
 - SIMD allocation order `0, 2, 1, 3`
+- Simulated `HW_ID1` from the dispatcher allocation and per-CU WGP/shader-array/shader-engine topology. `HW_ID2` queue/pipeline identity is not modeled
 
 The command processor observes the same geometry through the CU dispatcher view, so work-group residency uses the RDNA 3.5 rules instead of GCN3 defaults.
 

@@ -377,6 +377,7 @@ func (s *SchedulerImpl) getUnitToIssueTo(u insts.ExeUnit) SubComponent {
 
 // EvaluateInternalInst updates the status of the instruction being executed
 // in the scheduler.
+//
 //nolint:funlen
 func (s *SchedulerImpl) EvaluateInternalInst() bool {
 	if s.state().Internal == nil {
@@ -523,7 +524,7 @@ func (s *SchedulerImpl) resetRegisterValue(wf *Wavefront) {
 		vRegFile := s.cu.VRegFile[wf.execution().SIMDID].(*SimpleRegisterFile)
 		vRegStorage := vRegFile.bytes()
 		data := make([]byte, co.WIVgprCount*4)
-		for i := 0; i < 64; i++ {
+		for i := 0; i < wf.LaneCount(); i++ {
 			offset := uint64(wf.execution().VRegOffset + vRegFile.ByteSizePerLane*i)
 			copy(vRegStorage[offset:], data)
 		}

@@ -25,7 +25,7 @@ The work proceeds in increasing levels of complexity.
 Use small kernels that isolate one hardware property at a time. Each probe must first be functionally correct on both hardware and the emulator. Hardware measurements then become calibration targets for the timing model.
 
 Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
-- `placement-probe.md`: first. Extend to 4 and 8 waves per SIMD and compare CU versus WGP placement.
+- `placement-probe.md`: first. The 4/8-wave and CU/WGP matrix is complete and is the placement regression baseline.
 - `wmma-dualwave-scheduler.md`: WMMA baseline. Extend with VALU interleaving, VOPD pairs, `v_exp_f32`/`v_exp_f16`, and multiple waves per SIMD to measure WMMA stretch and free VALU slots.
 - `load-use-delay-probe.md`: global load completion. Extend with counted `vmcnt` depth and the per-wave in-flight knee.
 - `load-wmma-dualwave-scheduler.md`: overlap baseline. Extend with LDS-fed WMMA fragments, the per-CU VMEM issue port, barrier/de-phasing, priority, clause, and `s_sleep`/`s_wakeup` variants.
@@ -150,9 +150,9 @@ The implemented mechanisms and their calibration boundary are described in `timi
 
 ### Known functional limitations
 
-- Functional `s_getreg_b32` does not currently model architectural cycle counters or physical HW-ID registers.
+- Functional `s_getreg_b32` still does not model architectural cycle counters.
 - Load-use functional tests therefore verify checksums and arithmetic sinks, not non-zero cycle values.
-- Placement functional tests verify output, snapshot metadata, wave roles, and ID stability. Actual `HW_ID1` and `HW_ID2` values are zero in the functional emulator and are not compared with physical hardware placement IDs.
+- Placement functional tests now receive simulated `HW_ID1` values derived from the workgroup, wave index, and SIMD allocation order. The first wave of WGP 0 is legitimately zero. The timing dispatcher fills `HW_ID1` from the actual SIMD allocation and per-CU topology. These are deterministic model values, not physical hardware placement IDs. `HW_ID2` reports queue/pipeline identity and remains zero because no queue model exists yet.
 - These are known model gaps, not unverified computational output paths.
 
 ## Testing

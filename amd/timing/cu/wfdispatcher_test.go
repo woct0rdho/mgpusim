@@ -4,6 +4,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
@@ -33,6 +34,12 @@ var _ = Describe("WfDispatcher", func() {
 		rawWf := kernels.NewWavefront(testIDs.NewID())
 		rawWG := kernels.NewWorkGroup(testIDs.NewID())
 		rawWf.WG = rawWG
+		rawWf.WavefrontSize = 32
+		rawWf.FirstWiFlatID = 128
+		cu.comp.Spec.ArchitectureType = arch.RDNA35
+		cu.comp.Spec.HardwareWGPID = 2
+		cu.comp.Spec.HardwareShaderArrayID = 1
+		cu.comp.Spec.HardwareShaderEngineID = 3
 		rawWG.SizeX = 256
 		rawWG.SizeY = 1
 		rawWG.SizeZ = 1
@@ -62,6 +69,8 @@ var _ = Describe("WfDispatcher", func() {
 		Expect(wf.execution().VRegOffset).To(Equal(16))
 		Expect(wf.execution().SRegOffset).To(Equal(8))
 		Expect(wf.execution().LDSOffset).To(Equal(512))
+		wantID1 := uint32(1<<8 | 2<<10 | 1<<16 | 3<<18)
+		Expect(wf.execution().HardwareID1).To(Equal(wantID1))
 		Expect(wf.PC()).To(Equal(uint64(65536 + 256)))
 	})
 })

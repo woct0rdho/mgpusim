@@ -17,7 +17,8 @@ const DispatchPortName = "ToDispatcher"
 
 // Spec is the immutable configuration of an emulation ComputeUnit.
 type Spec struct {
-	Freq timing.Freq `json:"freq"`
+	Freq         timing.Freq `json:"freq"`
+	Architecture arch.Type   `json:"architecture"`
 }
 
 // State retains queued work, completion deadlines and completion state.

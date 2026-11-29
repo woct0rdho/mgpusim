@@ -32,6 +32,12 @@ func (wf *operationWave) regAccessor() *operationRegAccessor {
 	return &operationRegAccessor{CU: wf.cu, WF: wf}
 }
 
+// HardwareID1 returns the simulated HW_ID1 placement value.
+func (wf *operationWave) HardwareID1() uint32 { return wf.value.HardwareID1 }
+
+// HardwareID2 returns the simulated HW_ID2 queue/pipeline value.
+func (wf *operationWave) HardwareID2() uint32 { return wf.value.HardwareID2 }
+
 // PID returns pid
 func (wf *operationWave) PID() vm.PID {
 	return wf.value.PID

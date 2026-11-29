@@ -4,8 +4,6 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
 SRC="$SCRIPT_DIR/placement_probe.hip.cpp"
-OBJ_OUT="$BUILD_DIR/placement_probe.cuda.o"
-OUT="$BUILD_DIR/placement_probe"
 
 if [[ -z "${ROCM_PATH:-}" ]]; then
   if ! command -v hipcc >/dev/null 2>&1; then
@@ -19,20 +17,36 @@ HIPCC_BIN="${HIPCC:-$(command -v hipcc)}"
 
 mkdir -p "$BUILD_DIR"
 
-"$HIPCC_BIN" \
-  --offload-arch=gfx1151 \
-  -O3 \
-  -std=c++17 \
-  "$SRC" \
-  -c \
-  -o "$OBJ_OUT"
+build_variant() {
+  local suffix="$1"
+  shift
 
-"$HIPCC_BIN" \
-  --offload-arch=gfx1151 \
-  -O3 \
-  -std=c++17 \
-  "$OBJ_OUT" \
-  -o "$OUT"
+  local obj_out="$BUILD_DIR/placement_probe${suffix}.cuda.o"
+  local out="$BUILD_DIR/placement_probe${suffix}"
 
-echo "Built $OBJ_OUT"
-echo "Built $OUT"
+  "$HIPCC_BIN" \
+    --offload-arch=gfx1151 \
+    -O3 \
+    -std=c++17 \
+    "$@" \
+    "$SRC" \
+    -c \
+    -o "$obj_out"
+
+  "$HIPCC_BIN" \
+    --offload-arch=gfx1151 \
+    -O3 \
+    -std=c++17 \
+    "$@" \
+    "$obj_out" \
+    -o "$out"
+
+  echo "Built $obj_out"
+  echo "Built $out"
+}
+
+# WGP mode is the compiler default (workgroup_processor_mode=1).
+build_variant "" ""
+
+# CU mode sets workgroup_processor_mode=0.
+build_variant "_cu" "-mcumode"
