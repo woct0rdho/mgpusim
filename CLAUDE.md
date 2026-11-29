@@ -8,8 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Build all packages (~16s clean, ~70s first run with deps)
 go build ./...
 
-# Run unit tests (~17s) - uses Ginkgo framework
-ginkgo -r --skip-package=mccl,amd/tests/pagemigration
+# Run unit tests (~2 min) - uses Ginkgo framework
+# The default run skips the long multi-GPU page-migration scenarios, the
+# ML-collective benchmarks, and the repository-wide component check; run those
+# explicitly with the commands below when a change touches them.
+ginkgo -r --skip-package=mccl,internal/architecture,amd/tests/pagemigration
 
 # Run the page-migration acceptance scenarios (full multi-GPU simulations;
 # ~1 min for R9 Nano, ~12 min for MI300X)
@@ -100,7 +103,7 @@ targets. The existing gfx803 kernels use their separate legacy toolchains.
 
 Never cancel long-running commands:
 - Initial build: ~70s (downloads deps)
-- Unit tests: ~17s
+- Unit tests: ~2 min without the long multi-GPU suites
 - Acceptance tests (1 GPU): ~3.5 min
 - Multi-GPU tests: 30+ min each
 
