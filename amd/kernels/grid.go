@@ -52,6 +52,9 @@ type Wavefront struct {
 	CodeObject    *insts.KernelCodeObject
 	Packet        *HsaKernelDispatchPacket
 	PacketAddress uint64
+	// WavefrontSize is the number of lanes the wavefront was formed with.
+	// Zero means the architecture default of 64.
+	WavefrontSize int
 	FirstWiFlatID int
 	WG            *WorkGroup
 	InitExecMask  uint64
@@ -66,8 +69,18 @@ type Wavefront struct {
 func NewWavefront(id uint64) *Wavefront {
 	wf := new(Wavefront)
 	wf.UID = id
+	wf.WavefrontSize = 64
 	wf.WorkItems = make([]*WorkItem, 0, 64)
 	return wf
+}
+
+// LaneCount returns the number of lanes in the wavefront.
+func (wf *Wavefront) LaneCount() int {
+	if wf == nil || wf.WavefrontSize == 0 {
+		return 64
+	}
+
+	return wf.WavefrontSize
 }
 
 // A WorkItem defines a set of vector registers.

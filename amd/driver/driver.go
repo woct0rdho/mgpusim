@@ -148,6 +148,7 @@ func (m *executionMW) launch(e *Execution) {
 			CodeObject:    cmd.Code.Metadata(),
 			Packet:        cmd.Packets[i].Packet,
 			PacketAddress: uint64(cmd.PacketAddresses[i]),
+			WavefrontSize: r.DeviceWavefrontSize(gpu),
 		}
 		if len(cmd.GPUs) > 1 {
 			end := min(totalWG, first+((totalWG-1)/uint64(totalCU)+1)*uint64(r.DeviceCUCount(gpu)))

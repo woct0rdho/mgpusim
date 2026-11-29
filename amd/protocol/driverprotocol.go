@@ -20,6 +20,8 @@ type LaunchKernelReq struct {
 	PacketAddress uint64
 	CodeObject    insts.CodeObjectMetadata
 	Selection     kernels.WGSelection
+	// WavefrontSize is the launch's wave size (64 for GCN3/CDNA3).
+	WavefrontSize int
 }
 
 // LaunchKernelRsp is the response that is sent by the GPU to the driver when

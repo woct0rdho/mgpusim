@@ -212,7 +212,8 @@ func (d *WfDispatcherImpl) initRegisters(wf *Wavefront, value *insts.CodeObjectM
 	}
 
 	var x, y, z int
-	for i := wf.raw().FirstWiFlatID; i < wf.raw().FirstWiFlatID+64; i++ {
+	laneCount := wf.raw().LaneCount()
+	for i := wf.raw().FirstWiFlatID; i < wf.raw().FirstWiFlatID+laneCount; i++ {
 		z = i / (wf.group().raw().SizeX * wf.group().raw().SizeY)
 		y = i % (wf.group().raw().SizeX * wf.group().raw().SizeY) / wf.group().raw().SizeX
 		x = i % (wf.group().raw().SizeX * wf.group().raw().SizeY) % wf.group().raw().SizeX

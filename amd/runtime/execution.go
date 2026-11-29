@@ -20,6 +20,17 @@ func (r *Runtime) QueuePID(q CommandQueue) vm.PID { return r.context(r.QueueCont
 // DeviceCUCount returns immutable dispatch metadata for a physical GPU.
 func (r *Runtime) DeviceCUCount(gpu int) int { return r.config.Devices[gpu-1].CUCount }
 
+// DeviceWavefrontSize returns the launch wave size of a physical GPU. Zero in
+// the configuration keeps the 64-lane GCN3/CDNA3 default.
+func (r *Runtime) DeviceWavefrontSize(gpu int) int {
+	size := r.config.Devices[gpu-1].WavefrontSize
+	if size <= 0 {
+		return 64
+	}
+
+	return size
+}
+
 // DeviceIDByPAddr resolves the physical owner for Driver's copy requests.
 func (r *Runtime) DeviceIDByPAddr(addr uint64) int { return r.allocator.GetDeviceIDByPAddr(addr) }
 

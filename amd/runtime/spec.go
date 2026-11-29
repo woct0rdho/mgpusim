@@ -11,6 +11,9 @@ const (
 type DeviceProperties struct {
 	CUCount  int    `json:"cu_count"`
 	DRAMSize uint64 `json:"dram_size"`
+	// WavefrontSize is the number of work-items per wavefront the device
+	// forms. Zero keeps the 64-lane GCN3/CDNA3 default.
+	WavefrontSize int `json:"wavefront_size"`
 }
 
 // RuntimeSpec owns allocation and device properties independently of Driver timing.

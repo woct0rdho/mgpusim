@@ -150,12 +150,8 @@ func (m *cpMiddleware) processDriverInput() bool {
 
 func (m *cpMiddleware) handleLaunchKernelReq(req messaging.Msg) {
 	gridBuilder := kernels.NewGridBuilder(m.comp)
-	gridBuilder.SetKernel(kernels.KernelLaunchInfo{
-		CodeObject: req.Payload.(protocol.LaunchKernelReq).CodeObject.Restore(),
-		Packet:     kernels.PacketValue{Present: true, Packet: req.Payload.(protocol.LaunchKernelReq).Packet}.Restore(),
-		PacketAddr: req.Payload.(protocol.LaunchKernelReq).PacketAddress,
-		Selection:  req.Payload.(protocol.LaunchKernelReq).Selection,
-	})
+	launch := req.Payload.(protocol.LaunchKernelReq)
+	gridBuilder.SetKernel(kernelLaunchInfo(launch))
 
 	numWG := gridBuilder.NumWG()
 	if numWG == 0 {
@@ -224,3 +220,15 @@ func (m *cpMiddleware) makeLaunchRsp(
 }
 
 func (m *cpMiddleware) Handle(timing.Event) bool { return m.Tick() }
+
+// kernelLaunchInfo carries the launch metadata, including the wave size, into
+// the grid builder.
+func kernelLaunchInfo(launch protocol.LaunchKernelReq) kernels.KernelLaunchInfo {
+	return kernels.KernelLaunchInfo{
+		CodeObject:    launch.CodeObject.Restore(),
+		Packet:        kernels.PacketValue{Present: true, Packet: launch.Packet}.Restore(),
+		PacketAddr:    launch.PacketAddress,
+		WavefrontSize: launch.WavefrontSize,
+		Selection:     launch.Selection,
+	}
+}
