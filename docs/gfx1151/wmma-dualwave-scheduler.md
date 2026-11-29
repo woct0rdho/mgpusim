@@ -54,16 +54,18 @@ The model now limits the vector decoder to one queued instruction per SIMD and t
 
 ### VALU and VOPD interleave
 
-A `wmma_valu_scheduler_kernel` variant is now part of the same HSACO and the hardware benchmark selects it with `--valu`. The simulator selects it with `-kernel wmma_valu_scheduler_kernel`. The independent variant is the original `--valu` kernel. The dependent chain is `--valu-chain`. The compiler emits four `v_dual_add_f32` VOPD instructions for the independent eight adds and eight dependent VALU instructions for the chain. A VOPD-off ratio sweep is still needed to separate issue cost from execution cost.
+A `wmma_valu_scheduler_kernel` variant is now part of the same HSACO and the hardware benchmark selects it with `--valu`. The simulator selects it with `-kernel wmma_valu_scheduler_kernel`. The independent variant is the original `--valu` kernel, the dependent chain is `--valu-chain`, the VOPD-off independent variant is `--valu-novopd`. The compiler emits four `v_dual_add_f32` VOPD instructions for the independent eight adds and eight separate VALU instructions for the chain and VOPD-off variants.
 
-| Case | Baseline ms | Interleaved ms | Increase | Cycles/group | Cycles/add |
+| Case | Baseline ms | Interleaved ms | Increase | Cycles/group | Cycles/instruction |
 |---|---:|---:|---:|---:|---:|
-| 1 wave/SIMD, independent adds (`wg-x=128`) | 11.7865 | 11.9748 | 1.60% | 5.4 | 0.67 |
+| 1 wave/SIMD, independent VOPD (`wg-x=128`) | 11.7865 | 11.9748 | 1.60% | 5.4 | 1.35 |
 | 1 wave/SIMD, dependent chain (`wg-x=128`) | 11.7865 | 12.1453 | 3.05% | 8.4 | 1.05 |
-| 4 waves/SIMD, independent adds (`wg-x=512`) | 46.1588 | 47.1740 | 2.20% | 23.2 | 2.91 |
+| 1 wave/SIMD, independent VOP2 (`wg-x=128`) | 11.7865 | 12.1530 | 3.11% | 8.4 | 1.05 |
+| 4 waves/SIMD, independent VOPD (`wg-x=512`) | 46.1588 | 47.1740 | 2.20% | 23.2 | 5.80 |
 | 4 waves/SIMD, dependent chain (`wg-x=512`) | 46.1588 | 48.0953 | 4.20% | 44.3 | 5.54 |
+| 4 waves/SIMD, independent VOP2 (`wg-x=512`) | 46.1588 | 48.1752 | 4.37% | 46.2 | 5.77 |
 
-The independent variant has four VOPD instructions per group. The chain has eight dependent VALU instructions. Their marginal cost scales with instruction count, not just arithmetic operations: about 1.0 cycle per chain instruction at one wave and 5.5 at four, versus 1.35 and 5.8 per VOPD. The model now gives RDNA3.5 VALU one-cycle independent throughput and VOPD one issue slot, with no explicit co-issue or dependency latency. It adds about 9/16 cycles/group for the independent variant and 23/32 for the chain at one/four waves. Absolute model gaps are about +10% and +14% at one wave, and -3% to -4% at four waves. The residual low-wave over-prediction is mostly the same startup overhead as the base kernel. The remaining VALU error is therefore an instruction-level issue/occupancy effect, not a missing 32-to-something WMMA constant.
+The independent VOPD variant has four instructions per group. The chain and VOPD-off variants have eight. Their marginal cost scales with instruction count, not just arithmetic operations: about 1.0-1.35 cycles per instruction at one wave and 5.5-5.8 at four. Dependency adds little to the chain at this occupancy. The model now gives RDNA3.5 VALU one-cycle independent throughput and VOPD one issue slot, with no explicit co-issue or dependency latency. It adds about 9/16 cycles/group for the VOPD variant and 18/32 for the eight-instruction variants at one/four waves. Absolute model gaps are about +10% to +14% at one wave and -3% to -4% at four waves. The residual low-wave over-prediction is mostly the same startup overhead as the base kernel. The remaining VALU error is therefore an instruction-level issue/occupancy effect, not a missing 32-to-something WMMA constant.
 
 ### Current model audit
 
@@ -123,7 +125,7 @@ The wavewait `~/tmp/mgpusim/wavewait/probes/gap_wmma.s` is a useful template for
 - Added a per-SIMD vector-decoder queue limit and oldest-waiting issue arbitration. This removed the high-wave scheduler error.
 - Keep the fixed 32-cycle WMMA prior as an aggregate fit. It is not yet a per-wave latency or co-issue model.
 - RDNA3.5 non-WMMA VALU now uses one-cycle independent throughput and VOPD one issue slot. This brings the independent and dependent-chain high-wave cases within a few percent. One-wave VALU-heavy cases remain conservative because true co-issue is absent.
-- Extend the VALU variant with a VOPD-off ratio sweep and dependency probe, then refine the remaining co-issue/occupancy model. Do not use the gfx942 `IssueRotation` or fast-VALU rules as gfx1151 evidence.
+- The VOPD-off, dependent-chain, and independent VOPD variants are implemented. Refine the residual wave-dependent VALU issue/occupancy behavior before relying on one-wave mixed-kernel predictions. Do not use the gfx942 `IssueRotation` or fast-VALU rules as gfx1151 evidence.
 - WMMA scoreboard latency is fixed to the 32-cycle execution latency and one-cycle VOPD latency. A full scoreboard-enabled calibration still needs a dependency probe.
 - A temporary 128-byte fetch-line/L1-line model did not move this probe, so the 64-byte fetch model remains a documented structural mismatch for larger kernels. Add a WMMA-free fetch/loop probe before changing it globally.
 - Keep `s_delay_alu`, `s_waitcnt_depctr`, clause, and priority behavior out of the WMMA calibration until their own probes exist. They are currently hidden or untested.
@@ -155,14 +157,14 @@ For the current aggregate probe, use `wg-x` values `32`, `64`, `128`, `256`, `51
   --repeat-groups 65536 --wg-x 512 --grid-x 1 --warmup 100 --iters 10
 ```
 
-The VALU variant uses the same binary with `--valu`. The dependent VALU chain uses `--valu-chain`. For the timing model select them with `-kernel wmma_valu_scheduler_kernel` or `-kernel wmma_valu_chain_scheduler_kernel`.
+The VALU variant uses the same binary with `--valu`, the dependent VALU chain uses `--valu-chain`, the VOPD-off independent variant uses `--valu-novopd`. For the timing model select them with `-kernel wmma_valu_scheduler_kernel`, `-kernel wmma_valu_chain_scheduler_kernel`, or `-kernel wmma_valu_novopd_scheduler_kernel`.
 
 The warmup must cover the SCLK ramp. The reported clock should be stable near 1500 MHz before the timed samples. For short launches such as `wg-x=128`, use enough warmup launches to hold the clock. 50 launches was not enough on this APU. `--warmup 400` for `wg-x=128` and `--warmup 200` for `wg-x=256` were sufficient. The high-wave cases needed about 50-100.
 
 ## Next Steps
 
-- Extend the current dependent chain with independent-accumulator and VALU-ratio variants. The current kernel already covers the occupancy and aggregate cases.
-- Add a VOPD-off independent variant and a dependency probe, then refine the remaining VALU co-issue model.
+- Extend the current dependent chain with independent-accumulator and ratio variants. The current kernel already covers the occupancy and aggregate cases.
+- Refine the residual wave-dependent VALU issue/occupancy behavior. The VOPD-off, chain, and independent variants are now available.
 - Add a WMMA-free fetch/branch probe and calibrate the 64-byte versus 128-byte behavior before applying the model to larger kernels.
 - Replace the fixed WMMA latency only after the chain and occupancy probes separate latency from aggregate throughput.
 - Use the calibrated WMMA aggregate path as an input to the FP16 matrix multiplication milestone.

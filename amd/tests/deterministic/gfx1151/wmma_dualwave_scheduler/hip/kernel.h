@@ -13,3 +13,7 @@ extern "C" __global__ void wmma_valu_scheduler_kernel(
 extern "C" __global__ void wmma_valu_chain_scheduler_kernel(
     float* out,
     uint32_t repeat_groups);
+
+extern "C" __global__ void wmma_valu_novopd_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups);
