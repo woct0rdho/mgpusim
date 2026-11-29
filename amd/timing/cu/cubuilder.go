@@ -5,6 +5,7 @@ import (
 
 	"github.com/sarchlab/akita/v5/sim/modeling"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu/gcn3"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
@@ -14,7 +15,12 @@ import (
 // WithSpec.
 func DefaultSpec() Spec {
 	return Spec{
-		InstMem: "", ScalarMem: "", IsCDNA3: false,
+		ArchitectureType:          arch.GCN3,
+		WavefrontSize:             64,
+		SGPRAllocationGranularity: 16,
+		VGPRAllocationGranularity: 4,
+		LDSAllocationGranularity:  256,
+		InstMem:                   "", ScalarMem: "", IsCDNA3: false,
 		Freq:                         1 * timing.GHz,
 		SIMDCount:                    4,
 		WfPoolSize:                   10,
@@ -103,6 +109,9 @@ func (b *Builder) mustHaveValidSpec() {
 	if b.spec.SCCToBranchCycles < 0 {
 		panic("cu: SCCToBranchCycles must be non-negative")
 	}
+	if b.spec.WavefrontSize < 0 {
+		panic("cu: WavefrontSize must be non-negative")
+	}
 	b.validateBlockFetch()
 }
 
@@ -135,9 +144,32 @@ func (b *Builder) validateBlockFetch() {
 	}
 }
 
+// SpecForArchitecture returns the default CU configuration for an
+// architecture.
+func SpecForArchitecture(archType arch.Type) Spec {
+	spec := DefaultSpec()
+	cfg := arch.ConfigForType(archType)
+	spec.ArchitectureType = archType
+	spec.WavefrontSize = cfg.WavefrontSize
+	spec.SIMDCount = cfg.TimingSIMDCountPerCU
+	spec.WfPoolSize = cfg.TimingWfPoolSize
+	spec.VGPRCounts = cfg.TimingVRegCounts()
+	spec.SGPRCount = cfg.TimingSGPRCountPerCU
+	spec.LDSBytes = cfg.LDSSize
+	spec.SGPRAllocationGranularity = cfg.TimingSGPRAllocationGranularity
+	spec.VGPRAllocationGranularity = cfg.TimingVGPRAllocationGranularity
+	spec.LDSAllocationGranularity = cfg.TimingLDSAllocationGranularity
+	spec.MaxLDSPerWorkGroup = cfg.TimingMaxLDSPerWorkGroup
+	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
+	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
+	return spec
+}
+
 func (b *Builder) fillResourceDefaults() {
 	if b.resources.Decoder == nil {
-		b.resources.Decoder = insts.NewDisassembler()
+		disassembler := insts.NewDisassembler()
+		disassembler.SetArchitecture(b.spec.ArchitectureType)
+		b.resources.Decoder = disassembler
 	}
 
 	if b.resources.ALU == nil {
@@ -240,7 +272,11 @@ func (b *Builder) equipRegisterFiles(cu *ComputeUnit) {
 	sRegFile := &SimpleRegisterFile{owner: cu.comp, vectorIndex: -1}
 	cu.SRegFile = sRegFile
 
-	const lanesPerWave, bytesPerRegister = 64, 4
+	const bytesPerRegister = 4
+	lanesPerWave := b.spec.WavefrontSize
+	if lanesPerWave <= 0 {
+		lanesPerWave = 64
+	}
 	for i, registerCount := range b.spec.VGPRCounts {
 		vRegFile := &SimpleRegisterFile{
 			owner: cu.comp, vectorIndex: i,

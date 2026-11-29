@@ -34,6 +34,10 @@ func (r *CUResourceImpl) ReserveResourceForWG(wg *kernels.WorkGroup) (
 		ok = false
 	}
 
+	if ok && !r.withinBarrierLimitation(wg) {
+		ok = false
+	}
+
 	if ok && !r.withinLDSLimitation(wg, locations) {
 		ok = false
 	}
@@ -56,7 +60,11 @@ func (r *CUResourceImpl) withinSGPRLimitation(
 	locations []WfLocation,
 ) bool {
 	co := wg.CodeObject
-	required := r.unitsOccupy(int(co.WFSgprCount), 16)
+	granularity := r.config.ScalarGranularity
+	if granularity <= 0 {
+		granularity = 16
+	}
+	required := r.unitsOccupy(int(co.WFSgprCount), granularity)
 
 	for i := range wg.Wavefronts {
 		location := &locations[i]
@@ -64,8 +72,28 @@ func (r *CUResourceImpl) withinSGPRLimitation(
 		if !ok {
 			return false
 		}
-		location.SGPROffset = offset * 16 * 4 // 16 reg, 4 byte each
+		location.SGPROffset = offset * granularity * 4 // 4 bytes per reg
 		r.state().Scalar.setStatus(offset, required, allocStatusToReserve)
+	}
+
+	return true
+}
+
+func (r *CUResourceImpl) withinBarrierLimitation(wg *kernels.WorkGroup) bool {
+	if r.config.BarrierWorkGroupLimit <= 0 {
+		return true
+	}
+
+	if !r.wgNeedsBarrierResource(wg) {
+		return true
+	}
+
+	return r.state().BarrierReserved < r.config.BarrierWorkGroupLimit
+}
+
+func (r *CUResourceImpl) wgNeedsBarrierResource(wg *kernels.WorkGroup) bool {
+	if len(wg.Wavefronts) <= 1 && r.config.SingleWaveBypass {
+		return false
 	}
 
 	return true
@@ -76,7 +104,16 @@ func (r *CUResourceImpl) withinLDSLimitation(
 	locations []WfLocation,
 ) bool {
 	co := wg.CodeObject
-	required := r.unitsOccupy(int(co.GroupSegmentByteSize), 256)
+	if r.config.LDSWorkGroupLimit > 0 &&
+		int(co.GroupSegmentByteSize) > r.config.LDSWorkGroupLimit {
+		return false
+	}
+
+	granularity := r.config.LDSGranularity
+	if granularity <= 0 {
+		granularity = 256
+	}
+	required := r.unitsOccupy(int(co.GroupSegmentByteSize), granularity)
 	offset, ok := r.state().LDS.nextRegion(required, allocStatusFree)
 	if !ok {
 		return false
@@ -84,7 +121,7 @@ func (r *CUResourceImpl) withinLDSLimitation(
 
 	for i := range wg.Wavefronts {
 		location := &locations[i]
-		location.LDSOffset = offset * 256
+		location.LDSOffset = offset * granularity
 	}
 
 	r.state().LDS.setStatus(offset, required, allocStatusToReserve)
@@ -102,26 +139,31 @@ func (r *CUResourceImpl) matchWfWithSIMDs(
 	vgprToUse := make([]int, len(r.state().FreeWavefronts))
 	wfPoolEntryUsed := make([]int, len(r.state().FreeWavefronts))
 	co := wg.CodeObject
+	granularity := r.config.VectorGranularity
+	if granularity <= 0 {
+		granularity = 4
+	}
 
 	for i := range wg.Wavefronts {
 		location := &locations[i]
 		firstSIMDTested := r.state().NextSIMD
 		firstTry := true
 		found := false
-		required := r.unitsOccupy(int(co.WIVgprCount), 4)
+		required := r.unitsOccupy(int(co.WIVgprCount), granularity)
 
 		for firstTry || r.state().NextSIMD != firstSIMDTested {
 			firstTry = false
-			offset, ok := r.state().Vector[r.state().NextSIMD].
+			simdID := r.simdIDAtAllocationIndex(r.state().NextSIMD)
+			offset, ok := r.state().Vector[simdID].
 				nextRegion(required, allocStatusFree)
 
-			if ok && r.state().FreeWavefronts[r.state().NextSIMD]-wfPoolEntryUsed[r.state().NextSIMD] > 0 {
+			if ok && r.state().FreeWavefronts[simdID]-wfPoolEntryUsed[simdID] > 0 {
 				found = true
-				vgprToUse[r.state().NextSIMD] += required
-				wfPoolEntryUsed[r.state().NextSIMD]++
-				location.SIMDID = r.state().NextSIMD
-				location.VGPROffset = offset * 4 * 4 //  4 bytes per register
-				r.state().Vector[r.state().NextSIMD].setStatus(offset, required,
+				vgprToUse[simdID] += required
+				wfPoolEntryUsed[simdID]++
+				location.SIMDID = simdID
+				location.VGPROffset = offset * granularity * 4 // 4 bytes per register
+				r.state().Vector[simdID].setStatus(offset, required,
 					allocStatusToReserve)
 			}
 
@@ -143,6 +185,21 @@ func (r *CUResourceImpl) matchWfWithSIMDs(
 	return true
 }
 
+// simdIDAtAllocationIndex maps the round-robin allocation cursor to a SIMD
+// through the architecture's allocation order.
+func (r *CUResourceImpl) simdIDAtAllocationIndex(index int) int {
+	order := r.config.SIMDAllocationOrder
+	if len(order) != len(r.state().FreeWavefronts) || len(order) == 0 {
+		return index
+	}
+
+	if index < 0 || index >= len(order) {
+		return index
+	}
+
+	return order[index]
+}
+
 func (r *CUResourceImpl) unitsOccupy(amount, granularity int) int {
 	if amount%granularity == 0 {
 		return amount / granularity
@@ -156,6 +213,10 @@ func (r *CUResourceImpl) reserveResources(
 ) {
 	for _, location := range locations {
 		r.state().FreeWavefronts[location.SIMDID]--
+	}
+
+	if r.wgNeedsBarrierResource(wg) {
+		r.state().BarrierReserved++
 	}
 
 	r.state().Scalar.convertStatus(allocStatusToReserve, allocStatusReserved)
@@ -190,22 +251,38 @@ func (r *CUResourceImpl) FreeResourcesForWG(wg *kernels.WorkGroup) {
 	}
 
 	co := wg.CodeObject
+	ldsGranularity := r.config.LDSGranularity
+	if ldsGranularity <= 0 {
+		ldsGranularity = 256
+	}
+	sgprGranularity := r.config.ScalarGranularity
+	if sgprGranularity <= 0 {
+		sgprGranularity = 16
+	}
+	vgprGranularity := r.config.VectorGranularity
+	if vgprGranularity <= 0 {
+		vgprGranularity = 4
+	}
 	for _, location := range locations {
 		r.state().FreeWavefronts[location.SIMDID]++
 
 		ldsUnits := r.unitsOccupy(int(co.GroupSegmentByteSize),
-			256)
-		r.state().LDS.setStatus(location.LDSOffset/256, ldsUnits,
+			ldsGranularity)
+		r.state().LDS.setStatus(location.LDSOffset/ldsGranularity, ldsUnits,
 			allocStatusFree)
 
-		sgprUnits := r.unitsOccupy(int(co.WFSgprCount), 16)
-		r.state().Scalar.setStatus(location.SGPROffset/4/16,
+		sgprUnits := r.unitsOccupy(int(co.WFSgprCount), sgprGranularity)
+		r.state().Scalar.setStatus(location.SGPROffset/4/sgprGranularity,
 			sgprUnits, allocStatusFree)
 
-		vgprUnits := r.unitsOccupy(int(co.WIVgprCount), 4)
+		vgprUnits := r.unitsOccupy(int(co.WIVgprCount), vgprGranularity)
 		r.state().Vector[location.SIMDID].setStatus(
-			location.VGPROffset/4/4, vgprUnits,
+			location.VGPROffset/4/vgprGranularity, vgprUnits,
 			allocStatusFree)
+	}
+
+	if r.wgNeedsBarrierResource(wg) {
+		r.state().BarrierReserved--
 	}
 
 	delete(r.state().Reserved, wg.UID)

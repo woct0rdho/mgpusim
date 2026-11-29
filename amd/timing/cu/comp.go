@@ -5,6 +5,7 @@ import (
 
 	"github.com/sarchlab/akita/v5/mem"
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/akita/v5/sim/modeling/ticking"
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
@@ -43,6 +44,34 @@ const numWfPools = 4
 
 // Spec is the immutable configuration of a timing ComputeUnit.
 type Spec struct {
+	// ArchitectureType selects the ISA timing behavior of the compute unit.
+	ArchitectureType arch.Type `json:"architecture_type"`
+
+	// WavefrontSize is the number of lanes of a wavefront.
+	WavefrontSize int `json:"wavefront_size"`
+
+	// SGPRAllocationGranularity is the SGPR allocation quantum per wave.
+	SGPRAllocationGranularity int `json:"sgpr_allocation_granularity"`
+
+	// VGPRAllocationGranularity is the VGPR allocation quantum per wave.
+	VGPRAllocationGranularity int `json:"vgpr_allocation_granularity"`
+
+	// LDSAllocationGranularity is the LDS allocation quantum per work-group.
+	LDSAllocationGranularity int `json:"lds_allocation_granularity"`
+
+	// MaxLDSPerWorkGroup is the largest LDS allocation allowed for one
+	// work-group. Zero keeps the whole LDS capacity.
+	MaxLDSPerWorkGroup int `json:"max_lds_per_work_group"`
+
+	// MaxBarrierWorkGroups is the maximum number of multi-wave work-groups
+	// that may reserve barrier resources concurrently. Zero disables the
+	// limit.
+	MaxBarrierWorkGroups int `json:"max_barrier_work_groups"`
+
+	// SingleWaveWGBypassBarrier indicates that single-wave work-groups do not
+	// consume a barrier resource.
+	SingleWaveWGBypassBarrier bool `json:"single_wave_wg_bypass_barrier"`
+
 	// VectorMemModules selects the destination for vector memory requests.
 	VectorMemModules mem.AddressMapper `json:"vector_mem_modules"`
 	// InstMem and ScalarMem are fixed request destinations, supplied before Build.
@@ -316,4 +345,47 @@ func (v DispatcherView) SRegCount() int {
 // LDSBytes returns the number of bytes in the LDS of the CU.
 func (v DispatcherView) LDSBytes() int {
 	return v.CU.Spec.LDSBytes
+}
+
+// WavefrontSize returns the number of lanes of a wavefront.
+func (v DispatcherView) WavefrontSize() int {
+	return v.CU.Spec.WavefrontSize
+}
+
+// SGPRAllocationGranularity returns the SGPR allocation quantum per wave.
+func (v DispatcherView) SGPRAllocationGranularity() int {
+	return v.CU.Spec.SGPRAllocationGranularity
+}
+
+// VGPRAllocationGranularity returns the VGPR allocation quantum per wave.
+func (v DispatcherView) VGPRAllocationGranularity() int {
+	return v.CU.Spec.VGPRAllocationGranularity
+}
+
+// LDSAllocationGranularity returns the LDS allocation quantum per work-group.
+func (v DispatcherView) LDSAllocationGranularity() int {
+	return v.CU.Spec.LDSAllocationGranularity
+}
+
+// MaxLDSPerWorkGroup returns the largest LDS allocation allowed for one
+// work-group.
+func (v DispatcherView) MaxLDSPerWorkGroup() int {
+	return v.CU.Spec.MaxLDSPerWorkGroup
+}
+
+// MaxBarrierWorkGroups returns the number of multi-wave work-groups that may
+// reserve barrier resources concurrently.
+func (v DispatcherView) MaxBarrierWorkGroups() int {
+	return v.CU.Spec.MaxBarrierWorkGroups
+}
+
+// SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the
+// barrier limit.
+func (v DispatcherView) SingleWaveWGBypassBarrier() bool {
+	return v.CU.Spec.SingleWaveWGBypassBarrier
+}
+
+// ArchitectureType returns the target architecture of the compute unit.
+func (v DispatcherView) ArchitectureType() arch.Type {
+	return v.CU.Spec.ArchitectureType
 }

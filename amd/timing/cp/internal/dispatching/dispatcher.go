@@ -103,10 +103,11 @@ func (d *DispatcherImpl) StartDispatching(req messaging.Msg) {
 	payload := req.Payload.(protocol.LaunchKernelReq)
 	d.alg.StartNewKernel(
 		kernels.KernelLaunchInfo{
-			CodeObject: payload.CodeObject.Restore(),
-			Packet:     &payload.Packet,
-			PacketAddr: payload.PacketAddress,
-			Selection:  payload.Selection,
+			CodeObject:    payload.CodeObject.Restore(),
+			Packet:        &payload.Packet,
+			PacketAddr:    payload.PacketAddress,
+			WavefrontSize: payload.WavefrontSize,
+			Selection:     payload.Selection,
 		},
 	)
 	d.state().LaunchTaskID = d.cp.TaskTracker().StartReqIn(d.cp, req)

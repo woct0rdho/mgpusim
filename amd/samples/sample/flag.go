@@ -19,9 +19,10 @@ var maxInstCount = flag.Uint64("max-inst", 0,
 var parallelFlag = flag.Bool("parallel", false,
 	"Run the simulation in parallel.")
 var isaDebug = flag.Bool("debug-isa", false, "Generate the ISA debugging file.")
-var archFlag = flag.String("arch", "gcn3", "GPU architecture: gcn3 or cdna3.")
+var archFlag = flag.String("arch", "gcn3",
+	"GPU architecture: gcn3, cdna3|gfx942, or rdna35|gfx1151.")
 var gpuTypeFlag = flag.String("gpu", "r9nano",
-	`GPU model for timing simulation: r9nano, mi300x, or waferscale.
+	`GPU model for timing simulation: r9nano, mi300x, gfx1151, or waferscale.
 waferscale is a mesh of R9 Nano-based tiles with the host in the centre (see
 -wafer-mesh); -gpus picks the tiles a benchmark runs on.`)
 var mi300xL2DirIssueWindow = flag.Int("mi300x-l2-dir-issue-window", 0,
@@ -67,6 +68,12 @@ var bufferLevelTracePeriodFlag = flag.Float64("buffer-level-trace-period", 0.0,
 	"The period to dump the buffer level trace.")
 var simdBusyTimeTracerFlag = flag.Bool("report-busy-time", false, "Report SIMD Unit's busy time")
 var reportCPIStackFlag = flag.Bool("report-cpi-stack", false, "Report CPI stack")
+var reportFrontendStateFlag = flag.Bool("report-frontend-state", false,
+	"Report per-CU front-end state breakdown")
+var reportSchedulerPopulationFlag = flag.Bool("report-scheduler-population", false,
+	"Report per-CU and per-SIMD scheduler populations")
+var reportWavefrontStateFlag = flag.Bool("report-wavefront-state", false,
+	"Report per-CU wavefront state breakdown")
 var customPortForAkitaRTM = flag.Int("akitartm-port", 0,
 	`Custom port to host AkitaRTM. A 4-digit or 5-digit port number is required. If 
 this number is not given or a invalid number is given number, a random port 
@@ -254,6 +261,8 @@ func parseArchFlag() arch.Type {
 	switch strings.ToLower(*archFlag) {
 	case "cdna3", "gfx942":
 		return arch.CDNA3
+	case "rdna35", "gfx1151":
+		return arch.RDNA35
 	default:
 		return arch.GCN3
 	}

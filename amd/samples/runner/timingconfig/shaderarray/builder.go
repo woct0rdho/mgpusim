@@ -94,6 +94,7 @@ type Builder struct {
 	l1TLBAddressMapper        *mem.AddressMapper
 	aluBuilder                func() emu.ALU
 	decoderBuilder            func() emu.Decoder
+	customSpec                *cu.Spec
 
 	sa *ShaderArray
 
@@ -229,6 +230,14 @@ func (b Builder) WithVecMemTransPipelineWidth(n int) Builder {
 // size for vector memory transactions. Default is 8.
 func (b Builder) WithCUMemPipelineBufferSize(n int) Builder {
 	b.cuMemPipelineBufferSize = n
+	return b
+}
+
+// WithCUSpec replaces the whole CU specification, including the architecture
+// geometry and timing profile. The per-CU knobs above are not applied after
+// this call.
+func (b Builder) WithCUSpec(spec cu.Spec) Builder {
+	b.customSpec = &spec
 	return b
 }
 
@@ -461,7 +470,21 @@ func (b *Builder) connectWithDirectConnection(ports ...messaging.Port) {
 	}
 }
 
+//nolint:funlen
 func (b *Builder) cuSpec() cu.Spec {
+	if b.customSpec != nil {
+		spec := *b.customSpec
+		spec.Freq = b.freq
+		spec.Log2CachelineSize = b.log2CacheLineSize
+		if b.wfPoolSize > 0 {
+			spec.WfPoolSize = b.wfPoolSize
+		}
+		if b.vgprCount != nil {
+			spec.VGPRCounts = b.vgprCount
+		}
+		return spec
+	}
+
 	spec := cu.DefaultSpec()
 	spec.Freq = b.freq
 	spec.Log2CachelineSize = b.log2CacheLineSize

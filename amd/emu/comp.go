@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/modeling/wakeup"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 )
@@ -95,6 +96,11 @@ func (v DispatcherView) VRegCounts() []int {
 	return []int{-1}
 }
 
+// WavefrontSize returns the number of lanes in an emulated wavefront.
+func (v DispatcherView) WavefrontSize() int {
+	return 64
+}
+
 // SRegCount returns the number of scalar registers in the Compute Unit.
 func (v DispatcherView) SRegCount() int {
 	return -1
@@ -103,4 +109,39 @@ func (v DispatcherView) SRegCount() int {
 // LDSBytes returns the number of bytes in the LDS of the CU.
 func (v DispatcherView) LDSBytes() int {
 	return -1
+}
+
+// SGPRAllocationGranularity returns the SGPR allocation quantum per wave.
+func (v DispatcherView) SGPRAllocationGranularity() int {
+	return 0
+}
+
+// VGPRAllocationGranularity returns the VGPR allocation quantum per wave.
+func (v DispatcherView) VGPRAllocationGranularity() int {
+	return 0
+}
+
+// LDSAllocationGranularity returns the LDS allocation quantum per work-group.
+func (v DispatcherView) LDSAllocationGranularity() int {
+	return 0
+}
+
+// MaxLDSPerWorkGroup returns the maximum LDS allocation per work-group.
+func (v DispatcherView) MaxLDSPerWorkGroup() int {
+	return 0
+}
+
+// MaxBarrierWorkGroups returns the number of work-groups that may reserve a barrier resource.
+func (v DispatcherView) MaxBarrierWorkGroups() int {
+	return 0
+}
+
+// SingleWaveWGBypassBarrier reports whether single-wave work-groups bypass the barrier limit.
+func (v DispatcherView) SingleWaveWGBypassBarrier() bool {
+	return false
+}
+
+// ArchitectureType returns the default emulation architecture identifier.
+func (v DispatcherView) ArchitectureType() arch.Type {
+	return arch.GCN3
 }

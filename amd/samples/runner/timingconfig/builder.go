@@ -13,8 +13,10 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging/twowaybuffered"
 	"github.com/sarchlab/akita/v5/sim/modeling"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
+	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gfx1151"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi300x"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/r9nano"
@@ -185,7 +187,11 @@ func (b Builder) Build() *gpuruntime.Runtime {
 			gpu.PageMigrationPort.AsRemote())
 		runtimeSpec.Devices = append(
 			runtimeSpec.Devices,
-			gpuruntime.DeviceProperties{CUCount: b.numCUPerSA * b.numSAPerGPU, DRAMSize: b.gpuMemSize},
+			gpuruntime.DeviceProperties{
+				CUCount:       b.numCUPerSA * b.numSAPerGPU,
+				DRAMSize:      b.gpuMemSize,
+				WavefrontSize: wavefrontSizeForGPUType(b.gpuType),
+			},
 		)
 	}
 	runtime := gpuruntime.NewRuntime(b.simulation, "Runtime", runtimeSpec, pageTable, b.globalStorage)
@@ -246,6 +252,9 @@ func (b *Builder) cpuGPUMemSizeMustEqual() {
 
 func (b *Builder) adjustConfigForGPUType() {
 	switch b.gpuType {
+	case "gfx1151":
+		b.numCUPerSA = gfx1151.NumCUPerShaderArray
+		b.numSAPerGPU = gfx1151.NumShaderArray
 	case "mi300x":
 		b.numCUPerSA = mi300x.NumCUPerShaderArray
 		b.numSAPerGPU = mi300x.NumShaderArray
@@ -337,6 +346,7 @@ func (b *Builder) buildPort(
 	return port
 }
 
+//nolint:funlen
 func (b *Builder) createGPUBuilder(
 	mmuComponent *mmu.Comp, index int,
 ) gpubuilder.GPUBuilder {
@@ -354,6 +364,17 @@ func (b *Builder) createGPUBuilder(
 	}
 
 	switch kind {
+	case "gfx1151":
+		gpu := gfx1151.MakeBuilder().WithSampler(b.sampler).WithMonitor(b.monitor).
+			WithSimulation(b.simulation).
+			WithLog2PageSize(b.log2PageSize).
+			WithGlobalStorage(b.globalStorage)
+		if mmuComponent != nil {
+			gpu = gpu.WithMMU(mmuComponent)
+		} else {
+			gpu = gpu.WithPageTableMMU(local)
+		}
+		gpuBuilder = gpu
 	case "mi300x":
 		gpu := mi300x.MakeBuilder().WithSampler(b.sampler).WithMonitor(b.monitor).
 			WithL2DirIssueWindow(b.mi300xL2DirIssueWindow).
@@ -455,4 +476,13 @@ func (b *Builder) createGPU(
 	}
 
 	return gpu
+}
+
+// wavefrontSizeForGPUType returns the launch wave size of a timing GPU type.
+func wavefrontSizeForGPUType(gpuType string) int {
+	if gpuType == "gfx1151" {
+		return arch.RDNA35Config.WavefrontSize
+	}
+
+	return 64
 }
