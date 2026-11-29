@@ -16,8 +16,8 @@ ginkgo -r --skip-package=mccl,internal/architecture,amd/tests/pagemigration
 
 # Run the page-migration acceptance scenarios (full multi-GPU simulations;
 # ~1 min for R9 Nano, ~12 min for MI300X)
-go test ./amd/tests/pagemigration/ -run '/r9nano' -count=1 -timeout 60m
-go test ./amd/tests/pagemigration/ -run '/mi300x' -count=1 -timeout 110m
+MGPUSIM_RUN_SLOW_TESTS=1 go test ./amd/tests/pagemigration/ -run '/r9nano' -count=1 -timeout 60m
+MGPUSIM_RUN_SLOW_TESTS=1 go test ./amd/tests/pagemigration/ -run '/mi300x' -count=1 -timeout 110m
 
 # Check every AMD/NVIDIA component (inspector, Comp naming, modelingtest coverage)
 GOTOOLCHAIN=local go test ./internal/architecture -count=1 -v

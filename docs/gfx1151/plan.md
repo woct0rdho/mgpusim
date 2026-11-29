@@ -26,7 +26,7 @@ Use small kernels that isolate one hardware property at a time. Each probe must 
 
 Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
 - `placement-probe.md`: first. The 4/8-wave and CU/WGP matrix is complete and is the placement regression baseline.
-- `wmma-dualwave-scheduler.md`: WMMA baseline. Extend with VALU interleaving, VOPD pairs, `v_exp_f32`/`v_exp_f16`, and multiple waves per SIMD to measure WMMA stretch and free VALU slots.
+- `wmma-dualwave-scheduler.md`: WMMA baseline. The register-only aggregate fit is within about 3% at 2-8 waves per SIMD after fixing the shared vector-decoder queue. The current dependent chain covers chain and occupancy. The `--valu` variant covers independent-add interleaving. Add independent-accumulator and fetch-focused probes next. Use a fixed 1500 MHz clock and measure WMMA latency separately from aggregate throughput.
 - `load-use-delay-probe.md`: global load completion. Extend with counted `vmcnt` depth and the per-wave in-flight knee.
 - `load-wmma-dualwave-scheduler.md`: overlap baseline. Extend with LDS-fed WMMA fragments, the per-CU VMEM issue port, barrier/de-phasing, priority, clause, and `s_sleep`/`s_wakeup` variants.
 - `overload-latch-probe.md`: diagnostic for phase-transition latching. Its synthetic load-only threshold did not reproduce in attention-shaped staging, so it is not a universal gate.
@@ -64,7 +64,7 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
   - 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair)
   - 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, 32 MiB MALL
   - 256-bit LPDDR5X-8000, shared with the CPU
-  - WMMA runs on the VALU. The model needs a wave-count-dependent issue interval and VALU co-issue model, not a fixed 32-cycle occupancy.
+  - WMMA runs on the VALU. The register-only probe measures about 32.8-33.6 cycles per WMMA per SIMD, so the model uses 32 as an aggregate prior. It still needs a VALU co-issue and VOPD issue model for mixed streams.
 - Target frequency and power: 1.5 GHz base, 2.9 GHz boost. APU power modes and CPU/GPU sharing make clocks workload-dependent, so record clock/power telemetry or normalize to cycles.
 - Current model caveat: the timing platform represents the 20 WGPs as 20 one-CU shader arrays. It currently uses a 2 MiB L2 with 64 B lines but an ideal 100-cycle DRAM, no MALL, no explicit 256 KiB GL1, a default 16 KiB/20-cycle L1V, no per-CU VMEM issue port or per-wave in-flight tracker, and no scoreboard, block-fetch, prefetch, or issue configuration for gfx1151. Those values are placeholders, not hardware calibration.
 - Primary FP16 milestone source:
@@ -115,7 +115,7 @@ The current platform is a scaffold: it uses a 2 MB L2, an ideal 100-cycle DRAM w
   - BF16 and FP16 outputs
   - no-scale/no-bias and scale+bias modes
   - 248 bit-for-bit hardware comparisons
-- Completed functional hardware and emulator checks for every current microkernel. See the individual microkernel plans for the exercised parameter matrices.
+- Completed functional hardware checks for every current microkernel. Emulator checks cover the placement and load-use probes. The WMMA and load/WMMA harnesses now enable their own verifier and have passed small output checks. See the individual microkernel plans for the exercised parameter matrices.
 
 Functional correctness is now the regression baseline. Timing changes must not weaken it.
 
@@ -153,6 +153,7 @@ The implemented mechanisms and their calibration boundary are described in `timi
 - Functional `s_getreg_b32` still does not model architectural cycle counters.
 - Load-use functional tests therefore verify checksums and arithmetic sinks, not non-zero cycle values.
 - Placement functional tests now receive simulated `HW_ID1` values derived from the workgroup, wave index, and SIMD allocation order. The first wave of WGP 0 is legitimately zero. The timing dispatcher fills `HW_ID1` from the actual SIMD allocation and per-CU topology. These are deterministic model values, not physical hardware placement IDs. `HW_ID2` reports queue/pipeline identity and remains zero because no queue model exists yet.
+- The WMMA and load/WMMA probe harnesses now call their own verifier, so the reported functional checks exercise the output path. The larger parameter matrix is still being rerun.
 - These are known model gaps, not unverified computational output paths.
 
 ## Testing

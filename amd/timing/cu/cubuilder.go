@@ -211,6 +211,11 @@ func (b *Builder) equipSIMDUnits(cu *ComputeUnit, name string) {
 	vectorDecoder := NewDecodeUnit(cu)
 	vectorDecoder.stage = "decode_vector"
 	vectorDecoder.index = 1
+	vectorDecoder.simdQueueLimit = 1
+	if b.spec.IssueRotation {
+		// One issue turn may take two fast VALU instructions of the same SIMD.
+		vectorDecoder.simdQueueLimit = simdTurnVALUSlots
+	}
 	cu.VectorDecoder = vectorDecoder
 	for i := 0; i < b.spec.SIMDCount; i++ {
 		simdName := fmt.Sprintf(name+".SIMD%d", i)

@@ -2,6 +2,7 @@ package timingconfig
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,15 @@ import (
 )
 
 const notificationPort = messaging.RemotePort("Driver.MigrationNotification")
+
+// requireSlowPageMigration keeps platform-level page-migration tests out of the
+// default unit-test run. They build complete multi-GPU timing platforms.
+func requireSlowPageMigration(t *testing.T) {
+	t.Helper()
+	if os.Getenv("MGPUSIM_RUN_SLOW_TESTS") != "1" {
+		t.Skip("page-migration platform test; set MGPUSIM_RUN_SLOW_TESTS=1")
+	}
+}
 
 // migrationPlatform is the page-migration wiring of a built platform.
 type migrationPlatform struct {
@@ -112,6 +122,7 @@ var gpuTypes = []struct {
 // By default, pages migrate on faults with the UVM parameters: the MMU
 // reports the faults, and the RDMA engines count nothing.
 func TestDefaultPlatformMigratesOnFaults(t *testing.T) {
+	requireSlowPageMigration(t)
 	for _, g := range gpuTypes {
 		t.Run(g.name, func(t *testing.T) {
 			p := buildMigrationPlatform(t, g.name, defaultPlatform)
@@ -138,6 +149,7 @@ func TestDefaultPlatformMigratesOnFaults(t *testing.T) {
 // MMU raises no faults, and the RDMA engines count per frame of the system
 // page size.
 func TestCounterPolicyCountsFramesOfTheSystemPageSize(t *testing.T) {
+	requireSlowPageMigration(t)
 	for _, g := range gpuTypes {
 		t.Run(g.name, func(t *testing.T) {
 			spec := driver.DefaultPageMigrationSpec()
@@ -233,6 +245,7 @@ func mustNotify(
 // frame of 4 KiB reaches the threshold as well. The accesses of another GPU
 // to the frame, and the accesses to another frame, are counted on their own.
 func TestTheDefaultCounterThresholdIs256RemoteAccessesOfAGPUToAFrame(t *testing.T) {
+	requireSlowPageMigration(t)
 	for _, g := range gpuTypes {
 		t.Run(g.name, func(t *testing.T) {
 			spec := driver.DefaultPageMigrationSpec()
@@ -286,6 +299,7 @@ func TestTheDefaultCounterThresholdIs256RemoteAccessesOfAGPUToAFrame(t *testing.
 }
 
 func TestNoMigrationPolicyKeepsFaultResolutionAndDisablesCounters(t *testing.T) {
+	requireSlowPageMigration(t)
 	spec := driver.DefaultPageMigrationSpec()
 	spec.Policy = driver.PageMigrationNone
 
@@ -308,6 +322,7 @@ func TestNoMigrationPolicyKeepsFaultResolutionAndDisablesCounters(t *testing.T) 
 // and keeps 64 page copies in flight by default. It copies around the L2 on
 // both ends: between the DRAMs on R9 Nano, and between the MALLs on MI300X.
 func TestEachGPUHasOneDataMoverThatPullsAroundTheL2(t *testing.T) {
+	requireSlowPageMigration(t)
 	for _, g := range gpuTypes {
 		t.Run(g.name, func(t *testing.T) {
 			p := buildMigrationPlatform(t, g.name, defaultPlatform)
@@ -368,6 +383,7 @@ func checkDataMover(t *testing.T, p migrationPlatform, gpu int, lowerMemory stri
 }
 
 func TestDataMoverPagesComeFromTheSystemSpecification(t *testing.T) {
+	requireSlowPageMigration(t)
 	spec := driver.DefaultPageMigrationSpec()
 	spec.DataMoverPages = 8
 

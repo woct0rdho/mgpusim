@@ -80,6 +80,13 @@ type ExecutionState struct {
 	LastScalarIssueCycle  uint64
 	HasScalarIssue        bool
 
+	// LastIssueCycle is the cycle at which the wavefront last had an
+	// instruction accepted for execution. The issue arbiter uses it to serve
+	// the wavefront that has waited longest, rather than always the oldest
+	// wavefront in the pool. HasIssued distinguishes cycle zero from never.
+	LastIssueCycle uint64
+	HasIssued      bool
+
 	// WaitCntDepCtrDelay counts down the dependency-counter wait.
 	WaitCntDepCtrDelay int
 }

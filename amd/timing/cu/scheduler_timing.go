@@ -110,6 +110,8 @@ func (s *SchedulerImpl) recordWaveIssue(wf *Wavefront, instID uint64) {
 
 	s.consumeDelayALURules(wf)
 	currentCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+	exec.LastIssueCycle = currentCycle
+	exec.HasIssued = true
 
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:

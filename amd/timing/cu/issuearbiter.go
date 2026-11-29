@@ -58,11 +58,13 @@ func (a *IssueArbiter) Arbitrate(
 // takes both, so a turn issues two fast VALU instructions or one slow one.
 const simdTurnVALUSlots = 2
 
-// arbitratePool picks the wavefronts of one SIMD that issue, oldest wavefront
-// first: at most one per type of execution unit, with two exceptions. A
-// special instruction, such as s_nop, runs in no execution unit, so every
-// ready one issues. With rotation, the VALU instructions share the VALU slots
-// of the SIMD's turn.
+// arbitratePool picks the wavefronts of one SIMD: at most one per type of
+// execution unit, with two exceptions. A special instruction, such as s_nop,
+// runs in no execution unit, so every ready one issues. The arbiter serves the
+// wavefront that has waited longest since its last issue, not merely the oldest
+// wavefront, so one wavefront cannot starve the others by keeping the shared
+// decoder full. With rotation, the VALU instructions share the VALU slots of
+// the SIMD's turn.
 func (a *IssueArbiter) arbitratePool(
 	wfPool *WavefrontPool,
 	wfToIssue []*Wavefront,
@@ -98,7 +100,7 @@ func (a *IssueArbiter) arbitratePool(
 			}
 
 			candidate := selectedByType[next.ExeUnit]
-			if wf.execution().UserPriority > candidate.execution().UserPriority {
+			if candidate == nil || issueBefore(wf, candidate) {
 				selectedByType[next.ExeUnit] = wf
 			}
 		}
@@ -113,6 +115,27 @@ func (a *IssueArbiter) arbitratePool(
 	}
 
 	return wfToIssue
+}
+
+// issueBefore reports whether a should issue before b at the same execution
+// unit. A higher user priority wins; otherwise a wavefront that has never
+// issued, or that has waited longer since its last issue, goes first. The UID
+// makes the order deterministic when issue times tie.
+func issueBefore(a, b *Wavefront) bool {
+	aexec, bexec := a.execution(), b.execution()
+	if aexec.UserPriority != bexec.UserPriority {
+		return aexec.UserPriority > bexec.UserPriority
+	}
+
+	if aexec.HasIssued != bexec.HasIssued {
+		return !aexec.HasIssued
+	}
+
+	if aexec.LastIssueCycle != bexec.LastIssueCycle {
+		return aexec.LastIssueCycle < bexec.LastIssueCycle
+	}
+
+	return a.UID < b.UID
 }
 
 // canIssueWave reports whether a wavefront's next instruction may issue now.

@@ -280,8 +280,32 @@ type Ports struct {
 	ScalarMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 	VectorMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 }
-type Middlewares struct{ CU *cuMiddleware }
+type Middlewares struct {
+	CU *cuMiddleware
+
+	// Init runs after the compute unit has created its execution units. It is a
+	// middleware only so that the component framework can hold it; Handle does
+	// nothing. Reporters use it for trackers that need a live ComputeUnit.
+	Init *initHook
+}
 type cuMiddleware struct{ cu *ComputeUnit }
+
+type initHook struct {
+	callbacks []func(*ComputeUnit)
+}
+
+// AddAfterInitialize schedules a callback for the end of CU initialization.
+func (m *Middlewares) AddAfterInitialize(fn func(*ComputeUnit)) {
+	if fn == nil {
+		return
+	}
+	if m.Init == nil {
+		m.Init = &initHook{}
+	}
+	m.Init.callbacks = append(m.Init.callbacks, fn)
+}
+
+func (m *initHook) Handle(timing.Event) bool { return false }
 
 func (m *cuMiddleware) Handle(timing.Event) bool { return m.cu.Tick() }
 func (m *Middlewares) Initialize(c *Comp) {
@@ -299,7 +323,14 @@ func (m *Middlewares) Initialize(c *Comp) {
 
 	cu := &ComputeUnit{comp: c, Decoder: c.Resources.Decoder}
 	m.CU = &cuMiddleware{cu: cu}
+	if m.Init == nil {
+		m.Init = &initHook{}
+	}
 	cu.initializeUnits()
+
+	for _, fn := range m.Init.callbacks {
+		fn(cu)
+	}
 }
 
 // MiddlewareOf returns the ComputeUnit middleware attached to a timing

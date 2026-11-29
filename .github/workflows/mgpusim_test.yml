@@ -273,7 +273,7 @@ jobs:
         suite:
           - name: scenarios
             directory: .
-            run: go test ./amd/tests/pagemigration/ -run '/r9nano' -count=1 -timeout 60m -v
+            run: MGPUSIM_RUN_SLOW_TESTS=1 go test ./amd/tests/pagemigration/ -run '/r9nano' -count=1 -timeout 60m -v
           - name: workloads
             directory: amd/tests/acceptance/
             run: go build && ./acceptance -only-page-migration -arch=gcn3
@@ -368,7 +368,7 @@ jobs:
         suite:
           - name: scenarios
             directory: .
-            run: go test ./amd/tests/pagemigration/ -run '/mi300x' -count=1 -timeout 110m -v
+            run: MGPUSIM_RUN_SLOW_TESTS=1 go test ./amd/tests/pagemigration/ -run '/mi300x' -count=1 -timeout 110m -v
           - name: workloads
             directory: amd/tests/acceptance/
             run: go build && ./acceptance -only-page-migration -arch=cdna3

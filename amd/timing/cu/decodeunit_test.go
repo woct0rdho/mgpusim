@@ -34,6 +34,24 @@ var _ = Describe("DecodeUnit", func() {
 		Expect(du.CanAcceptWave()).To(BeTrue())
 	})
 
+	It("should not queue two instructions for the same SIMD when limited", func() {
+		du.simdQueueLimit = 1
+		queued := newTestWave()
+		queued.execution().SIMDID = 0
+		registerTestWave(cu, queued)
+		du.AcceptWave(queued)
+
+		sameSIMD := newTestWave()
+		sameSIMD.execution().SIMDID = 0
+		registerTestWave(cu, sameSIMD)
+		Expect(du.CanAcceptWaveFor(sameSIMD)).To(BeFalse())
+
+		otherSIMD := newTestWave()
+		otherSIMD.execution().SIMDID = 1
+		registerTestWave(cu, otherSIMD)
+		Expect(du.CanAcceptWaveFor(otherSIMD)).To(BeTrue())
+	})
+
 	It("should accept wave", func() {
 		wave := newTestWave()
 		registerTestWave(cu, wave)
