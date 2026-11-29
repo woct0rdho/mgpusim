@@ -45,6 +45,7 @@ The computational workload uses the same controls as the load/WMMA probe:
 - The functional matrix covers overlap, WMMA-only, and load-only. Count-based selections. Masks `0x00`, `0x55`, `0x81`, `0xaa`, and their 16- and 32-wave equivalents. One and two workgroups, and repeated launches.
 - The probe now reports a compact occupancy summary, placement drift against launch 0, and per-launch kernel time from HIP events.
 - The functional emulator and timing dispatcher now provide simulated `HW_ID1` values. The functional model derives them from the workgroup and wave index through the architecture allocation order. The timing model derives them from the actual dispatcher SIMD allocation and per-CU WGP, shader-array, and shader-engine topology. `HW_ID2` remains zero because no queue/pipeline model exists.
+- Timing mode now runs the 32-, 256-, 512-, and 1024-thread cases. Making that work required preserving the launch wavefront size through `GridBuilderState`, limiting the wave32 VGPR reset to active lanes, ignoring writes to the null register, and sizing the dispatcher latency table for 32-wave workgroups.
 
 ## Measured placement rules
 
@@ -102,7 +103,6 @@ The simulated IDs are deterministic model values, not physical hardware placemen
 - The timing model fills `HW_ID1` from the dispatcher allocation and the per-CU topology, so its SIMD and wave-slot fields follow the modeled resource pool.
 - `HW_ID2` reports queue/pipeline identity. No queue model exists, so it stays zero.
 - Functional runs validate output, metadata, roles, and ID stability, not equality with hardware IDs.
-- Full timing-mode runs of this kernel currently stop in the existing gfx1151 CU model with a VGPR slice-bounds failure: the timing launch path presents 64-lane waves to the 32-lane CU, so lane 32 writes past the VGPR allocation. The placement-ID path is unit-tested, but end-to-end timing validation waits for that wave-size fix.
 
 ## Correctness Test
 
@@ -157,5 +157,5 @@ The measured placement answers the original questions:
 
 - Use the completed 256/512/1024 and CU/WGP matrix as the placement regression for every dispatcher or allocation change.
 - Add queue/pipeline identity to the model before interpreting `HW_ID2`.
-- Re-run the placement runtime table after the gfx1151 timing CU VGPR allocation failure is fixed, with clock telemetry recorded.
+- Repeat the timing-mode matrix with clock telemetry so modeled and measured wave placements can be compared directly.
 - Add an attention-shaped fragment case once the LDS-fed WMMA probe exists, so placement, LDS-half selection, and fragment bandwidth are measured together.

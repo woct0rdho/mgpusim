@@ -144,6 +144,8 @@ func (a *operationRegAccessor) WriteReg(
 	case insts.M0:
 		a.WF.value.M0 = insts.BytesToUint32(data)
 		return
+	case insts.Null:
+		return
 	}
 
 	// Handle regular SReg and VReg via register files

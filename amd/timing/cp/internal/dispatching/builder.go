@@ -217,7 +217,7 @@ func (b Builder) Build(name string) Dispatcher {
 		portSource:                     b.portSource,
 		respondingPortName:             b.respondingPortName,
 		dispatchingPortName:            b.dispatchingPortName,
-		latencyTable:                   make([]int, 17),
+		latencyTable:                   make([]int, 33),
 		constantKernelOverhead:         b.constantKernelOverhead,
 		constantKernelLaunchOverhead:   b.constantKernelLaunchOverhead,
 		subsequentKernelLaunchOverhead: b.subsequentKernelLaunchOverhead,
