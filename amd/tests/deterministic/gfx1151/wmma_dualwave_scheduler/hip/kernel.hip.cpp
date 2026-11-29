@@ -185,3 +185,159 @@ extern "C" __global__ void wmma_valu_novopd_scheduler_kernel(
                        "v"(s4), "v"(s5), "v"(s6), "v"(s7));
     out[tid] = c_frag[0];
 }
+
+extern "C" __global__ void wmma_indep2_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups)
+{
+    const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+
+    half reg_a[16];
+    half reg_b[16];
+    #pragma unroll
+    for (int i = 0; i < 16; ++i) {
+        reg_a[i] = static_cast<half>(1.0f);
+        reg_b[i] = static_cast<half>(1.0f);
+    }
+
+    const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
+    const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
+    fp32x8_t c0 = {}, c1 = {};
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeat_groups; ++group) {
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+    }
+
+    out[tid] = c0[0] + c1[0];
+}
+
+extern "C" __global__ void wmma_indep4_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups)
+{
+    const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+
+    half reg_a[16];
+    half reg_b[16];
+    #pragma unroll
+    for (int i = 0; i < 16; ++i) {
+        reg_a[i] = static_cast<half>(1.0f);
+        reg_b[i] = static_cast<half>(1.0f);
+    }
+
+    const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
+    const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
+    fp32x8_t c0 = {}, c1 = {}, c2 = {}, c3 = {};
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeat_groups; ++group) {
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        c2 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c2);
+        c3 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c3);
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        c2 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c2);
+        c3 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c3);
+    }
+
+    out[tid] = c0[0] + c1[0] + c2[0] + c3[0];
+}
+
+extern "C" __global__ void wmma_indep2_valu_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups)
+{
+    const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+
+    half reg_a[16];
+    half reg_b[16];
+    #pragma unroll
+    for (int i = 0; i < 16; ++i) {
+        reg_a[i] = static_cast<half>(1.0f);
+        reg_b[i] = static_cast<half>(1.0f);
+    }
+
+    const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
+    const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
+    fp32x8_t c0 = {}, c1 = {};
+    float s0 = tid, s1 = tid, s2 = tid, s3 = tid;
+    float s4 = tid, s5 = tid, s6 = tid, s7 = tid;
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeat_groups; ++group) {
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s0 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s1 += 1.0f;
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s2 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s3 += 1.0f;
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s4 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s5 += 1.0f;
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s6 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s7 += 1.0f;
+    }
+
+    asm volatile("" :: "v"(s0), "v"(s1), "v"(s2), "v"(s3),
+                       "v"(s4), "v"(s5), "v"(s6), "v"(s7));
+    out[tid] = c0[0] + c1[0];
+}
+
+extern "C" __global__ void wmma_indep4_valu_scheduler_kernel(
+    float* out,
+    uint32_t repeat_groups)
+{
+    const uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+
+    half reg_a[16];
+    half reg_b[16];
+    #pragma unroll
+    for (int i = 0; i < 16; ++i) {
+        reg_a[i] = static_cast<half>(1.0f);
+        reg_b[i] = static_cast<half>(1.0f);
+    }
+
+    const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
+    const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
+    fp32x8_t c0 = {}, c1 = {}, c2 = {}, c3 = {};
+    float s0 = tid, s1 = tid, s2 = tid, s3 = tid;
+    float s4 = tid, s5 = tid, s6 = tid, s7 = tid;
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeat_groups; ++group) {
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s0 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s1 += 1.0f;
+        c2 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c2);
+        s2 += 1.0f;
+        c3 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c3);
+        s3 += 1.0f;
+        c0 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c0);
+        s4 += 1.0f;
+        c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c1);
+        s5 += 1.0f;
+        c2 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c2);
+        s6 += 1.0f;
+        c3 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_frag, b_frag, c3);
+        s7 += 1.0f;
+    }
+
+    asm volatile("" :: "v"(s0), "v"(s1), "v"(s2), "v"(s3),
+                       "v"(s4), "v"(s5), "v"(s6), "v"(s7));
+    out[tid] = c0[0] + c1[0] + c2[0] + c3[0];
+}
