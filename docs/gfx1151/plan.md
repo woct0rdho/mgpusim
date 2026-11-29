@@ -146,7 +146,7 @@ The implemented mechanisms and their calibration boundary are described in `timi
 - rocprofv3 exposes gfx1151 counters for stall reasons, instruction mix, occupancy, TCP/GL1/GL2/GCEA traffic, and LDS bank conflicts. Some are nondeterministic or emulated, and some use quad-cycle units. Use them as relative evidence and cross-check with traces.
 - ATT/SQTT is trace-only on gfx1151 but explicitly validated there. It provides near-cycle-accurate instruction tracing, exact wave execution paths, and wave scheduling/stall timing. RGP supports RDNA3.5 counter collection on recent drivers. UMR can dump active wave state and registers. Infinity Fabric `DATA_BW` counters can expose MALL/CS traffic, but their Strix Halo instance IDs are undocumented and need controlled traffic experiments.
 - These tools validate the model. They do not replace it. The model must represent the internal state that the counters only aggregate, and it must reproduce intermediate counters and traces, not just total runtime.
-- Measurement hygiene on this APU: rocprofv3 warns that `power_dpm_force_performance_level` is `auto` and asks for `profile_standard` (`amd-smi set --perf-level STABLE_STD`) for stable counters. ATT traces the first dispatch of a kernel, which is cold, so trace a warm dispatch with `--kernel-iteration-range`. Long traces can contain context-switch save/restore packets (`SQ_WAVES_SAVED`/`SQ_WAVES_RESTORED`), and the Infinity Fabric clock drops when few requests are outstanding, so unloaded latency measurements do not represent loaded kernels. Prefer GPU cycle counters over wall time for short kernels.
+- Measurement hygiene on this APU: rocprofv3 warns that `power_dpm_force_performance_level` is `auto` and asks for `profile_standard` (`amd-smi set --perf-level STABLE_STD`) for stable counters. For repeatable benchmark runs, prefer the fixed-clock wrapper `amd/tests/deterministic/gfx1151/gpu_clock.sh run -- <benchmark>`: it fixes SCLK at 1500 MHz, rejects targets above 1600 MHz, and restores automatic mode on exit. ATT traces the first dispatch of a kernel, which is cold, so trace a warm dispatch with `--kernel-iteration-range`. Long traces can contain context-switch save/restore packets (`SQ_WAVES_SAVED`/`SQ_WAVES_RESTORED`), and the Infinity Fabric clock drops when few requests are outstanding, so unloaded latency measurements do not represent loaded kernels. Prefer GPU cycle counters over wall time for short kernels.
 
 ### Known functional limitations
 
@@ -227,6 +227,7 @@ Local references:
 - emitted gfx1151 ISA from the compiler on this machine
 - direct hardware output and targeted hardware probes
 - `timing-model-evidence.md`: source map, hardware table, profiler limitations, and gfx942-vs-gfx1151 differences
+- Benchmark clock setup and passwordless sudo: `docs/gfx1151/benchmark-clock.md`
 - FeatherAttn bf16 D128 forward plan: `~/feather-attn/docs/feather_attn_gfx1151_fwd_tensile_plan.md` (attention-shaped LDS/VMEM/VALU evidence and probes)
 
 External references:
