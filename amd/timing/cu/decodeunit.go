@@ -22,6 +22,12 @@ type DecodeUnit struct {
 	// whose instruction is already waiting cannot be blocked by instructions of
 	// other SIMDs filling a shared queue.
 	simdQueueLimit int
+
+	// passthrough hands the instruction directly to its execution unit in the
+	// issue cycle. RDNA3.5 uses this so a ready wave can issue consecutive
+	// instructions at one per cycle instead of waiting for the two-stage decode
+	// queue.
+	passthrough bool
 }
 
 // NewDecodeUnit creates a new decode unit
@@ -49,6 +55,10 @@ func (du *DecodeUnit) CanAcceptWave() bool {
 // per-SIMD queue limit, the decoder keeps at most simdQueueLimit instructions
 // of one SIMD, so a busy SIMD cannot occupy every shared queue slot.
 func (du *DecodeUnit) CanAcceptWaveFor(wf *Wavefront) bool {
+	if du.passthrough {
+		return du.ExecUnits[wf.execution().SIMDID].CanAcceptWave()
+	}
+
 	if !du.CanAcceptWave() {
 		return false
 	}
@@ -76,6 +86,11 @@ func (du *DecodeUnit) IsIdle() bool {
 func (du *DecodeUnit) AcceptWave(
 	wave *Wavefront,
 ) {
+	if du.passthrough {
+		du.ExecUnits[wave.execution().SIMDID].AcceptWave(wave)
+		return
+	}
+
 	if len(du.state().ToDecode) >= 4 {
 		log.Panicf("Decode unit busy, please run CanAcceptWave before accepting a wave")
 	}

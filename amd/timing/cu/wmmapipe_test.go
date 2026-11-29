@@ -9,7 +9,7 @@ func TestWMMAPipeFIFOBackpressure(t *testing.T) {
 
 	completions := make([]uint64, 0, wmmaPipeDepth)
 	for now := uint64(0); now < wmmaPipeDepth; now++ {
-		completion, ok := u.reserveWMMA(now, 1)
+		completion, ok := u.reserveWMMA(now)
 		if !ok {
 			t.Fatalf("WMMA %d rejected with an empty pipe", now)
 		}
@@ -29,7 +29,7 @@ func TestWMMAPipeFIFOBackpressure(t *testing.T) {
 		t.Fatal("the pipe accepted a fifth WMMA before the first completed")
 	}
 
-	completion, ok := u.reserveWMMA(completions[0], 1)
+	completion, ok := u.reserveWMMA(completions[0])
 	if !ok {
 		t.Fatal("the pipe did not free its first entry at its completion cycle")
 	}

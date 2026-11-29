@@ -92,12 +92,16 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 		return "issue_wait_unknown"
 	}
 
-	if t.waveBlockedByDelayALU(wf) {
-		return "delay_alu_wait"
+	if t.cu.CurrentTime() < wf.execution().BranchRedirectNotBefore {
+		return "fetch_wait"
 	}
 
 	if t.waveBlockedByWMMAPipe(wf) {
 		return "issue_wait_wmma"
+	}
+
+	if t.waveBlockedByDelayALU(wf) {
+		return "delay_alu_wait"
 	}
 
 	if t.waveBlockedByOtherClause(wf) {
@@ -105,14 +109,6 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 	}
 
 	if t.hasScoreboardHazard(wf) {
-		// A register dependency inside an s_delay_alu region is reported as
-		// a delay wait on hardware, even when the encoded rule's own ready
-		// cycle has already passed. The rule and the scoreboard describe the
-		// same planned stall; the counter follows the s_delay_alu.
-		if t.waveInDelayALURegion(wf) {
-			return "delay_alu_wait"
-		}
-
 		if isWMMAInst(next) {
 			return "issue_wait_wmma"
 		}
@@ -192,20 +188,21 @@ func (t *WavefrontStateTracker) waveBlockedByWMMAPipe(
 	return !simd.canAcceptWMMA(now)
 }
 
-func (t *WavefrontStateTracker) waveInDelayALURegion(wf *Wavefront) bool {
-	return len(wf.execution().DelayALURules) > 0
-}
-
 func (t *WavefrontStateTracker) waveBlockedByDelayALU(
 	wf *Wavefront,
-) bool {
+) (blocked bool) {
 	if t.cu == nil || t.cu.comp == nil {
 		return false
 	}
 
 	currentCycle := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
-	for _, rule := range wf.execution().DelayALURules {
-		if rule.InstructionOffset == 0 && currentCycle < rule.ReadyCycle {
+	exec := wf.execution()
+	for _, rule := range exec.DelayALURules {
+		if rule.InstructionOffset != 0 {
+			continue
+		}
+
+		if ready, ok := delayALURuleReady(exec, rule); ok && currentCycle < ready {
 			return true
 		}
 	}

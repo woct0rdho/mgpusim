@@ -71,19 +71,22 @@ func (t *instTracer) TaskEnded(task tasks.Task) {
 // SALU instruction: SQ_INSTS_SALU excludes SMEM. The task detail records the
 // decoded format so the counter can keep the two apart.
 func instructionTaskType(task tasks.Task) string {
-	if task.What != "Scalar" {
-		return task.What
-	}
-
 	detail, ok := task.Detail.(map[string]interface{})
 	if !ok {
 		return task.What
 	}
 
 	format, ok := detail["format"].(string)
-	if !ok || format != "smem" {
+	if !ok {
 		return task.What
 	}
 
-	return "SMEM"
+	switch {
+	case task.What == "Scalar" && format == "smem":
+		return "SMEM"
+	case task.What == "VALU" && format == "vopd":
+		return "VOPD"
+	default:
+		return task.What
+	}
 }
