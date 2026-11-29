@@ -79,6 +79,9 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	if isWMMAInst(wave.Inst()) {
 		cycleLeft = wmmaExecutionCycles
 	}
+	if isVOPDInst(wave.Inst()) {
+		cycleLeft = vopdExecutionCycles
+	}
 
 	if u.scoreboardEnabled {
 		slot := SIMDSlotState{
