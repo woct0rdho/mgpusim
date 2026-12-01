@@ -58,6 +58,7 @@ type Builder struct {
 	waferMesh          waferscale.Mesh
 
 	mi300xL2DirIssueWindow int
+	gfx1151InstBlockFetch  bool
 
 	globalStorage     *mem.Storage
 	rdmaAddressMapper mem.AddressMapper
@@ -135,6 +136,12 @@ func (b Builder) WithGPUType(gpuType string) Builder {
 // Zero uses the preset. Other GPU types ignore it.
 func (b Builder) WithMI300XL2DirIssueWindow(window int) Builder {
 	b.mi300xL2DirIssueWindow = window
+	return b
+}
+
+// WithGfx1151InstBlockFetch enables block fetch/prefetch on the gfx1151 platform.
+func (b Builder) WithGfx1151InstBlockFetch(enabled bool) Builder {
+	b.gfx1151InstBlockFetch = enabled
 	return b
 }
 
@@ -366,6 +373,7 @@ func (b *Builder) createGPUBuilder(
 	switch kind {
 	case "gfx1151":
 		gpu := gfx1151.MakeBuilder().WithSampler(b.sampler).WithMonitor(b.monitor).
+			WithInstBlockFetch(b.gfx1151InstBlockFetch).
 			WithSimulation(b.simulation).
 			WithLog2PageSize(b.log2PageSize).
 			WithGlobalStorage(b.globalStorage)

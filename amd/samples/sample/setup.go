@@ -26,6 +26,7 @@ type Config struct {
 	ArchType                                   arch.Type
 	GPUType                                    string
 	MI300XL2DirIssueWindow                     int
+	Gfx1151InstBlockFetch                      bool
 	GPUIDs                                     []int
 	// WaferMeshWidth and WaferMeshHeight set the mesh of a waferscale GPU.
 	// Zero keeps the default mesh.
@@ -138,7 +139,8 @@ func (r *assembly) buildTimingPlatform() {
 		WithSimulation(r.simulation).
 		WithNumGPUs(slices.Max(r.GPUIDs)).
 		WithGPUType(r.GPUType).
-		WithMI300XL2DirIssueWindow(r.MI300XL2DirIssueWindow)
+		WithMI300XL2DirIssueWindow(r.MI300XL2DirIssueWindow).
+		WithGfx1151InstBlockFetch(r.Gfx1151InstBlockFetch)
 
 	if r.WaferMeshWidth != 0 && r.WaferMeshHeight != 0 {
 		b = b.WithWaferScaleMesh(r.WaferMeshWidth, r.WaferMeshHeight)

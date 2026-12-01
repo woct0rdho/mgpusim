@@ -31,14 +31,6 @@ func (a *IssueArbiter) Arbitrate(
 		return []*Wavefront{}
 	}
 
-	if clauseWave := a.findClauseWavefront(wfPools); clauseWave != nil {
-		if a.canIssueWave(clauseWave) {
-			return []*Wavefront{clauseWave}
-		}
-
-		return []*Wavefront{}
-	}
-
 	wfToIssue := make([]*Wavefront, 0)
 	if a.rotation {
 		return a.arbitratePool(wfPools[a.cu.servedSIMD()], wfToIssue)
@@ -70,6 +62,14 @@ func (a *IssueArbiter) arbitratePool(
 	wfPool *WavefrontPool,
 	wfToIssue []*Wavefront,
 ) []*Wavefront {
+	// A clause only locks issue on its own SIMD, and only while the clause
+	// owner is ready to issue. A wave already running in a pipeline must not
+	// freeze the other SIMDs or unrelated execution units.
+	if clauseWave := a.findClauseWavefront(wfPool); clauseWave != nil &&
+		a.canIssueWave(clauseWave) {
+		return append(wfToIssue, clauseWave)
+	}
+
 	typeMask := make([]bool, 7)
 	selectedByType := make([]*Wavefront, 7)
 	valuSlots := simdTurnVALUSlots
@@ -193,17 +193,14 @@ func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
 }
 
 func (a *IssueArbiter) findClauseWavefront(
-	wfPools []*WavefrontPool,
+	wfPool *WavefrontPool,
 ) *Wavefront {
-	for i := 0; i < len(wfPools); i++ {
-		simdID := (a.state().LastSIMD + i) % len(wfPools)
-		for _, wf := range wfPools[simdID].waves() {
-			if !a.waveHasClauseLock(wf) {
-				continue
-			}
-
-			return wf
+	for _, wf := range wfPool.waves() {
+		if !a.waveHasClauseLock(wf) {
+			continue
 		}
+
+		return wf
 	}
 
 	return nil

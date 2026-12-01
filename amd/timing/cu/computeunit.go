@@ -707,9 +707,16 @@ func (cu *ComputeUnit) ensureVMemReturnState() {
 	}
 }
 
+// flatUsesLGKMCnt reports whether a vector-memory instruction also occupies the
+// LDS/scalar wait-counter position. On RDNA 3.5 only generic FLAT (SEG=FLAT)
+// does; SEG=GLOBAL uses VMCNT/VSCNT alone, and SEG=SCRATCH is scratch.
+func flatUsesLGKMCnt(inst *insts.Inst) bool {
+	return inst != nil && inst.FormatType == insts.FLAT && inst.Segment == 0
+}
+
 func (cu *ComputeUnit) releaseVectorResult(wf *Wavefront, inst uint64) {
 	wf.execution().OutstandingVectorMemAccess--
-	if cu.instruction(inst).FormatType == insts.FLAT {
+	if flatUsesLGKMCnt(cu.instruction(inst)) {
 		wf.execution().OutstandingScalarMemAccess--
 	}
 
@@ -781,7 +788,7 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
 		wf.execution().OutstandingVectorMemAccess--
 		wf.execution().OutstandingVectorMemStore--
-		if cu.instruction(info.Inst).FormatType == insts.FLAT {
+		if flatUsesLGKMCnt(cu.instruction(info.Inst)) {
 			wf.execution().OutstandingScalarMemAccess--
 		}
 

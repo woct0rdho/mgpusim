@@ -239,21 +239,26 @@ func (t *WavefrontStateTracker) waveBlockedByOtherClause(
 		return false
 	}
 
-	for _, wfPool := range t.cu.WfPools {
-		for _, other := range wfPool.waves() {
-			if other.handle == wf.handle {
-				continue
-			}
+	next := wf.NextInst()
+	if next == nil || wf.execution().SIMDID < 0 ||
+		wf.execution().SIMDID >= len(t.cu.WfPools) {
+		return false
+	}
 
-			if other.execution().State != wavefront.WfReady ||
-				other.NextInst() == nil {
-				continue
-			}
+	wfPool := t.cu.WfPools[wf.execution().SIMDID]
+	for _, other := range wfPool.waves() {
+		if other.handle == wf.handle {
+			continue
+		}
 
-			if other.execution().PendingClauseLength > 0 ||
-				other.execution().ActiveClauseLength > 0 {
-				return true
-			}
+		exec := other.execution()
+		if exec.State != wavefront.WfReady || other.NextInst() == nil {
+			continue
+		}
+
+		if exec.ActiveClauseLength > 0 &&
+			exec.ActiveClauseExeUnit == next.ExeUnit {
+			return true
 		}
 	}
 

@@ -165,7 +165,7 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
 	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
 	if archType == arch.RDNA35 {
-		spec.ScalarUnitCount = 2
+		spec.ScalarUnitCount = 1
 		spec.Log2CachelineSize = 7
 		spec.InstFetchByteSize = 128
 		// gfx1151 completes WMMAs asynchronously in a per-SIMD pipe and

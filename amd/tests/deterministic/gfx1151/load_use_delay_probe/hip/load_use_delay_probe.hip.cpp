@@ -210,7 +210,7 @@ __device__ __forceinline__ uint32_t runFillerOps(
 #define AMDGPU_FILL_OP_64 AMDGPU_FILL_OP_32 AMDGPU_FILL_OP_32
 
 #define AMDGPU_DEPENDENT_LOAD_USE_ASM(preFill, postFill) \
-    "global_load_b128 v[20:23], v[24:25], off\n\t" preFill \
+    preFill \
     "v_add_nc_u32_e32 %0, v20, %0\n\t" postFill \
     "v_add_nc_u32_e32 %0, v20, %0\n\t" \
     "v_add_nc_u32_e32 %0, v21, %0\n\t" \
@@ -218,7 +218,7 @@ __device__ __forceinline__ uint32_t runFillerOps(
     "v_add_nc_u32_e32 %0, v23, %0\n\t"
 
 #define AMDGPU_INDEPENDENT_LOAD_USE_ASM(preFill, postFill) \
-    "global_load_b128 v[20:23], v[24:25], off\n\t" preFill \
+    preFill \
     "v_add_nc_u32_e32 %0, 1, %0\n\t" postFill \
     "v_add_nc_u32_e32 %0, v20, %0\n\t" \
     "v_add_nc_u32_e32 %0, v21, %0\n\t" \
@@ -884,79 +884,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
     }
 }
 
-template <bool dependentFirstUse>
-__device__ __forceinline__ void runAsmLoadUseSequenceDispatch(
-    uint32_t& checksum,
-    uint32_t& scratch,
-    uint32_t& vmcntWaitCycles,
-    uint32_t& vdstWaitCycles,
-    const uint64_t addr,
-    const uint32_t preUseFillerOps,
-    const uint32_t postUseFillerOps)
-{
-    const uint64_t packedOps =
-        (static_cast<uint64_t>(preUseFillerOps) << 32) | postUseFillerOps;
-
-    switch (packedOps) {
-    case (static_cast<uint64_t>(0) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 0, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(0) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 0, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(4) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 4, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(4) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 4, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(8) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 8, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(8) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 8, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(12) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 12, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(12) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 12, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(16) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 16, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(16) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 16, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(24) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 24, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(24) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 24, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(32) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 32, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(32) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 32, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(48) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 48, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(48) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 48, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(64) << 32) | 0:
-        runAsmLoadUseSequence<dependentFirstUse, 64, 0>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    case (static_cast<uint64_t>(64) << 32) | 64:
-        runAsmLoadUseSequence<dependentFirstUse, 64, 64>(checksum, scratch, vmcntWaitCycles, vdstWaitCycles, addr);
-        return;
-    default:
-        return;
-    }
-}
-
 #undef AMDGPU_INDEPENDENT_LOAD_USE_ASM
 #undef AMDGPU_DEPENDENT_LOAD_USE_ASM
 #undef AMDGPU_FILL_OP_64
@@ -970,7 +897,8 @@ __device__ __forceinline__ void runAsmLoadUseSequenceDispatch(
 #undef AMDGPU_FILL_OP_2
 #undef AMDGPU_FILL_OP_1
 
-template <bool dependentFirstUse>
+template <bool dependentFirstUse, uint32_t preUseFillerOps,
+          uint32_t postUseFillerOps>
 __device__ __forceinline__ void runLoadUseDelayProbe(
     uint64_t* waveCycles,
     uint32_t* waveVMCntWaitCycles,
@@ -980,8 +908,6 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     const uint32_t* loadIn,
     const uint32_t repeatGroups,
     const uint32_t loadsPerGroup,
-    const uint32_t preUseFillerOps,
-    const uint32_t postUseFillerOps,
     const uint32_t loadMask,
     const uint32_t valuMask,
     const uint32_t loadRanks)
@@ -1016,20 +942,19 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
                 const uint64_t addr = reinterpret_cast<uint64_t>(&loadVecs[vecIndex]);
                 uint32_t vmcntWaitDelta = 0;
                 uint32_t vdstWaitDelta = 0;
-                runAsmLoadUseSequenceDispatch<dependentFirstUse>(
+                runAsmLoadUseSequence<dependentFirstUse, preUseFillerOps,
+                    postUseFillerOps>(
                     checksum,
                     sink,
                     vmcntWaitDelta,
                     vdstWaitDelta,
-                    addr,
-                    preUseFillerOps,
-                    postUseFillerOps);
+                    addr);
                 vmcntWait += vmcntWaitDelta;
                 vdstWait += vdstWaitDelta;
             }
 
+            asm volatile("" : "+v"(checksum) :: "memory");
             const uint64_t end = clock64();
-            asm volatile("" ::: "memory");
             elapsed += (end - start) & kShaderCycleCounterMask;
         }
     } else if (waveSelected(waveInWG, valuMask)) {
@@ -1056,67 +981,53 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     }
 }
 
-extern "C" __global__ void load_use_delay_probe_dependent_kernel(
-    uint64_t* waveCycles,
-    uint32_t* waveVMCntWaitCycles,
-    uint32_t* waveVDSTWaitCycles,
-    uint32_t* waveChecksums,
-    uint32_t* waveSinks,
-    const uint32_t* loadIn,
-    const uint32_t repeatGroups,
-    const uint32_t loadsPerGroup,
-    const uint32_t preUseFillerOps,
-    const uint32_t postUseFillerOps,
-    const uint32_t loadMask,
-    const uint32_t valuMask,
-    const uint32_t loadRanks)
-{
-    runLoadUseDelayProbe<true>(
-        waveCycles,
-        waveVMCntWaitCycles,
-        waveVDSTWaitCycles,
-        waveChecksums,
-        waveSinks,
-        loadIn,
-        repeatGroups,
-        loadsPerGroup,
-        preUseFillerOps,
-        postUseFillerOps,
-        loadMask,
-        valuMask,
-        loadRanks);
-}
+#define DEFINE_LOAD_USE_KERNEL(dependent, modeName, pre, post)                 \
+    extern "C" __global__ void                                                 \
+        load_use_delay_probe_##modeName##_p##pre##_q##post##_kernel(           \
+            uint64_t* waveCycles,                                              \
+            uint32_t* waveVMCntWaitCycles,                                     \
+            uint32_t* waveVDSTWaitCycles,                                      \
+            uint32_t* waveChecksums,                                           \
+            uint32_t* waveSinks,                                               \
+            const uint32_t* loadIn,                                            \
+            uint32_t repeatGroups,                                             \
+            uint32_t loadsPerGroup,                                            \
+            uint32_t preUseFillerOps,                                          \
+            uint32_t postUseFillerOps,                                         \
+            uint32_t loadMask,                                                 \
+            uint32_t valuMask,                                                 \
+            uint32_t loadRanks)                                                \
+    {                                                                          \
+        (void)preUseFillerOps;                                                 \
+        (void)postUseFillerOps;                                                \
+        runLoadUseDelayProbe<dependent, pre, post>(                            \
+            waveCycles, waveVMCntWaitCycles, waveVDSTWaitCycles,               \
+            waveChecksums, waveSinks, loadIn, repeatGroups, loadsPerGroup,     \
+            loadMask, valuMask, loadRanks);                                    \
+    }
 
-extern "C" __global__ void load_use_delay_probe_independent_kernel(
-    uint64_t* waveCycles,
-    uint32_t* waveVMCntWaitCycles,
-    uint32_t* waveVDSTWaitCycles,
-    uint32_t* waveChecksums,
-    uint32_t* waveSinks,
-    const uint32_t* loadIn,
-    const uint32_t repeatGroups,
-    const uint32_t loadsPerGroup,
-    const uint32_t preUseFillerOps,
-    const uint32_t postUseFillerOps,
-    const uint32_t loadMask,
-    const uint32_t valuMask,
-    const uint32_t loadRanks)
-{
-    runLoadUseDelayProbe<false>(
-        waveCycles,
-        waveVMCntWaitCycles,
-        waveVDSTWaitCycles,
-        waveChecksums,
-        waveSinks,
-        loadIn,
-        repeatGroups,
-        loadsPerGroup,
-        preUseFillerOps,
-        postUseFillerOps,
-        loadMask,
-        valuMask,
-        loadRanks);
-}
+#define DEFINE_LOAD_USE_MODE(mode, modeName)                                   \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 0, 0)                               \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 0, 64)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 4, 0)                               \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 4, 64)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 8, 0)                               \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 8, 64)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 12, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 12, 64)                             \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 16, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 16, 64)                             \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 24, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 24, 64)                             \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 32, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 32, 64)                             \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 48, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 48, 64)                             \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 64, 0)                              \
+    DEFINE_LOAD_USE_KERNEL(mode, modeName, 64, 64)
+
+DEFINE_LOAD_USE_MODE(true, dependent)
+DEFINE_LOAD_USE_MODE(false, independent)
 
 
 template <uint32_t Keep>
@@ -1254,8 +1165,8 @@ __device__ __forceinline__ void runBurstProbe(
             }
         }
 
+        asm volatile("" : "+v"(checksum) :: "memory");
         const uint64_t end = clock64();
-        asm volatile("" ::: "memory");
         elapsed += (end - start) & kShaderCycleCounterMask;
     }
 
@@ -1556,48 +1467,65 @@ int main(int argc, char** argv)
 #undef LAUNCH_BURST_KEEP
         }
 
+        const uint64_t packedFillerOps =
+            (static_cast<uint64_t>(preUseFillerOps) << 32) | postUseFillerOps;
+#define LAUNCH_LOAD_USE(modeName, preOps, postOps)                                 \
+            hipLaunchKernelGGL(                                                    \
+                load_use_delay_probe_##modeName##_p##preOps##_q##postOps##_kernel, \
+                dim3(1, 1, 1), dim3(kWGX, 1, 1), 0, nullptr,                       \
+                deviceCycles, deviceVMCntWaitCycles, deviceVDSTWaitCycles,         \
+                deviceChecksums, deviceSinks, deviceIn, repeatGroups,              \
+                loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,        \
+                valuMask, loadRanks);                                              \
+            return
         if (consumerMode == ConsumerMode::kDependent) {
-            hipLaunchKernelGGL(
-                load_use_delay_probe_dependent_kernel,
-                dim3(1, 1, 1),
-                dim3(kWGX, 1, 1),
-                0,
-                nullptr,
-                deviceCycles,
-                deviceVMCntWaitCycles,
-                deviceVDSTWaitCycles,
-                deviceChecksums,
-                deviceSinks,
-                deviceIn,
-                repeatGroups,
-                loadsPerGroup,
-                preUseFillerOps,
-                postUseFillerOps,
-                loadMask,
-                valuMask,
-                loadRanks);
-            return;
+            switch (packedFillerOps) {
+            case (static_cast<uint64_t>(0) << 32) | 0: LAUNCH_LOAD_USE(dependent, 0, 0);
+            case (static_cast<uint64_t>(0) << 32) | 64: LAUNCH_LOAD_USE(dependent, 0, 64);
+            case (static_cast<uint64_t>(4) << 32) | 0: LAUNCH_LOAD_USE(dependent, 4, 0);
+            case (static_cast<uint64_t>(4) << 32) | 64: LAUNCH_LOAD_USE(dependent, 4, 64);
+            case (static_cast<uint64_t>(8) << 32) | 0: LAUNCH_LOAD_USE(dependent, 8, 0);
+            case (static_cast<uint64_t>(8) << 32) | 64: LAUNCH_LOAD_USE(dependent, 8, 64);
+            case (static_cast<uint64_t>(12) << 32) | 0: LAUNCH_LOAD_USE(dependent, 12, 0);
+            case (static_cast<uint64_t>(12) << 32) | 64: LAUNCH_LOAD_USE(dependent, 12, 64);
+            case (static_cast<uint64_t>(16) << 32) | 0: LAUNCH_LOAD_USE(dependent, 16, 0);
+            case (static_cast<uint64_t>(16) << 32) | 64: LAUNCH_LOAD_USE(dependent, 16, 64);
+            case (static_cast<uint64_t>(24) << 32) | 0: LAUNCH_LOAD_USE(dependent, 24, 0);
+            case (static_cast<uint64_t>(24) << 32) | 64: LAUNCH_LOAD_USE(dependent, 24, 64);
+            case (static_cast<uint64_t>(32) << 32) | 0: LAUNCH_LOAD_USE(dependent, 32, 0);
+            case (static_cast<uint64_t>(32) << 32) | 64: LAUNCH_LOAD_USE(dependent, 32, 64);
+            case (static_cast<uint64_t>(48) << 32) | 0: LAUNCH_LOAD_USE(dependent, 48, 0);
+            case (static_cast<uint64_t>(48) << 32) | 64: LAUNCH_LOAD_USE(dependent, 48, 64);
+            case (static_cast<uint64_t>(64) << 32) | 0: LAUNCH_LOAD_USE(dependent, 64, 0);
+            case (static_cast<uint64_t>(64) << 32) | 64: LAUNCH_LOAD_USE(dependent, 64, 64);
+            default:
+                fail("unsupported dependent filler combination");
+            }
         }
 
-        hipLaunchKernelGGL(
-            load_use_delay_probe_independent_kernel,
-            dim3(1, 1, 1),
-            dim3(kWGX, 1, 1),
-            0,
-            nullptr,
-            deviceCycles,
-            deviceVMCntWaitCycles,
-            deviceVDSTWaitCycles,
-            deviceChecksums,
-            deviceSinks,
-            deviceIn,
-            repeatGroups,
-            loadsPerGroup,
-            preUseFillerOps,
-            postUseFillerOps,
-            loadMask,
-            valuMask,
-            loadRanks);
+        switch (packedFillerOps) {
+            case (static_cast<uint64_t>(0) << 32) | 0: LAUNCH_LOAD_USE(independent, 0, 0);
+            case (static_cast<uint64_t>(0) << 32) | 64: LAUNCH_LOAD_USE(independent, 0, 64);
+            case (static_cast<uint64_t>(4) << 32) | 0: LAUNCH_LOAD_USE(independent, 4, 0);
+            case (static_cast<uint64_t>(4) << 32) | 64: LAUNCH_LOAD_USE(independent, 4, 64);
+            case (static_cast<uint64_t>(8) << 32) | 0: LAUNCH_LOAD_USE(independent, 8, 0);
+            case (static_cast<uint64_t>(8) << 32) | 64: LAUNCH_LOAD_USE(independent, 8, 64);
+            case (static_cast<uint64_t>(12) << 32) | 0: LAUNCH_LOAD_USE(independent, 12, 0);
+            case (static_cast<uint64_t>(12) << 32) | 64: LAUNCH_LOAD_USE(independent, 12, 64);
+            case (static_cast<uint64_t>(16) << 32) | 0: LAUNCH_LOAD_USE(independent, 16, 0);
+            case (static_cast<uint64_t>(16) << 32) | 64: LAUNCH_LOAD_USE(independent, 16, 64);
+            case (static_cast<uint64_t>(24) << 32) | 0: LAUNCH_LOAD_USE(independent, 24, 0);
+            case (static_cast<uint64_t>(24) << 32) | 64: LAUNCH_LOAD_USE(independent, 24, 64);
+            case (static_cast<uint64_t>(32) << 32) | 0: LAUNCH_LOAD_USE(independent, 32, 0);
+            case (static_cast<uint64_t>(32) << 32) | 64: LAUNCH_LOAD_USE(independent, 32, 64);
+            case (static_cast<uint64_t>(48) << 32) | 0: LAUNCH_LOAD_USE(independent, 48, 0);
+            case (static_cast<uint64_t>(48) << 32) | 64: LAUNCH_LOAD_USE(independent, 48, 64);
+            case (static_cast<uint64_t>(64) << 32) | 0: LAUNCH_LOAD_USE(independent, 64, 0);
+            case (static_cast<uint64_t>(64) << 32) | 64: LAUNCH_LOAD_USE(independent, 64, 64);
+        default:
+            fail("unsupported independent filler combination");
+        }
+#undef LAUNCH_LOAD_USE
     };
 
     for (uint32_t i = 0; i < warmup; ++i) {
