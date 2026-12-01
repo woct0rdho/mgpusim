@@ -14,7 +14,9 @@ It isolates:
 
 ## Scope Boundary
 
-This pass closes single-WGP `global_load_b128` request/completion timing: `SEG=GLOBAL` vs `SEG=FLAT` counter rules, one logical WGP with four SIMD units, 1-wave load-use VALU hiding and `s_waitcnt_depctr va_vdst(0)`, burst depth (`N = 1..16`) and partial `vmcnt(K)` waits at `1..8` waves, and the corrected 1/2/4-wave slope gate. Cache-tier resident latencies and asymmetric queue-scope studies remain explicitly limited below. WGP front-end/priority/prefetch scaling, LDS banking/fragments, VMEM+LDS+WMMA overlap, and multi-WGP bandwidth live in their own microkernels (see `plan.md`).
+This microkernel owns single-WGP `global_load_b128` request, return, and load-use dependency timing: `SEG=GLOBAL` vs `SEG=FLAT` counter rules, the unified 128 B block-fetch/L0I demand path, 1-wave `dependent` and `independent` load-use VALU hiding (`pre-use-filler-ops = 0..64`) and `s_waitcnt_depctr va_vdst(0)`, burst depth (`N = 1..16`) and partial `vmcnt(K)` waits across `1..8` waves (`0x01, 0x03, 0x05, 0x0f, 0xff`), in-dispatch ring reuse, and the 9-cell slope gate.
+
+The single `-gpu gfx1151` model now uses the same fetch, branch, and VMEM parameters for this probe and `wmma_dualwave_scheduler`. There is no per-benchmark flag. Off-WGP GL1/GL2/MALL/DRAM bandwidth, per-level cache hit latencies, per-CU VMEM port splitting, and Wave-X/Wave-Y queue-scope isolation remain in `cache-hierarchy-bw-probe.md` and the deferred load-use studies. WGP front-end/priority/prefetch scaling, LDS banking/fragments, and VMEM+LDS+WMMA overlap live in their own microkernels (see `plan.md`).
 
 ## Location
 
@@ -32,6 +34,7 @@ This pass closes single-WGP `global_load_b128` request/completion timing: `SEG=G
 - `repeat-groups`: repeated measurement groups
 - `loads-per-group`: load sequences per group in the latency kernel
 - `burst-loads`: `0`, `1`, `2`, `4`, `8`, or `16`. `>0` selects the burst kernel, which issues that many loads back-to-back before one `s_waitcnt vmcnt(0)` and then consumes all of them
+- `ring-loads`: `0`, `16`, `32`, `64`, or `128` vectors per wave. Nonzero wraps repeat-group addresses within one dispatch so L0V/L1V state survives across groups. It requires `burst-loads=1`
 - `pre-use-filler-ops`: supported values `0`, `4`, `8`, `12`, `16`, `24`, `32`, `48`, `64`
 - `post-use-filler-ops`: supported values `0`, `64`
 
@@ -89,44 +92,7 @@ The 64 MiB point exceeds the 32 MiB MALL and measures LPDDR5X DRAM (`532.3` `vmc
 
 ### Burst Loads
 
-The burst kernel issues `N` loads back-to-back before one `vmcnt(0)` wait. The checksum consumes every loaded vector, so no load is dead-code eliminated. The compiler is prevented from reading loaded values before the wait with an opaque zero token, and the HSACO is checked to have all `N` loads before the measured `s_waitcnt`.
-
-One active wave, `repeat=256`:
-
-| Burst loads | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load |
-|---:|---:|---:|---:|
-| 1 | 452.6 | 366.6 | 461.5 |
-| 2 | 237.7 | 187.7 | 241.6 |
-| 4 | 126.7 | 95.4 | 128.9 |
-| 8 | 70.5 | 48.9 | 73.2 |
-| 16 | 42.3 | 25.5 | 46.5 |
-
-Partial waits (`vmcnt(K)`) leave K requests outstanding. One active wave:
-
-| Burst loads | Keep | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load | Model `vmem` wait/load |
-|---:|---:|---:|---:|---:|---:|
-| 8 | 0 | 70.5 | 48.9 | 73.2 | 51.9 |
-| 8 | 2 | 70.2 | 47.9 | 72.3 | 51.9 |
-| 8 | 4 | 70.2 | 46.9 | 72.3 | 51.9 |
-| 8 | 6 | 70.2 | 45.4 | 72.3 | 51.9 |
-| 16 | 0 | 42.3 | 25.5 | 46.5 | 30.4 |
-| 16 | 4 | 42.1 | 24.5 | 46.0 | 30.4 |
-| 16 | 8 | 42.1 | 23.5 | 46.0 | 30.4 |
-| 16 | 12 | 42.1 | 22.5 | 46.0 | 30.4 |
-
-The partial wait changes hardware wait by only about one cycle per kept request, and total cycles stay flat: the tail requests complete almost together. Neither shape shows a hard per-wave in-flight knee through 16 outstanding loads.
-
-### Consumer Isolation
-
-`--burst-consume` uses separate compile-time kernels (`N=16`) so the checksum baseline is not disturbed. One wave and eight waves:
-
-| Consumer | 1 wave HW | 8 waves HW | Model 1 wave | Model 8 waves |
-|---|---:|---:|---:|---:|
-| no consumer VALU | 29.7 | 30.0 | 37.2 | 56.0 |
-| checksum | 42.3 | 42.9 | 46.5 | 59.3 |
-| four independent accumulators | 40.1 | 40.6 | 46.0 | 60.9 |
-
-Hardware is nearly flat across waves. The checksum adds about 12.6 cycles/load and the independent accumulators about 10.5. The model overpredicts both the base load path and the consumer tail. The burst table uses the compile-time checksum kernel.
+The final one-wave and eight-wave burst tables, including the compiler-wait fix, are in Burst and Consumer Results below. The old table used the pre-fix code and is superseded.
 
 ### Determinism
 
@@ -135,49 +101,67 @@ Hardware is nearly flat across waves. The checksum adds about 12.6 cycles/load a
 - The probe's five-launch average is stable well below the 2.5% gate. Cold/warm cache state must still be held fixed per cell.
 - The 20-bit shader-cycle counter wraps on long runs. The probe now takes a modular delta per repeat group and sums those deltas, so `repeat=1024` with 2/4 loads no longer aliases.
 
-## Review Outcomes and Results
+## Unified Timing Model Results
 
-The review found six real issues. The following fixes are in the branch:
-- Removed the duplicate `global_load_b128` from the dependent and independent consumer macros. Disassembly of `load_use_delay_probe_dependent_p0_q0_kernel` now shows exactly one `global_load_b128` per logical load.
-- Replaced the 1,589-instruction runtime filler `switch` with compile-time kernel symbols for every supported `(dependent|independent, pre, post)` combination. The measured loop is now compact and the switch-tree fetch stall is gone.
-- Bound `checksum` into an `asm volatile` barrier immediately before the end `clock64()`/`s_getreg_b32`, preventing the end timer from being hoisted above the consumer.
-- Restricted `LGKMCNT` accounting to generic FLAT (`Segment == 0`). `global_load_*`/`global_store_*` (`Segment == 2`) no longer increment `OutstandingScalarMemAccess`.
-- Made `s_clause` arbitration per-SIMD instead of WGP-wide, and corrected `waveBlockedByOtherClause` to the same-SIMD locked execution unit.
-- Reverted `ScalarUnitCount` to 1 for gfx1151. The two-scalar-unit experiment shifted WMMA phase alignment and was not needed for the corrected clause behavior.
-- Added the `-gfx1151-inst-block-fetch` platform option. The load-use model uses RDNA 3.5 block fetch with three-line L0I prefetch. WMMA keeps its calibrated no-block-fetch configuration by default.
-- Recalibrated `VMemResultLatency` to 192 cycles for the corrected single-load stream. The model now reaches the measured 366-cycle MALL-hit wait.
+The review identified a real default-model split: the load-use probe needed block fetch while WMMA was calibrated without it, so a per-benchmark flag was the only way both passed. That split is removed. The gfx1151 model now uses one 128 B, three-block demand-fetch window for every kernel, and the CLI flag and its builder plumbing are gone.
+
+Results under that single default configuration:
+- `load-use-delay-probe`: all 9 gated slope cells pass. Worst cycle-slope error 1.02%, VMEM-wait error 1.23%. The 8-wave diagnostic cells pass as well.
+- `wmma_dualwave_scheduler`: all 54 gated cells pass, including `ratio-k8-vop2-512` and `ratio-k16-vopd-512`. Fetch-wait and deterministic instruction/wave deltas pass.
+- `go test -count=1 ./...` passes and `golangci-lint run ./... --timeout=10m` reports 0 issues.
+- Disassembly of the burst kernels shows one `global_load_b128` per logical load and no compiler-inserted `vmcnt(15)..vmcnt(1)` waits. The final drain is an explicit `vmcnt(0)` bound to every loaded vector.
 
 ### Final 9-cell gate
 
-Hardware is fixed at 1500 MHz, 200 warmup launches, five timed launches. The model runs with `-gfx1151-inst-block-fetch`.
+Hardware is fixed at 1500 MHz, 200 warmup launches, five timed launches. The model is the default `-gpu gfx1151` configuration.
 
 | Active waves | Loads/group | HW cycles/load | Model | Error | Model wait/load | HW wait/load |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 533.81 | 532.38 | -0.27% | 366.84 | 367.04 |
-| 1 | 2 | 495.52 | 499.40 | +0.78% | 366.84 | 367.04 |
-| 1 | 4 | 476.97 | 483.35 | +1.34% | 364.42 | 366.75 |
-| 2 | 1 | 533.85 | 533.56 | -0.06% | 365.12 | 367.07 |
-| 2 | 2 | 495.47 | 500.43 | +1.00% | 365.12 | 367.07 |
-| 2 | 4 | 476.97 | 483.92 | +1.46% | 364.28 | 366.64 |
-| 4 | 1 | 534.80 | 534.97 | +0.03% | 364.34 | 367.77 |
-| 4 | 2 | 495.96 | 500.91 | +1.00% | 364.34 | 367.77 |
-| 4 | 4 | 479.36 | 483.92 | +0.95% | 364.23 | 368.25 |
+| 1 | 1 | 533.81 | 528.38 | -1.02% | 366.88 | 367.04 |
+| 1 | 2 | 495.52 | 496.40 | +0.18% | 366.88 | 367.04 |
+| 1 | 4 | 476.97 | 480.85 | +0.81% | 364.43 | 366.75 |
+| 2 | 1 | 533.85 | 529.79 | -0.76% | 365.00 | 367.07 |
+| 2 | 2 | 495.47 | 497.51 | +0.41% | 365.00 | 367.07 |
+| 2 | 4 | 476.97 | 481.42 | +0.93% | 364.15 | 366.64 |
+| 4 | 1 | 534.80 | 530.99 | -0.71% | 364.94 | 367.77 |
+| 4 | 2 | 495.96 | 497.81 | +0.37% | 364.94 | 367.77 |
+| 4 | 4 | 479.36 | 481.39 | +0.42% | 364.16 | 368.25 |
 
-Worst gated slope error is 1.46%. Diagnostic 8-wave cells are -1.28%/-0.17%/+0.33% for 1/2/4 loads.
+Worst gated slope error is 1.02%. Diagnostic 8-wave cells are -2.09%/-0.74%/-0.15% for 1/2/4 loads. VMEM-wait errors stay within 1.23%.
 
-### Regression checks
+### Burst and Consumer Results
 
-- `python3 ~/tmp/mgpusim/wmma-dualwave-validation/compare_pmc.py`: all 54 WMMA cells pass after reverting `ScalarUnitCount` and keeping block fetch off by default.
-- `go test -count=1 ./...`: passes.
-- `golangci-lint run ./... --timeout=10m`: 0 issues.
-- Disassembly: one `global_load_b128` per load in the latency kernels. Burst end timer follows the consumer barrier.
-- `placement_probe` functional/placement baseline is unchanged.
+One active wave, `repeat=256`:
 
-### Remaining limits
+| Burst loads | HW cycles/load | Model cycles/load | HW `vmcnt` wait/load | Model `vmem` wait/load |
+|---:|---:|---:|---:|---:|
+| 1 | 418.1 | 456.0 | 367.1 | 369.0 |
+| 2 | 223.0 | 236.4 | 188.0 | 185.3 |
+| 4 | 118.9 | 126.3 | 95.4 | 92.3 |
+| 8 | 66.6 | 71.3 | 48.9 | 45.8 |
+| 16 | 40.4 | 45.8 | 25.5 | 23.8 |
 
-- In-dispatch L0V/GL1/GL2/MALL latency tiers and the asymmetric Wave-X/Wave-Y queue-scope experiment are not part of this pass. The 366-cycle result is the warm-MALL stream. `VMemResultLatency = 192` is a MALL-stream tail, not a per-level cache latency.
-- The two hardware CU halves still share one logical VMEM transaction pipeline in the model. Block fetch is a platform option, not yet the unconditional gfx1151 configuration.
-- The cache-tier and queue-scope studies are deferred to the probes proposed in `plan.md`.
+Eight active waves, per active load wave:
+
+| Burst loads | HW cycles/load | Model cycles/load | HW `vmcnt` wait/load | Model `vmem` wait/load |
+|---:|---:|---:|---:|---:|
+| 1 | 420.0 | 436.2 | 368.6 | 363.8 |
+| 2 | 224.7 | 226.8 | 189.4 | 183.4 |
+| 4 | 120.2 | 126.8 | 96.6 | 96.3 |
+| 8 | 67.4 | 84.1 | 49.6 | 60.3 |
+| 16 | 40.8 | 60.6 | 25.8 | 39.5 |
+
+Consumer isolation at `N=16`:
+
+| Consumer | 1 wave HW | 1 wave model | 8 waves HW | 8 waves model |
+|---|---:|---:|---:|---:|
+| no consumer VALU | 29.6 | 36.2 | 29.9 | 56.9 |
+| checksum | 40.4 | 45.8 | 40.9 | 60.6 |
+| four independent accumulators | 40.5 | 45.8 | 41.1 | 60.6 |
+
+### Remaining Limits
+
+The model has no per-level L0V/GL1/GL2/MALL hit model and no explicit two-per-CU VMEM ports. The 192-cycle `VMemResultLatency` represents the warm-MALL tail for a miss, so it is charged to high-depth bursts as well. As a result, 8-wave `N=8/16` bursts and the consumer-isolation cells above overpredict. N<=4 and the one-wave sweep remain within about 13%. Cache-tier resident latency/bandwidth and Wave-X/Wave-Y queue-scope isolation are therefore still tracked by `cache-hierarchy-bw-probe.md`, not claimed as calibrated here.
 
 ## Correctness Test
 

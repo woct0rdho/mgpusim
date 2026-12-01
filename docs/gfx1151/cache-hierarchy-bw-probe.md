@@ -6,9 +6,9 @@ Planned after `load-wmma-dualwave-scheduler.md`, before multi-WGP persistent GEM
 
 ## Purpose
 
-`load-use-delay-probe.md` calibrates single-WGP VMEM request/return mechanics on unit-stride `global_load_b128` hits in L0V, GL2, and warm MALL. Real multi-workgroup GEMM and attention kernels additionally stress chip-level memory resources that cannot be observed in a one-workgroup unit-stride read loop:
+`load-use-delay-probe.md` calibrates the single-WGP VMEM request/return mechanics, the unified demand-fetch path, and the flat warm-MALL miss latency (`~367` cycles). The model still has no per-level L0V/GL1/GL2/MALL hit/capacity model, and high-depth 8-wave bursts expose the missing off-WGP bandwidth. All off-WGP cache tiers, capacity cliffs, cache-control policies, stores, coalescing, and multi-workgroup memory bandwidth belong to this microkernel:
 - 256 KiB GL1 per shader array shared across 10 WGPs (`2` shader arrays x `10` WGPs = `20` WGPs)
-- 2 MiB GL2 and 32 MiB memory-side MALL capacity eviction and cache-control modifiers (`GLC`, `SLC`, `DLC`, non-temporal/no-allocate hints)
+- 2 MiB GL2 hit latency/capacity and 32 MiB memory-side MALL capacity eviction to LPDDR5X, plus cache-control modifiers (`GLC`, `SLC`, `DLC`, non-temporal/no-allocate hints)
 - 256-bit LPDDR5X-8000 (`~221-234 GB/s` measured) DRAM latency (`~532` `vmcnt` wait cycles unloaded) and multi-WGP bandwidth saturation (`GCEA_SARB_*`)
 - Vector store / atomic writeback acknowledgement (`s_waitcnt_vscnt`) and read/write turnaround
 - Sub-line sectoring and uncoalesced/strided/divergent address generation across 128 B lines / 32 B sectors

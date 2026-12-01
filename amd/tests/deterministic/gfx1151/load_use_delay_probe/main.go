@@ -86,6 +86,12 @@ var burstConsumeFlag = flag.Uint(
 	"Burst consumer: 0=checksum, 1=load-only, 2=independent accumulators.",
 )
 
+var ringLoadsFlag = flag.Uint(
+	"ring-loads",
+	0,
+	"Reuse this many b128 vectors per wave within a dispatch (16/32/64/128; 0 streams).",
+)
+
 var preUseFillerOpsFlag = flag.Uint(
 	"pre-use-filler-ops",
 	0,
@@ -265,6 +271,10 @@ func (b *Benchmark) loadProgram() {
 				kernelName = fmt.Sprintf(
 					"load_use_delay_probe_burst%d_consume%d_kernel",
 					b.burstLoads, b.burstConsume)
+			} else if *ringLoadsFlag != 0 {
+				kernelName = fmt.Sprintf(
+					"load_use_delay_probe_burst%d_ring%d_kernel",
+					b.burstLoads, *ringLoadsFlag)
 			} else if b.burstKeep != 0 {
 				kernelName = fmt.Sprintf(
 					"load_use_delay_probe_burst%d_keep%d_kernel",
@@ -310,7 +320,7 @@ func (b *Benchmark) exec() {
 	fmt.Printf(
 		"load_use_delay_probe: consumer=%s kernel=%s grid=(1,1,1) block=(%d,1,1) "+
 			"repeat_groups=%d loads_per_group=%d burst_loads=%d burst_keep=%d "+
-			"burst_consume=%d pre_use_filler_ops=%d post_use_filler_ops=%d "+
+			"burst_consume=%d ring_loads=%d pre_use_filler_ops=%d post_use_filler_ops=%d "+
 			"load_mask=%#x valu_mask=%#x "+
 			"input=%#x (%dB) hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"cycles=%#x vmcnt=%#x vdst=%#x checksums=%#x sinks=%#x\n",
@@ -322,6 +332,7 @@ func (b *Benchmark) exec() {
 		*burstLoadsFlag,
 		*burstKeepFlag,
 		*burstConsumeFlag,
+		*ringLoadsFlag,
 		*preUseFillerOpsFlag,
 		*postUseFillerOpsFlag,
 		b.parsedLoadMask,
@@ -509,6 +520,7 @@ func parseMask(raw string, name string) uint32 {
 	return mask
 }
 
+//nolint:gocyclo
 func validateFlags() (consumerMode, uint32, uint32) {
 	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
 		panic("-repeat-groups and -loads-per-group must be positive")
@@ -519,6 +531,18 @@ func validateFlags() (consumerMode, uint32, uint32) {
 	}
 	if *burstConsumeFlag != 0 && *burstKeepFlag != 0 {
 		panic("-burst-consume and -burst-keep cannot be combined")
+	}
+	if *ringLoadsFlag != 0 {
+		if *burstLoadsFlag != 1 {
+			panic("-ring-loads requires -burst-loads 1")
+		}
+		if *ringLoadsFlag != 16 && *ringLoadsFlag != 32 &&
+			*ringLoadsFlag != 64 && *ringLoadsFlag != 128 {
+			panic("-ring-loads must be 16, 32, 64, or 128")
+		}
+		if *ringLoadsFlag > *repeatGroupsFlag {
+			panic("-ring-loads must not exceed -repeat-groups")
+		}
 	}
 	if *burstConsumeFlag != 0 && *burstLoadsFlag != 16 {
 		panic("-burst-consume currently supports 16 loads")
