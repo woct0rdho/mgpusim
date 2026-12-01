@@ -17,12 +17,12 @@ This microkernel isolates those four mechanisms without VMEM or LDS traffic.
 ## Kernel Studies
 
 Implement separate compile-time kernel symbols (never a large runtime `switch` inside the timed loop) and verify every built kernel with `llvm-objdump -d --mcpu=gfx1151`:
-- Study 1 - Two-CU SALU, Branch, and SMEM scaling:
-  - Independent SALU-only (`s_add_u32`), dependent SALU chain, taken/not-taken branch loops, and L0S-hit `s_load_b128` loops (`8 KiB` scalar ring).
-  - Run with placement masks `0x01` (1 wave), `0x03` (2 waves on opposite CU halves `SIMD 0` + `SIMD 1`), `0x05` (2 waves on the same CU half `SIMD 0` + `SIMD 2`), `0x0f` (4 waves, 1/SIMD), and `0xff` (8 waves, 2/SIMD), in both WGP mode and CU mode (`-mcumode`).
-  - Comparing `0x03` against `0x05` directly isolates whether SALU, branch, and SMEM ports are duplicated per CU half (`SIMD 0/2` vs `SIMD 1/3`) or shared across the WGP.
+- Study 1 - Two-CU SALU, Branch, and SMEM scaling (plus direct `s_cmp -> s_cbranch_scc` latency):
+  - Independent SALU-only (`s_add_u32`), dependent SALU chain, taken/not-taken branch loops (including `0, 1, 2, 4, 8` filler ops between `s_cmp` and `s_cbranch_scc0/1` to calibrate `SCCToBranchCycles` from PMC/shader-cycle slopes rather than quantized ATT `Idle` timestamps), and L0S-hit `s_load_b128` loops (`8 KiB` scalar ring).
+  - Run with placement masks `0x01` (1 wave on `SIMD 0`), `0x03` (`wave 0 + wave 1` -> `SIMD 0 + SIMD 2` on the same CU half `CU 0`, per WGP allocation order `0, 2, 1, 3`), `0x05` (`wave 0 + wave 2` -> `SIMD 0 + SIMD 1` on opposite CU halves `CU 0 + CU 1`), `0x0f` (4 waves, 1/SIMD), and `0xff` (8 waves, 2/SIMD), in both WGP mode and CU mode (`-mcumode`).
+  - Comparing `0x03` (same CU) against `0x05` (opposite CUs) directly isolates whether SALU, branch, and SMEM ports are duplicated per physical CU (`SIMD 0/2` vs `SIMD 1/3`) or shared across the WGP.
 - Study 2 - Clause, priority, and sleep/wakeup arbitration:
-  - Two co-resident waves on the same SIMD (`0x11`, `wave 0` + `wave 4`) and on the same CU (`0x05`, `wave 0` + `wave 2`) executing competing VALU/SALU bursts:
+  - Two co-resident waves on the same SIMD (`0x11`, `wave 0 + wave 4`) and on the same CU (`0x03`, `wave 0 + wave 1`) executing competing VALU/SALU bursts:
     - `s_clause` lengths `4, 8, 16, 32` vs unclaused issue
     - asymmetric `s_setprio 0` vs `s_setprio 3` (measuring per-wave completion skew via shader-cycle timestamps and ATT)
     - `s_sleep` durations and `s_wakeup` latency

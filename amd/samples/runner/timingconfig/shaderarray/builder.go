@@ -142,6 +142,10 @@ type Builder struct {
 	l1vTagBanks               cache.TagBanks
 	l1vTagWindow              int
 	l1vTagCapacity            int
+	l1vPartitions             int
+	l1vMSHREntries            int
+	l1vMaxInFlight            int
+	l1vROBBufferSize          int
 	memPipelineBufferSize     int
 	maxCoalescingPenalty      int
 	texture                   cu.TextureSpec
@@ -402,6 +406,31 @@ func (b Builder) WithL1VBankLatency(latency int) Builder {
 	return b
 }
 
+// WithL1VPartitions splits the vector cache path into n independent physical
+// CU partitions. gfx1151 uses two (SIMD 0/2 and SIMD 1/3).
+func (b Builder) WithL1VPartitions(n int) Builder {
+	b.l1vPartitions = n
+	return b
+}
+
+// WithL1VMSHREntries sets the L1V MSHR count per partition.
+func (b Builder) WithL1VMSHREntries(n int) Builder {
+	b.l1vMSHREntries = n
+	return b
+}
+
+// WithL1VMaxInFlight sets the L1V in-flight request limit per partition.
+func (b Builder) WithL1VMaxInFlight(n int) Builder {
+	b.l1vMaxInFlight = n
+	return b
+}
+
+// WithL1VROBBufferSize sets the L1V reorder-buffer depth per partition.
+func (b Builder) WithL1VROBBufferSize(n int) Builder {
+	b.l1vROBBufferSize = n
+	return b
+}
+
 // WithMemPipelineBufferSize sets the buffer size for memory pipeline
 // connections (CU→ROB→AT→L1V). Larger values allow more concurrent
 // memory transactions, improving throughput for bandwidth-limited workloads.
@@ -591,6 +620,14 @@ func (b *Builder) buildComponents() {
 	b.buildCUs()
 }
 
+func (b *Builder) l1vPartitionCount() int {
+	if b.l1vPartitions > 0 {
+		return b.l1vPartitions
+	}
+
+	return 1
+}
+
 func (b *Builder) connectComponents() {
 	b.connectVectorMem()
 	b.connectScalarMem()
@@ -598,30 +635,34 @@ func (b *Builder) connectComponents() {
 }
 
 func (b *Builder) connectVectorMem() {
-	for i := range b.numCUs {
+	partitions := b.l1vPartitionCount()
+	for i := 0; i < b.numCUs; i++ {
 		cuComp := b.sa.CUs[i]
-		robTop, robBottom := b.vectorROBPorts(i)
-		atTop, atBottom, atTranslation := b.vectorATPorts(i)
-		tlbTop, _, _ := b.sa.VectorTLBPorts(i)
-		l1v, _, _ := b.sa.VectorCachePorts(i)
+		for p := 0; p < partitions; p++ {
+			index := i*partitions + p
+			robTop, robBottom := b.vectorROBPorts(index)
+			atTop, atBottom, atTranslation := b.vectorATPorts(index)
+			tlbTop, _, _ := b.sa.VectorTLBPorts(index)
+			l1v, _, _ := b.sa.VectorCachePorts(index)
 
-		vectorPort := cuComp.Ports.VectorMem
-		if len(cuComp.Ports.VectorBatch) != 0 {
-			vectorPort = cuComp.Ports.VectorBatch[0]
+			if p == 0 {
+				vectorPort := cuComp.Ports.VectorMem
+				if len(cuComp.Ports.VectorBatch) != 0 {
+					vectorPort = cuComp.Ports.VectorBatch[0]
+				}
+				b.connectWithDirectConnection(vectorPort, robTop)
+				if b.texture.StorePairEntries > 0 {
+					b.connectWithDirectConnection(cuComp.Ports.StoreData[0],
+						b.sa.L1VBatchATs[i].Ports.StoreData[0])
+				}
+			} else {
+				b.connectWithDirectConnection(
+					cuComp.Ports.VectorMemExtra[p-1], robTop)
+			}
+			b.connectWithDirectConnection(robBottom, atTop)
+			b.connectWithDirectConnection(atTranslation, tlbTop)
+			b.connectWithDirectConnection(l1v, atBottom)
 		}
-		b.connectWithDirectConnection(vectorPort, robTop)
-		if b.texture.StorePairEntries > 0 {
-			b.connectWithDirectConnection(cuComp.Ports.StoreData[0], b.sa.L1VBatchATs[i].Ports.StoreData[0])
-		}
-
-		b.connectWithDirectConnection(
-			robBottom, atTop)
-
-		b.connectWithDirectConnection(
-			atTranslation, tlbTop)
-
-		b.connectWithDirectConnection(
-			l1v, atBottom)
 	}
 }
 
@@ -773,6 +814,7 @@ func (b *Builder) cuSpec() cu.Spec {
 	return spec
 }
 
+//nolint:funlen
 func (b *Builder) buildCUs() {
 	spec := b.cuSpec()
 	if b.directInstFetch {
@@ -788,13 +830,22 @@ func (b *Builder) buildCUs() {
 	spec.CoherentScalar = b.coherentScalar
 	spec.AtomicWindow = b.atomicWindow
 
+	partitions := b.l1vPartitionCount()
 	for i := 0; i < b.numCUs; i++ {
 		cuName := fmt.Sprintf("%s.CU[%d]", b.name, i)
 
-		robTop, _ := b.vectorROBPorts(i)
-		spec.VectorMemModules = mem.AddressMapper{Destinations: []messaging.RemotePort{robTop.AsRemote()}}
+		cuSpec := spec
+		primaryIndex := i * partitions
+		robTop, _ := b.vectorROBPorts(primaryIndex)
+		cuSpec.VectorMemModules = mem.AddressMapper{
+			Destinations: []messaging.RemotePort{robTop.AsRemote()}}
+		if partitions > 1 {
+			extraROB, _ := b.vectorROBPorts(primaryIndex + 1)
+			cuSpec.VectorMemModules1 = mem.AddressMapper{
+				Destinations: []messaging.RemotePort{extraROB.AsRemote()}}
+		}
 		if b.texture.StorePairEntries > 0 {
-			spec.StoreDataTarget = b.sa.L1VBatchATs[i].Ports.StoreData[0].AsRemote()
+			cuSpec.StoreDataTarget = b.sa.L1VBatchATs[i].Ports.StoreData[0].AsRemote()
 		}
 		resources := cu.Resources{Sampler: b.sampler, AtomicDirectory: b.atomicDirectory}
 		if b.aluBuilder != nil {
@@ -806,7 +857,7 @@ func (b *Builder) buildCUs() {
 
 		computeUnit := cu.MakeBuilder().
 			WithSimulation(b.simulation).
-			WithSpec(spec).
+			WithSpec(cuSpec).
 			WithResources(resources).
 			Build(cuName)
 
@@ -820,6 +871,9 @@ func (b *Builder) buildCUs() {
 			b.buildPort(computeUnit, "CoherentScalar[0]", cuScalarMemBufSize)
 		}
 		b.buildPort(computeUnit, cu.VectorMemPortName, cuVectorMemBufSize)
+		if partitions > 1 {
+			b.buildPort(computeUnit, cu.VectorMemExtraPortName, cuVectorMemBufSize)
+		}
 		if b.texture != (cu.TextureSpec{}) {
 			computeUnit.BindPort(cu.VectorBatchPortName, cu.NewTAOutputPort(b.simulation, cuVectorMemBufSize))
 		}
@@ -863,7 +917,11 @@ func (b *Builder) vectorROBPorts(i int) (messaging.Port, messaging.Port) {
 }
 
 func (b *Builder) buildL1VReorderBuffers() {
-	for i := 0; i < b.numCUs; i++ {
+	bufferSize := 512
+	if b.l1vROBBufferSize > 0 {
+		bufferSize = b.l1vROBBufferSize
+	}
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VROB[%d]", b.name, i)
 		if b.texture != (cu.TextureSpec{}) {
 			spec := vectorrob.DefaultSpec()
@@ -877,7 +935,7 @@ func (b *Builder) buildL1VReorderBuffers() {
 			b.sa.L1VBatchROBs = append(b.sa.L1VBatchROBs, r)
 			continue
 		}
-		robComp := b.buildROB(name, 512, 32,
+		robComp := b.buildROB(name, bufferSize, 32,
 			b.sa.L1VATs[i].Ports.Top.AsRemote())
 		b.sa.L1VROBs = append(b.sa.L1VROBs, robComp)
 	}
@@ -929,7 +987,7 @@ func (b *Builder) l1vStoreBankLatency() int {
 }
 
 func (b *Builder) buildL1VAddressTranslators() {
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VAddrTrans[%d]", b.name, i)
 		tlbTop, _, _ := b.sa.VectorTLBPorts(i)
 		if b.texture != (cu.TextureSpec{}) {
@@ -994,7 +1052,7 @@ func (b *Builder) buildTLB(
 }
 
 func (b *Builder) buildL1VTLBs() {
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VTLB[%d]", b.name, i)
 		if b.vectorTLB != nil {
 			spec := *b.vectorTLB
@@ -1056,6 +1114,9 @@ func (b *Builder) buildL1VCaches() {
 		spec.SetIndexing = b.l1vSetIndexing
 	}
 	spec.NumMSHREntries = b.l1vMSHRs
+	if b.l1vMSHREntries > 0 {
+		spec.NumMSHREntries = b.l1vMSHREntries
+	}
 	spec.NumReqPerCycle = 8
 	spec.DirectoryWidth = spec.NumReqPerCycle
 	if b.l1vTagBanks.Enabled() && b.texture == (cu.TextureSpec{}) {
@@ -1066,10 +1127,13 @@ func (b *Builder) buildL1VCaches() {
 	}
 	spec.BankWidth = spec.NumReqPerCycle
 	spec.MaxInFlightRequests = b.l1vReadSlots
+	if b.l1vMaxInFlight > 0 {
+		spec.MaxInFlightRequests = b.l1vMaxInFlight
+	}
 	spec.NumSets = int((l1vSize) / (uint64(spec.NumWays) * (1 << spec.Log2BlockSize)))
 	spec.DirLatency = 2 // v4 writearound default
 
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VCache[%d]", b.name, i)
 		if b.texture != (cu.TextureSpec{}) {
 			b.sa.TextureCaches = append(b.sa.TextureCaches, b.buildTextureCache(name, spec))

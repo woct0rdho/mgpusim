@@ -214,7 +214,7 @@ type textureUnit struct {
 }
 
 func (u *textureUnit) state() *textureState    { return &u.cu.comp.State.Texture }
-func (u *textureUnit) port() messaging.Port    { return u.cu.vectorMemPort() }
+func (u *textureUnit) port() messaging.Port    { return u.cu.vectorMemPort(0) }
 func (u *textureUnit) CanAcceptWave() bool     { return u.state().Wave == 0 && len(u.state().Pending) == 0 }
 func (u *textureUnit) AcceptWave(w *Wavefront) { u.state().Wave = u.cu.useWave(w) }
 func (u *textureUnit) IsIdle() bool {
