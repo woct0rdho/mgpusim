@@ -517,7 +517,8 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 			instProgress, instCompleted, opensBarrier = s.evalSEndPgm(executing)
 		case "s_barrier":
 			instProgress, instCompleted, opensBarrier = s.evalSBarrier(executing)
-		case "s_waitcnt":
+		case "s_waitcnt", "s_waitcnt_vmcnt", "s_waitcnt_lgkmcnt",
+			"s_waitcnt_vscnt", "s_waitcnt_expcnt":
 			instProgress, instCompleted = s.evalSWaitCnt(executing)
 		case "s_sleep":
 			if executing.state().SleepUntil <= s.cu.CurrentTime() {
@@ -737,12 +738,33 @@ func (s *SchedulerImpl) evalSWaitCnt(
 	done := true
 	inst := wf.Inst()
 
-	if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
-		done = false
-	}
-
-	if wf.execution().OutstandingVectorMemAccess > inst.VMCNT {
-		done = false
+	switch inst.InstName {
+	case "s_waitcnt_vmcnt":
+		if wf.execution().OutstandingVectorMemAccess > inst.VMCNT {
+			done = false
+		}
+	case "s_waitcnt_lgkmcnt":
+		if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
+			done = false
+		}
+	case "s_waitcnt_vscnt":
+		if wf.execution().OutstandingVectorMemStore > inst.VSCNT {
+			done = false
+		}
+	case "s_waitcnt_expcnt":
+		// Exports do not return through this CU's memory pipelines. Keep
+		// the counter explicit so a future export path cannot silently
+		// become a no-op.
+		if wf.execution().OutstandingExportAccess > inst.EXPCNT {
+			done = false
+		}
+	default:
+		if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
+			done = false
+		}
+		if wf.execution().OutstandingVectorMemAccess > inst.VMCNT {
+			done = false
+		}
 	}
 
 	if done && inst.VMCNT == 0 && wf.state().VectorReadVisibleAt > s.cu.CurrentTime() {

@@ -262,7 +262,8 @@ func (t *WavefrontStateTracker) waveBlockedByOtherClause(
 
 func classifySpecialInst(inst *insts.Inst, wf *Wavefront) string {
 	switch inst.InstName {
-	case "s_waitcnt":
+	case "s_waitcnt", "s_waitcnt_vmcnt", "s_waitcnt_lgkmcnt",
+		"s_waitcnt_vscnt", "s_waitcnt_expcnt":
 		return "waitcnt"
 	case "s_barrier":
 		return "barrier_wait"

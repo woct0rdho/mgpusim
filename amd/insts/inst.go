@@ -85,6 +85,8 @@ type Inst struct {
 	ScratchVGPREnabled bool
 	VMCNT              int
 	LKGMCNT            int
+	VSCNT              int
+	EXPCNT             int
 	cdna3Wait          bool
 	DepCtrHoldCnt      int
 	DepCtrSaSdst       int
