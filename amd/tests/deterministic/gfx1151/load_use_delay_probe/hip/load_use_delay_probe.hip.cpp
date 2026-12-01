@@ -1119,7 +1119,47 @@ extern "C" __global__ void load_use_delay_probe_independent_kernel(
 }
 
 
-template <uint32_t N>
+template <uint32_t Keep>
+__device__ __forceinline__ uint32_t waitBurstVmcnt(uint32_t& waitCycles)
+{
+    uint32_t waitStart = 0;
+    uint32_t waitEnd = 0;
+    uint32_t token = 0;
+
+#define BURST_WAIT_ASM(k)                                                    \
+    asm volatile(                                                            \
+        "s_getreg_b32 %0, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"           \
+        "s_waitcnt vmcnt(" #k ")\n\t"                                       \
+        "s_getreg_b32 %1, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"           \
+        "s_mov_b32 %2, 0\n\t"                                               \
+        : "=&s"(waitStart), "=&s"(waitEnd), "=s"(token)                      \
+        :                                                                    \
+        : "memory")
+
+    if constexpr (Keep == 0) {
+        BURST_WAIT_ASM(0);
+    } else if constexpr (Keep == 1) {
+        BURST_WAIT_ASM(1);
+    } else if constexpr (Keep == 2) {
+        BURST_WAIT_ASM(2);
+    } else if constexpr (Keep == 4) {
+        BURST_WAIT_ASM(4);
+    } else if constexpr (Keep == 6) {
+        BURST_WAIT_ASM(6);
+    } else if constexpr (Keep == 8) {
+        BURST_WAIT_ASM(8);
+    } else if constexpr (Keep == 12) {
+        BURST_WAIT_ASM(12);
+    } else {
+        static_assert(Keep == 0, "unsupported burst vmcnt keep value");
+    }
+#undef BURST_WAIT_ASM
+
+    waitCycles = (waitEnd - waitStart) & kShaderCycleCounterMask;
+    return token;
+}
+
+template <uint32_t N, uint32_t Keep = 0>
 __device__ __forceinline__ void runBurstProbe(
     uint64_t* waveCycles,
     uint32_t* waveVMCntWaitCycles,
@@ -1165,29 +1205,26 @@ __device__ __forceinline__ void runBurstProbe(
         }
         __builtin_amdgcn_sched_barrier(0);
 
-        uint32_t waitStart = 0;
-        uint32_t waitEnd = 0;
-        uint32_t waitToken = 0;
+        uint32_t partialWait = 0;
+        waitBurstVmcnt<Keep>(partialWait);
+        vmcntWait += partialWait;
+
+        // Drain everything before consuming the values. The partial wait above
+        // is the measured event; the final wait keeps the checksum valid.
+        uint32_t finalToken = 0;
         asm volatile(
-            "s_getreg_b32 %0, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
             "s_waitcnt vmcnt(0)\n\t"
-            "s_getreg_b32 %1, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-            "s_mov_b32 %2, 0\n\t"
-            : "=&s"(waitStart), "=&s"(waitEnd), "=s"(waitToken)
+            "s_mov_b32 %0, 0\n\t"
+            : "=s"(finalToken)
             :
             : "memory");
-        vmcntWait += (waitEnd - waitStart) & kShaderCycleCounterMask;
 
-        // The zero token is opaque to the compiler. Making every value read
-        // depend on it keeps the checksum VALU after s_waitcnt; otherwise the
-        // compiler interleaves sums with the loads and emits its own partial
-        // vmcnt waits before this measurement.
         #pragma unroll
         for (uint32_t i = 0; i < N; ++i) {
-            checksum += (values[i].x ^ waitToken) +
-                (values[i].y ^ waitToken) +
-                (values[i].z ^ waitToken) +
-                (values[i].w ^ waitToken);
+            checksum += (values[i].x ^ finalToken) +
+                (values[i].y ^ finalToken) +
+                (values[i].z ^ finalToken) +
+                (values[i].w ^ finalToken);
         }
 
         const uint64_t end = clock64();
@@ -1234,6 +1271,38 @@ DEFINE_BURST_KERNEL(2)
 DEFINE_BURST_KERNEL(4)
 DEFINE_BURST_KERNEL(8)
 DEFINE_BURST_KERNEL(16)
+#define DEFINE_BURST_KEEP_KERNEL(n, k)                                         \
+    extern "C" __global__ void                                                \
+        load_use_delay_probe_burst##n##_keep##k##_kernel(                     \
+            uint64_t* waveCycles,                                             \
+            uint32_t* waveVMCntWaitCycles,                                    \
+            uint32_t* waveVDSTWaitCycles,                                     \
+            uint32_t* waveChecksums,                                          \
+            uint32_t* waveSinks,                                              \
+            const uint32_t* loadIn,                                           \
+            uint32_t repeatGroups,                                            \
+            uint32_t loadsPerGroup,                                           \
+            uint32_t preUseFillerOps,                                         \
+            uint32_t postUseFillerOps,                                        \
+            uint32_t loadMask,                                                \
+            uint32_t valuMask,                                                \
+            uint32_t loadRanks)                                               \
+    {                                                                         \
+        (void)loadsPerGroup;                                                  \
+        (void)preUseFillerOps;                                                \
+        (void)postUseFillerOps;                                               \
+        (void)valuMask;                                                       \
+        runBurstProbe<n, k>(waveCycles, waveVMCntWaitCycles,                   \
+                            waveVDSTWaitCycles, waveChecksums, waveSinks,     \
+                            loadIn, repeatGroups, loadMask, loadRanks);       \
+    }
+
+DEFINE_BURST_KEEP_KERNEL(8, 2)
+DEFINE_BURST_KEEP_KERNEL(8, 4)
+DEFINE_BURST_KEEP_KERNEL(8, 6)
+DEFINE_BURST_KEEP_KERNEL(16, 4)
+DEFINE_BURST_KEEP_KERNEL(16, 8)
+DEFINE_BURST_KEEP_KERNEL(16, 12)
 
 }  // namespace
 
@@ -1242,6 +1311,7 @@ int main(int argc, char** argv)
     uint32_t repeatGroups = 4096;
     uint32_t loadsPerGroup = 1;
     uint32_t burstLoads = 0;
+    uint32_t burstKeep = 0;
     uint32_t preUseFillerOps = 0;
     uint32_t postUseFillerOps = kDefaultPostUseFillerOps;
     uint32_t warmup = 10;
@@ -1257,6 +1327,8 @@ int main(int argc, char** argv)
             loadsPerGroup = parseUintArg(argv, i, argc, "--loads-per-group");
         } else if (std::strcmp(argv[i], "--burst-loads") == 0) {
             burstLoads = parseUintArg(argv, i, argc, "--burst-loads");
+        } else if (std::strcmp(argv[i], "--burst-keep") == 0) {
+            burstKeep = parseUintArg(argv, i, argc, "--burst-keep");
         } else if (std::strcmp(argv[i], "--pre-use-filler-ops") == 0) {
             preUseFillerOps = parseUintArg(argv, i, argc, "--pre-use-filler-ops");
         } else if (std::strcmp(argv[i], "--post-use-filler-ops") == 0) {
@@ -1287,6 +1359,14 @@ int main(int argc, char** argv)
     if (burstLoads != 0 && burstLoads != 1 && burstLoads != 2 &&
         burstLoads != 4 && burstLoads != 8 && burstLoads != 16) {
         fail("--burst-loads must be 0, 1, 2, 4, 8, or 16");
+    }
+
+    const bool supportedKeep =
+        burstKeep == 0 ||
+        (burstLoads == 8 && (burstKeep == 2 || burstKeep == 4 || burstKeep == 6)) ||
+        (burstLoads == 16 && (burstKeep == 4 || burstKeep == 8 || burstKeep == 12));
+    if (!supportedKeep) {
+        fail("unsupported --burst-keep for this burst depth");
     }
 
     if (loadMask == 0) {
@@ -1344,6 +1424,30 @@ int main(int argc, char** argv)
 
     const auto launchProbe = [&]() {
         if (burstLoads != 0) {
+#define LAUNCH_BURST_KEEP(n, k)                                               \
+            hipLaunchKernelGGL(                                               \
+                load_use_delay_probe_burst##n##_keep##k##_kernel,             \
+                dim3(1, 1, 1), dim3(kWGX, 1, 1), 0, nullptr, deviceCycles,    \
+                deviceVMCntWaitCycles, deviceVDSTWaitCycles,                  \
+                deviceChecksums, deviceSinks, deviceIn, repeatGroups,         \
+                loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,   \
+                valuMask, loadRanks);                                         \
+            return
+            if (burstKeep != 0) {
+                if (burstLoads == 8) {
+                    switch (burstKeep) {
+                    case 2: LAUNCH_BURST_KEEP(8, 2);
+                    case 4: LAUNCH_BURST_KEEP(8, 4);
+                    case 6: LAUNCH_BURST_KEEP(8, 6);
+                    }
+                } else {
+                    switch (burstKeep) {
+                    case 4: LAUNCH_BURST_KEEP(16, 4);
+                    case 8: LAUNCH_BURST_KEEP(16, 8);
+                    case 12: LAUNCH_BURST_KEEP(16, 12);
+                    }
+                }
+            }
 #define LAUNCH_BURST(n)                                                      \
             hipLaunchKernelGGL(                                              \
                 load_use_delay_probe_burst##n##_kernel, dim3(1, 1, 1),       \
@@ -1361,6 +1465,7 @@ int main(int argc, char** argv)
             case 16: LAUNCH_BURST(16);
             }
 #undef LAUNCH_BURST
+#undef LAUNCH_BURST_KEEP
         }
 
         if (consumerMode == ConsumerMode::kDependent) {
@@ -1497,6 +1602,7 @@ int main(int argc, char** argv)
               << "  repeat_groups: " << repeatGroups << "\n"
               << "  loads_per_group: " << loadsPerGroup << "\n"
               << "  burst_loads: " << burstLoads << "\n"
+              << "  burst_keep: " << burstKeep << "\n"
               << "  pre_use_filler_ops: " << preUseFillerOps << "\n"
               << "  post_use_filler_ops: " << postUseFillerOps << "\n"
               << "  warmup: " << warmup << "\n"

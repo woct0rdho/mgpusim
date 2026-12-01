@@ -81,8 +81,9 @@ Working-set sweep at one wave and one load per group:
 | 512 KiB | 1024 | 624.4 | 366.4 |
 | 2 MiB | 4096 | 624.5 | 366.5 |
 | 8 MiB | 16384 | 624.5 | 366.5 |
+| 64 MiB | 131072 | 790.3 | 532.3 |
 
-Over this range the load is L2/MALL-resident. The probe therefore measures the L2/MALL-hit return path, not DRAM. The 8 MiB point already exceeds the modeled 2 MiB L2 but still fits the 32 MiB MALL. It does not establish a DRAM latency.
+Up to 8 MiB the load is L2/MALL-resident: the probe measures the L2/MALL-hit return path, not DRAM. The 8 MiB point exceeds the modeled 2 MiB L2 but still fits the 32 MiB MALL. The 64 MiB point is a DRAM bin: hardware rises to 790.3 cycles/load and 532.3 `vmcnt` wait/load. The current model gives 631.3 cycles/load and 393 `vmem` wait/load for the same bin, so DRAM latency is not yet calibrated and is not part of the gate.
 
 ### Burst Loads
 
@@ -98,7 +99,22 @@ One active wave, `repeat=256`:
 | 8 | 113,987 | 55.7 | 48.9 | 66.5 |
 | 16 | 122,426 | 29.9 | 25.5 | 45.8 |
 
-The model matches the low-depth burst cases, but overpredicts high-depth issue/return overlap: +19% at 8 loads and +53% at 16 loads. At 8 active waves and 16 loads, hardware takes 484 cycles/group while the model implies about 1,474, so this is the missing shared/port/return-overlap behavior, not a C-reuse or WMMA effect. The burst matrix also shows no hard per-wave knee up to 16 outstanding loads. Any knee must be established with partial `vmcnt` waits and mixed traffic.
+Partial waits (`vmcnt(K)`) leave K requests outstanding. One active wave:
+
+| Burst loads | Keep | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load | Model `vmem` wait/load |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 0 | 55.9 | 48.9 | 67.0 | 39.8 |
+| 8 | 2 | 55.5 | 47.9 | 66.2 | 39.8 |
+| 8 | 4 | 55.5 | 46.9 | 66.1 | 39.8 |
+| 8 | 6 | 55.5 | 45.4 | 66.1 | 39.8 |
+| 16 | 0 | 30.0 | 25.5 | 46.1 | 23.4 |
+| 16 | 4 | 29.8 | 24.5 | 45.7 | 23.4 |
+| 16 | 8 | 29.8 | 23.5 | 45.6 | 23.4 |
+| 16 | 12 | 29.9 | 22.5 | 45.6 | 23.4 |
+
+The partial wait changes hardware wait by only about one cycle per kept request, and total cycles stay flat: the tail requests complete almost together. The model does not respond to the keep count because its result-ready interval dominates. Neither shape shows a hard per-wave in-flight knee through 16 outstanding loads.
+
+The model matches the low-depth burst cases, but overpredicts high-depth issue/return overlap: +19% at 8 loads and +53% at 16 loads at one wave. The error grows with active waves: at 8 active waves and 16 loads, hardware is 30.4 cycles/load while the model is 92.4. A diagnostic run with a 256 KiB L1V reduces the model's VMEM wait to about 18 cycles/load but leaves the total near 79, so the remaining residual is not just VMEM capacity. It is dominated by the model's VALU issue/writeback path under two waves per SIMD. This is the main remaining load-use model gap.
 
 ### Determinism
 
@@ -129,49 +145,61 @@ The initial calibration sets `VMemResultLatency = 135` cycles for gfx1151. The c
 | Per-load cycle slope across repeat counts | Hardware repeatability 0.03%. Model gated at 2.5% |
 | `VMemResultLatency = 135` | Calibrated from the measured 366-cycle wait and the existing cache path. It is a platform parameter, not an ISA constant |
 | 6/10-stage pipelines, 1-wide transactions, 8-entry buffer, 512-transaction limit | Inherited placeholders. Not yet validated against hardware |
-| Per-wave in-flight tracker | Not modeled. The current counter is a per-wave count. The burst matrix overlaps up to 16 loads and does not show a hard knee. The model's high-depth issue/return overlap is too pessimistic |
+| Per-wave in-flight tracker | Not modeled. The current counter is a per-wave count. Burst and partial-wait matrices overlap up to 16 loads and show no hard knee. The model's high-depth shared-path behavior is too pessimistic |
 | Per-CU VMEM issue port | Not explicit. Transaction width 1 and the send loop approximate it |
 | Shared in-order return queue across waves | Not modeled. This is the likely cause of the 8-wave high-depth residual and the burst 8-wave overprediction |
 | Cache hierarchy | Placeholder 16 KiB L1V, 2 MiB L2, ideal 100-cycle DRAM. No L0V/GL1/MALL |
 | Load clauses, priority, store/atomic acknowledgement | Not modeled |
 
-## Workload Matrix
-
-The initial timing gate uses the smallest matrix that isolates the load-use mechanism. Extend it in this order.
+## Workload Coverage: Done and Remaining
 
 ### Phase 1: first-use and cache state
 
-- `consumer = dependent`, `independent`
-- `pre-use-filler-ops = 0, 4, 8, 12, 16, 24, 32, 48, 64`
-- `post-use-filler-ops = 0, 64`
-- `loads-per-group = 1`, one active wave
-- Working sets at 128 KiB, 512 KiB, 2 MiB, 8 MiB, and a >64 MiB DRAM bin
-- Warm and cold cache state, recorded separately
+Done:
+- One active wave, dependent consumer, no filler.
+- L2/MALL-resident working sets at 128 KiB, 512 KiB, 2 MiB, and 8 MiB.
+- One 64 MiB DRAM point.
+
+Remaining:
+- Dependent/independent filler sweep at timing precision.
+- Warm vs cold cache state as separate cells.
+- DRAM-bin calibration. The 64 MiB point is measured but not modeled.
 
 ### Phase 2: outstanding depth and counted waits
 
-- `loads-per-group = 1, 2, 4, 8, 16, 32`
-- Back-to-back loads before one wait. `s_waitcnt vmcnt(N-1)` partial-wait sweep
-- Per-wave knee and 6-bit VMcnt limit
-- Flat dual-counter behavior (`VMCNT` and `LKGMCNT`)
+Done:
+- Burst kernels with 1, 2, 4, 8, and 16 back-to-back loads.
+- Partial waits for 8 loads (`keep 2/4/6`) and 16 loads (`keep 4/8/12`).
+- Checksums and sinks for all burst/partial kernels.
+- Finding: no hard per-wave knee through 16 outstanding loads. Tail requests drain almost together.
 
-This needs a burst-load kernel variant. The current kernel waits after every load, so `loads-per-group` does not create more than one outstanding load per wave.
+Remaining:
+- 32-load and 6-bit VMcnt limits.
+- Mixed load/VALU traffic and flat dual-counter (`VMCNT`/`LKGMCNT`) behavior.
+- A burst shape that separates several independent address streams.
 
 ### Phase 3: occupancy, peers, and placement
 
-- 1, 2, 4, 8, 16 active load waves
-- Contiguous and sparse masks
-- Peer VALU waves: 0, 2, 4, 8, 16
-- Same SIMD, same CU/different SIMD, other CU of the WGP, other WGP
-- `grid-x = 1` vs `grid-x = 20`
+Done:
+- Sequential loads at 1, 2, 4, and 8 active load waves.
+- 8-wave cells recorded as diagnostic where high-depth overlap fails.
+
+Remaining:
+- Peer VALU waves (0, 2, 4, 8, 16).
+- Same SIMD, same CU/different SIMD, other CU of the WGP, other WGP.
+- `grid-x = 1` vs `grid-x = 20`.
 
 ### Phase 4: controls and integration
 
-- Load clauses, `s_clause` lengths, `s_setprio`, `s_sleep`/`s_wakeup`
-- `s_waitcnt_depctr` variants beyond `va_vdst(0)`
-- b128/b64/b32, flat vs buffer, coalesced vs split/strided/divergent addresses
-- Store/atomic acknowledgement (`VScnt`) as a separate probe
-- Validate inside the load/WMMA and FP16 matmul workloads
+Done:
+- `s_waitcnt_depctr va_vdst(0)` latency measured at 8 cycles and modeled.
+
+Remaining:
+- Other `s_waitcnt_depctr` variants.
+- Load clauses, `s_clause` lengths, `s_setprio`, `s_sleep`/`s_wakeup`.
+- b128/b64/b32, flat vs buffer, coalesced vs split/strided/divergent addresses.
+- Store/atomic acknowledgement (`VScnt`) and a separate store probe.
+- Validation inside load/WMMA and FP16 matmul workloads.
 
 ## Practical Exit Gate
 
@@ -210,14 +238,23 @@ The initial 9-cell gate passes:
 
 Worst cycle-slope error is 2.25%. Model `vmcnt` wait level is +0.85% to +7.52% across the gated cells. Diagnostic 8-wave cells: 1 load +0.48%, 2 loads -3.80%, 4 loads -4.69%.
 
+## Done
+
+- Functional matrix: 36 hardware + 36 emulator cases with exact checksums and sinks.
+- `global_load_b128` L2/MALL-resident return: 366-367 cycles `vmcnt` wait, 8 cycles `vdst` wait.
+- Per-load slope repeatability: 0.03%.
+- Initial 9-cell gate: 1/2/4 active waves, 1/2/4 loads per group, worst cycle-slope error 2.25%.
+- Burst probe: 1/2/4/8/16 loads, with full and partial `vmcnt` waits.
+- 64 MiB DRAM reference point: 790.3 hardware cycles/load.
+- Model mechanisms: `VMemResultLatency = 135`, 8-cycle `s_waitcnt_depctr` delay, and the fixed 20-bit shader-cycle wrap.
+
 ## Remaining Work
 
-- The burst-load variant is implemented. Calibrate its high-depth issue/return overlap: the model overpredicts 8-load/16-load cases by +19%/+53% at one wave.
-- Use partial `vmcnt` waits and mixed load/VALU traffic to establish whether a per-wave in-flight knee exists. The current burst matrix shows overlap through 16 loads.
-- Add the shared in-order cross-wave completion queue and re-open the 8-wave high-depth cells.
-- Add L0V/GL1/L2/MALL bins and a DRAM bin. Do not reuse the 135-cycle result latency across them.
-- Add load clauses, priority, store/atomic acknowledgement, and `s_waitcnt_depctr` variants.
-- Revalidate this gate after every structural change. Keep the 9-cell gate as the regression baseline.
+- Calibrate the shared per-CU VMEM/VALU issue and return path. It is the remaining high-depth failure: 8-wave/16-load hardware is 30.4 cycles/load versus a model 92.4. The diagnostic larger-L1 run shows the residual is dominated by VALU issue/writeback under two waves per SIMD, not VMEM capacity alone.
+- Re-open the diagnostic 8-wave, 2/4-load sequential cells and the high-depth burst cells after that path is modeled.
+- Calibrate the cache hierarchy (L0V/GL1/L2/MALL) and the 64 MiB DRAM bin. Do not reuse the 135-cycle result latency across bins.
+- Add the Phase 3 peer/placement matrix and the Phase 4 control/store matrix.
+- Keep the 9-cell gate as the regression baseline and revalidate after each structural change.
 
 ## Correctness Test
 
