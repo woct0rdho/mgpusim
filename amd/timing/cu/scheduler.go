@@ -106,6 +106,7 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 			if state.IsFetching ||
 				state.OutstandingScalarMemAccess > 0 ||
 				state.OutstandingVectorMemAccess > 0 ||
+				state.WaitCntDepCtrDelay > 0 ||
 				state.BranchRedirectNotBefore > now {
 				return true
 			}

@@ -109,7 +109,7 @@ WMMA issues in one cycle into a four-entry per-SIMD FIFO ahead of a ~33-cycle ma
 
 The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest fixed that structural error.
 
-VMEM staging is a first-class resource. Attention-shaped evidence shows a per-CU issue port and a shallow per-wave in-flight tracker, neither of which is modeled explicitly today. The shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 is a candidate explanation for cross-wave coupling, but its scope must come from placement and attention-shaped probes, not from a load-only threshold.
+VMEM staging is a first-class resource. The load-use probe now calibrates the L2/MALL-resident result path: `VMemResultLatency = 135` cycles plus the existing cache/queue path reproduces the measured 366-cycle `vmcnt` wait, and `s_waitcnt_depctr va_vdst` uses the measured 8-cycle delay. The initial 1/2/4-wave, 1/2/4-load slope matrix gates at 2.5% (worst 2.25%). The per-CU issue port, per-wave in-flight knee, shared in-order VMEM completion queue, and cache-state bins remain unmodeled. 8-wave high-depth cells are diagnostic until they are added.
 
 LDS fragment access is not captured by bank conflicts alone. Attention-shaped evidence shows fragment reads duplicate lanes and are strongly pitch-sensitive. The model needs the fragment access shape, lane duplication, pitch, CU versus WGP mode, and the two 32-bank halves, as well as the 1-versus-2-WMMA-per-fragment choice.
 

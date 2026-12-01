@@ -62,6 +62,14 @@ type VectorAccessState struct {
 	Inst        uint64
 	Lanes       []LaneState
 }
+
+// VectorReturnState is a load whose data has arrived but whose result-ready
+// time is still in the future.
+type VectorReturnState struct {
+	WF   waveHandle
+	Inst uint64
+	At   timing.VTimeInPicoSec
+}
 type DecoderState struct {
 	ToDecode      []waveHandle
 	Decoded, Idle bool

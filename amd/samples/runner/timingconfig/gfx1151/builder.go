@@ -447,6 +447,9 @@ func (b *Builder) connectL1TLBToL2TLB() {
 
 func (b *Builder) buildSAs() {
 	cuSpec := cu.SpecForArchitecture(arch.RDNA35)
+	// The load-use probe's L2/MALL-resident global_load_b128 result is ready
+	// about 366 cycles after issue; the cache path supplies the rest.
+	cuSpec.VMemResultLatency = 135
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).

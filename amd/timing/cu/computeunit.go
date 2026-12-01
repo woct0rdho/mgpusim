@@ -113,7 +113,12 @@ func (cu *ComputeUnit) CurrentTime() timing.VTimeInPicoSec {
 
 // Tick advances the pipeline, handles input, and releases drained groups.
 func (cu *ComputeUnit) Tick() bool {
-	madeProgress := cu.completeSampledWaves()
+	madeProgress := cu.completeDelayedVectorReturns()
+	if madeProgress {
+		cu.retireGroups()
+	}
+
+	madeProgress = cu.completeSampledWaves() || madeProgress
 	if madeProgress {
 		cu.retireGroups()
 	}
@@ -612,14 +617,49 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 	// the counter earlier lets the wavefront reuse the destination VGPRs
 	// before the remaining responses overwrite them.
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
-		wf.execution().OutstandingVectorMemAccess--
-		if cu.instruction(info.Inst).FormatType == insts.FLAT {
-			wf.execution().OutstandingScalarMemAccess--
+		cu.markInstDataReturned(info.Inst, "vmem")
+		if cu.comp.Spec.VMemResultLatency > 0 {
+			at := cu.comp.Spec.Freq.NCyclesLater(
+				cu.comp.Spec.VMemResultLatency, cu.CurrentTime())
+			cu.comp.State.VectorReturns = append(
+				cu.comp.State.VectorReturns,
+				VectorReturnState{WF: wf.handle, Inst: info.Inst, At: at})
+			cu.comp.TickAt(at)
+			return
 		}
 
-		cu.markInstDataReturned(info.Inst, "vmem")
-		cu.completeInstruction(wf, info.Inst)
+		cu.releaseVectorResult(wf, info.Inst)
 	}
+}
+
+func (cu *ComputeUnit) releaseVectorResult(wf *Wavefront, inst uint64) {
+	wf.execution().OutstandingVectorMemAccess--
+	if cu.instruction(inst).FormatType == insts.FLAT {
+		wf.execution().OutstandingScalarMemAccess--
+	}
+
+	cu.completeInstruction(wf, inst)
+}
+
+// completeDelayedVectorReturns releases load results whose return path has
+// reached its result-ready time. The countdown is part of the VMEM result path,
+// not a scheduler wakeup.
+func (cu *ComputeUnit) completeDelayedVectorReturns() bool {
+	now := cu.CurrentTime()
+	pending := cu.comp.State.VectorReturns
+
+	kept := pending[:0]
+	for _, ret := range pending {
+		if ret.At > now {
+			kept = append(kept, ret)
+			continue
+		}
+
+		cu.releaseVectorResult(cu.wave(ret.WF), ret.Inst)
+	}
+	cu.comp.State.VectorReturns = kept
+
+	return len(kept) != len(pending)
 }
 
 func (cu *ComputeUnit) handleVectorDataStoreRsp(

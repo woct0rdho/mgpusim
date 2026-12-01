@@ -10,7 +10,7 @@ import (
 // conservative drain time when its mask is satisfied. They are not calibration
 // values.
 const (
-	waitCntDepCtrVaVdstLatency = 3
+	waitCntDepCtrVaVdstLatency = 8
 )
 
 // evalSWaitCntDepCtr handles the RDNA3.5 dependency-counter wait. A wait that
