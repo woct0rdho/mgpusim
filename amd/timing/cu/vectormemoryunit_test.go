@@ -107,6 +107,33 @@ var _ = Describe("Vector Memory Unit", func() {
 		Expect(vecMemUnit.state().Instructions).To(Equal(uint64(0)))
 	})
 
+	It("should not charge LGKMCNT for SEG=GLOBAL", func() {
+		kernelWave := kernels.NewWavefront(testIDs.NewID())
+		wave := newTestRawWave(kernelWave)
+		inst := testInst(testIDs.NewID(), insts.NewInst())
+		inst.Format = insts.FormatTable[insts.FLAT]
+		inst.Segment = 2
+		inst.Opcode = 20
+		inst.Dst = insts.NewVRegOperand(0, 0, 1)
+		wave.setTestInst(inst)
+
+		transactions := make([]VectorMemAccessInfo, 4)
+		for i := 0; i < 4; i++ {
+			read := messaging.Msg{ID: testIDs.NewID(), Payload: memprotocol.ReadReq{Address: 0x100,
+				AccessByteSize: 4}}
+			transactions[i].Read = read
+		}
+		coalescer.toReturn = transactions
+
+		registerTestWave(cu, wave)
+		vecMemUnit.state().InstructionsOutput.Push(vectorMemInst{Handle: handleOf(wave)})
+		vecMemUnit.state().Instructions = 1
+
+		Expect(vecMemUnit.instToTransaction()).To(BeTrue())
+		Expect(wave.execution().OutstandingVectorMemAccess).To(Equal(1))
+		Expect(wave.execution().OutstandingScalarMemAccess).To(Equal(0))
+	})
+
 	It("should run flat_store_dword", func() {
 		kernelWave := kernels.NewWavefront(testIDs.NewID())
 		wave := newTestRawWave(kernelWave)

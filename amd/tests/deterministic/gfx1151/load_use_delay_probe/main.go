@@ -157,15 +157,21 @@ func parseConsumerMode(raw string) consumerMode {
 	}
 }
 
-func kernelNameForConsumer(mode consumerMode) string {
+func kernelNameForConsumer(
+	mode consumerMode, preUseFillerOps, postUseFillerOps uint32,
+) string {
+	var name string
 	switch mode {
 	case consumerDependent:
-		return "load_use_delay_probe_dependent_kernel"
+		name = "dependent"
 	case consumerIndependent:
-		return "load_use_delay_probe_independent_kernel"
+		name = "independent"
 	default:
 		panic("unsupported consumer mode")
 	}
+
+	return fmt.Sprintf("load_use_delay_probe_%s_p%d_q%d_kernel",
+		name, preUseFillerOps, postUseFillerOps)
 }
 
 func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
@@ -268,7 +274,8 @@ func (b *Benchmark) loadProgram() {
 					"load_use_delay_probe_burst%d_kernel", b.burstLoads)
 			}
 		} else {
-			kernelName = kernelNameForConsumer(b.consumer)
+			kernelName = kernelNameForConsumer(b.consumer,
+				uint32(*preUseFillerOpsFlag), uint32(*postUseFillerOpsFlag))
 		}
 	}
 	b.hsaco = harness.LoadKernelCodeObject(*hsacoPathFlag, *fatbinObjectFlag, kernelName, 0)

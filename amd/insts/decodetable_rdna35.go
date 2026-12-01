@@ -77,6 +77,8 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"s_barrier", 61, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 
 	// SOPK instructions
+	d.addInstType(&InstType{"s_movk_i32", 0, FormatTable[SOPK], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_cmovk_i32", 2, FormatTable[SOPK], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cmpk_eq_i32", 3, FormatTable[SOPK], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cmpk_lg_i32", 4, FormatTable[SOPK], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cmpk_gt_i32", 5, FormatTable[SOPK], 0, ExeUnitScalar, 32, 32, 32, 0, 0})

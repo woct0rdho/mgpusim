@@ -1,6 +1,6 @@
 # gfx1151 Timing-Model Evidence and Source Map
 
-This document records the hardware evidence, observability, and methodology behind the gfx1151 timing-model plan in [plan.md](plan.md) and [timing-infrastructure.md](timing-infrastructure.md). It separates what hardware tools already observe well from what the model must represent, and it explains why the gfx942/MI300X timing values cannot be ported.
+This document records the hardware evidence, observability, and methodology behind the gfx1151 timing-model plan in `plan.md` and `timing-infrastructure.md`. It separates what hardware tools already observe well from what the model must represent, and it explains why the gfx942/MI300X timing values cannot be ported.
 
 ## Purpose: why build a model when rocprof knows gfx1151
 
@@ -32,7 +32,7 @@ AMD's GPU specifications table and the RDNA 3.5 ISA give the following gfx1151 v
 | VGPR file | 768 KiB per WGP, 1536 VGPRs per lane, 49,152 lane-dwords per SIMD. Allocation blocks of 24 for wave32 | AMD GPU specifications. RDNA 3.5 ISA |
 | SGPR file | 32 KiB per WGP (6,784 modeled words) | AMD GPU specifications |
 | LDS | 128 KiB per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions, each partition serving a pair of SIMD32s. Each bank is a 512x32-bit two-port 1R/1W RAM | RDNA 3.5 ISA sections 1.2.2.1 and 12 |
-| L0 vector | 32 KiB | AMD GPU specifications |
+| L0 vector | 32 KiB per CU (two per WGP) | AMD GPU specifications. RDNA 3.5 ISA |
 | L0 scalar | 16 KiB | AMD GPU specifications |
 | L0 instruction | 32 KiB | AMD GPU specifications |
 | Graphics L1 (GL1) | 256 KiB per shader array | AMD GPU specifications. Chips and Cheese |
@@ -45,7 +45,7 @@ AMD's GPU specifications table and the RDNA 3.5 ISA give the following gfx1151 v
 
 RDNA 3.5 keeps the RDNA 3 SIMD. AMD's Strix Point material lists the changes outside the execution core: texture sampler rate, point-sampling acceleration, interpolation and comparison rate doubling, raster sub-batching, LPDDR5-aware memory management, and compression. Execution-core microbenchmarks measured on gfx1100 therefore transfer to gfx1151. Memory-subsystem measurements do not.
 
-Current model gap: the gfx1151 platform in this repository uses a 2 MiB L2, 16 memory banks, 128-byte lines, and an ideal 100-cycle DRAM with no MALL. It has no explicit 256 KiB GL1, uses a 32 KiB/20-cycle WGP L1V placeholder, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. These are scaffolding values, not hardware calibration.
+Current model gaps relative to this hardware table are tracked in `timing-infrastructure.md`.
 
 ## What rocprof/RGP/ATT provide and what they do not
 
@@ -98,8 +98,8 @@ The attention assembly-generator plan provides the following gfx1151 measurement
 
 | Behavior | FeatherAttn measurement | Implication for the timing model |
 |---|---|---|
-| VMEM issue port | About 4-5 cycles per `global_load_b128` per CU, flat from 1 to 8 waves. Two interleaved VALU ops add about 0.16 ns. The initial load-use gate now matches 1/2/4-wave sequential-load slopes within 2.25% | Model an explicit per-CU VMEM issue port. 8-wave high-depth cells are diagnostic until it exists |
-| Per-wave in-flight VMEM tracker | Knee at about 6-8 loads per wave in attention-shaped staging. The new burst, consumer-isolation, and partial-`vmcnt` probes overlap up to 16 loads without a hard knee. The no-consumer control shows the model overpredicts scalar/special issue under two waves per SIMD | Use partial `vmcnt` waits and mixed traffic to locate the knee. Model the per-wave limit and counted waits. Do not reuse MI300X's 13 |
+| VMEM issue port | About 4-5 cycles per `global_load_b128` per CU, flat from 1 to 8 waves (`~30.1` cycles/load at 8 waves on one WGP = `~3.76` WGP cycles/load across two CUs). Two interleaved VALU ops add about 0.16 ns | Model two explicit per-CU VMEM issue ports (`~4` cycles/load/CU) with 1-cycle wave issue into the port (`load-use-delay-probe.md`) |
+| Per-wave in-flight VMEM tracker | Knee at about 6-8 loads per wave in attention-shaped staging. Pure single-WGP burst and partial-`vmcnt` sweeps overlap through 16 loads without a hard single-wave stall | Measure burst depth through 32/64 loads and mixed traffic (`load-use-delay-probe.md`). Model the per-wave limit and counted waits. Do not reuse MI300X's 13 |
 | WMMA/VALU co-issue | The register probes and ATT separate C-reuse, distinct-operand VGPR reads, VALU co-issue, and the eight-entry post-issue credit FIFO (`wmma-dualwave-scheduler.md`). All 54 steady-state cells pass within 2.02% on `SQ_BUSY_CYCLES` (`<=1.06%` on Study 1 and D-to-A/B, `<=2.02%` across the 1- and 4-wave `K=0..32` VALU/VOPD sweep) | Validate LDS-fed WMMA fragment bandwidth and VOPD same-bank VGPR conflicts in their dedicated probes before transferring register-only throughput to GEMM/attention |
 | LDS fragment access | 1 KB read per WMMA for 512 B of data because lanes 16-31 duplicate lanes 0-15. Duplicate lanes are not merged. 234 GB/s at good pitch, 46 GB/s at 16 B-misaligned or >=256 B power-of-two pitches | Model fragment access shape, lane duplication, pitch, CU versus WGP mode, and the two 32-bank halves, not only bank conflicts |
 | Staging load waves | Four load-issuing waves are optimal for attention-shaped staging, with no cliff beyond four | The synthetic more-than-four-load-wave cliff is probe-specific. Treat the shared completion queue as a mechanism to test per shape, not a global threshold |
@@ -123,7 +123,7 @@ The priority consequence is explicit: before attention, the model must close the
 | VMEM issue and tracker | One load per CU per quad-cycle in the gfx942 study. Per-wave knee about 13 `dwordx4` | VMEM port and per-wave tracker measured separately | Model a per-CU VMEM port and per-wave tracker. Do not reuse gfx942 queue depths or a load-only threshold |
 | Matrix | MFMA 32x32x8 and related, AGPR file | WMMA 16x16x16, VGPR operands, WMMA runs on VALU with a wave-dependent issue interval and VALU co-issue | MFMA timing and occupancy are irrelevant. WMMA needs a wave-count-dependent issue model |
 | LDS | 64 KiB/CU, wave64 phases, upstream 44-cycle return estimate | 128 KiB/WGP, 64 banks in 2x32 partitions, CU/WGP modes, wave32. Fragment reads duplicate lanes and are pitch-sensitive | Capacity, bank service, phase groups, transport, fragment shape, and allocation differ |
-| Caches | 256 MiB MALL, 32 MiB L2 total (4 MiB/XCD), HBM3 | 32 MiB MALL, 2 MiB L2, 256 KiB L1/SA, 32 KiB L0V/WGP | MALL/L2 capacity and hit behavior differ by roughly an order of magnitude |
+| Caches | 256 MiB MALL, 32 MiB L2 total (4 MiB/XCD), HBM3 | 32 MiB MALL, 2 MiB L2, 256 KiB L1/SA, 32 KiB L0V/CU (64 KiB/WGP) | MALL/L2 capacity and hit behavior differ by roughly an order of magnitude |
 | DRAM | 192 GiB HBM3, ~5.3 TB/s, fixed DRAM clock | 256-bit LPDDR5X-8000, shared with CPU, much lower bandwidth | gfx942 DRAM latency/bandwidth values are unusable |
 | Memory mapping | Discrete VRAM, page migration, xGMI/PCIe | GPUVM/GTT unified system memory, CS probes for CPU coherency | Page migration/HBM models do not apply. CPU contention and coherence traffic must be modeled |
 | Memory ordering | vmcnt/lgkmcnt/expcnt. No cross-wave coupling modeled | vmcnt/vscnt/lgkmcnt/expcnt with in-order cross-wave retirement through a shared queue (removed in RDNA 4) | Needs a shared, in-order VMEM completion queue with per-wave tagging in front of the wait counters. The MI300X CU has no such object |

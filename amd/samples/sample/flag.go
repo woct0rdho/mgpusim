@@ -38,6 +38,9 @@ instrumented dispatches: cold instruction caches, the kernel's code dropped
 from the L2s, empty TLBs, and a late first instruction read. Without it a
 kernel keeps the cache and TLB contents of the kernels before it, as kernels
 do that are timed by a kernel trace alone.`)
+var gfx1151InstBlockFetchFlag = flag.Bool("gfx1151-inst-block-fetch", false,
+	"Enable RDNA 3.5 block instruction fetch and L0I prefetch on gfx1151.")
+
 var waferMeshFlag = flag.String("wafer-mesh", "5x5",
 	`Mesh shape of a waferscale GPU as WIDTHxHEIGHT. The host takes the centre
 position, so a WxH mesh has W*H-1 GPU tiles (5x5: 24, 7x7: 48).`)
@@ -264,6 +267,7 @@ func (r *Config) parseSimulationFlags() {
 	r.ArchType, r.GPUType = resolveTarget(*archFlag, *gpuTypeFlag)
 	r.MI300XL2DirIssueWindow = *mi300xL2DirIssueWindow
 	r.MI300XProfilerPass = *mi300xProfilerPass
+	r.Gfx1151InstBlockFetch = *gfx1151InstBlockFetchFlag
 
 	width, height, err := parseMeshShape(*waferMeshFlag)
 	if err != nil {

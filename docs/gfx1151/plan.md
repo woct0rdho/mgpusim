@@ -25,16 +25,14 @@ The work proceeds in increasing levels of complexity.
 Use small kernels that isolate one hardware property at a time. Each probe must first be functionally correct on both hardware and the emulator. Hardware measurements then become calibration targets for the timing model.
 
 Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
-- `placement-probe.md`: The 4/8-wave and CU/WGP matrix is complete and is the placement regression baseline.
-- `wmma-dualwave-scheduler.md`: WMMA baseline. All 54 steady-state cells (16 base, 10 Study 1, and 28 Study 2 VALU/VOPD ratio cells across `K=0..32` at 1 and 4 waves/SIMD) pass `compare_pmc.py`: deterministic instruction and wave deltas are exact, `SQ_BUSY_CYCLES` slopes are within 2.02% across all 54 cells (`SQ_WAVE_CYCLES` within 3.17%, 53/54 within 2.59%), total Stage-1 + Stage-2 ALU wait matches hardware within 3.06%, and fetch wait is 5.0 versus 4.9-5.4 cycles across loops up to three 128 B lines.
-- `load-use-delay-probe.md`: global load completion. The initial 9-cell 1/2/4-wave slope gate passes within 2.25%. Measured L2/MALL-resident `vmcnt` wait is ~366 cycles and `vdst` wait is 8. The model has a calibrated `VMemResultLatency` and the corrected `s_waitcnt_depctr` latency.
-  - The 8-wave high-depth cells are diagnostic until the shared return/port path is modeled.
-  - Two per-CU-half in-order VMEM return queues, SOPK wait decoding, a separate store counter, and a 32 KiB WGP L1V are now implemented. The queue alone does not remove the high-depth residual.
-  - Burst loads and partial `vmcnt` waits are implemented. They show no hard per-wave knee through 16 outstanding loads. The tail drains almost together.
-  - The model overpredicts high-depth overlap. Separate compile-time consumer kernels isolate the residual: with no consumer VALU, eight-wave/16-load is 30.1 hardware versus 62.8 model cycles/load. The error is dominated by scalar/special issue under two waves per SIMD, not VALU or VMEM capacity. The larger-L1 diagnostic and the cache bins follow. The first DRAM bin is measured at 790.3 hardware versus 631.3 model cycles/load. It is not gated yet.
-- `issue-scale-probe.md`: proposed scheduler issue diagnostic. It isolates SALU, special, branch, and VALU issue scaling at 1-8 waves. Run it before attributing the load/WMMA residual to VMEM.
-- `load-wmma-dualwave-scheduler.md`: overlap baseline. Extend with LDS-fed WMMA fragments, the per-CU VMEM issue port, barrier/de-phasing, priority, clause, and `s_sleep`/`s_wakeup` variants.
-- `overload-latch-probe.md`: diagnostic for phase-transition latching. Its synthetic load-only threshold did not reproduce in attention-shaped staging, so it is not a universal gate.
+- `placement-probe.md`: Complete 4/8-wave and CU/WGP placement matrix. Serves as the placement regression baseline.
+- `wmma-dualwave-scheduler.md`: Complete 54-cell register-only WMMA/VALU/VOPD steady-state baseline across `1` and `4` waves/SIMD (`SQ_BUSY_CYCLES` within `2.02%`, wait sum within `3.06%`). Must remain non-regressed across all subsequent timing changes. The `ScalarUnitCount = 2` experiment that shifted `ratio-k8-vop2-512` by `+4.91%` was reverted. 54/54 pass again.
+- `load-use-delay-probe.md`: Single-WGP global load request/return, `SEG=GLOBAL` wait-counter rules, independent VALU hiding, burst/partial `vmcnt(K)` drains, duplicate-load/compile-time-kernel/clause/LGKMCNT fixes, and a passing 9-cell slope gate (worst 1.46%). Cache-tier latencies and Wave-X/Y queue scope remain explicitly deferred.
+- `issue-scale-probe.md`: Register-and-front-end-only scheduler probe isolating two-CU-per-WGP SALU/Branch/SMEM scaling (`0x03` vs `0x05`, CU vs WGP mode), `s_clause` / `s_setprio` / `s_sleep` / `s_wakeup` arbitration, `s_waitcnt_depctr` (`va_sdst`, `va_vcc`, `sa_sdst`) forwarding latencies, and L0I sequential prefetch (`1-3` lines, `s_set_inst_prefetch_distance`) on `>512 B` loops.
+- `lds-fragment-probe.md`: Single-WGP register+LDS probe isolating the 128 KiB two-partition 64-bank LDS (`0x03` vs `0x05`, CU vs WGP mode), `ds_load`/`ds_store` `lgkmcnt` latency and bank conflicts, wave32 WMMA 16x16 fragment lane duplication (`0..15` == `16..31`) and row-pitch cliffs (`234 GB/s` vs `46 GB/s`), and `s_barrier` latency/skew.
+- `load-wmma-dualwave-scheduler.md`: Combined VMEM + LDS + WMMA overlap probe exercising active-load-wave scaling, global-to-VGPR-to-LDS-to-WMMA staging loops, and clause/priority/barrier/sleep-wakeup de-phasing once the isolated VMEM, scheduler, and LDS probes pass their gates.
+- `cache-hierarchy-bw-probe.md`: Multi-WGP (`grid-x = 1..20`) memory-hierarchy and bandwidth probe isolating pointer-chase latency across L0V/GL1/GL2/MALL/LPDDR5X with `GLC`/`SLC`/`DLC` hints, 10-WGP-shared 256 KiB GL1 contention, `s_waitcnt_vscnt` store acknowledgement, 128 B line / 32 B sector coalescing, and 256 GB/s LPDDR5X saturation.
+- `overload-latch-probe.md`: Diagnostic for phase-transition latching. Its synthetic load-only threshold did not reproduce in attention-shaped staging, so it is not a universal gate.
 
 Profiler limitations and trustworthy measurements for the load/WMMA work are tracked in `profiler-tooling-issues.md`.
 
@@ -67,11 +65,11 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
   - wave32 native. wave64 runs as two wave32 passes. 16 resident wave slots per SIMD
   - 768 KiB VGPR file per WGP (49,152 lane-dwords per SIMD, 1536 VGPRs per lane), 32 KiB SGPR file per WGP
   - 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair)
-  - 32 KiB L0 vector, 16 KiB L0 scalar, 32 KiB L0 instruction, 256 KiB GL1 per shader array, 2 MiB GL2, 32 MiB MALL
+  - 32 KiB L0 vector per CU (two per WGP), 16 KiB L0 scalar per WGP, 32 KiB L0 instruction per WGP, 256 KiB GL1 per shader array (shared by 10 WGPs), 2 MiB GL2, 32 MiB MALL
   - 256-bit LPDDR5X-8000, shared with the CPU
-  - WMMA runs on the per-SIMD matrix/VALU hardware (32 dot2 passes per wave32 FP16/BF16 WMMA). ATT shows one-cycle issue into a ~4-entry per-SIMD post-issue FIFO, ~32.8-33.6 aggregate cycles per WMMA from eight down to one wave per SIMD, C-reuse forwarding for adjacent same-accumulator WMMAs, and a five-cycle ordinary VALU result latency. Independent-accumulator and VALU/VOPD co-execution behavior are still being calibrated.
+  - WMMA runs on the per-SIMD matrix/VALU hardware (32 dot2 passes per wave32 FP16/BF16 WMMA). ATT and `wmma-dualwave-scheduler.md` establish one-cycle issue into an eight-credit per-SIMD post-issue FIFO, ~33.33 aggregate cycles per WMMA, C-reuse forwarding for adjacent same-accumulator WMMAs, a 35-cycle non-C-reuse result latency, and +1 cycle on the next WMMA admission per interleaved VALU/VOPD instruction.
 - Target frequency and power: 1.5 GHz base, 2.9 GHz boost. APU power modes and CPU/GPU sharing make clocks workload-dependent, so record clock/power telemetry or normalize to cycles.
-- Current model caveat: the timing platform represents the 20 WGPs as 20 one-CU shader arrays. It currently uses a 2 MiB L2 with 128 B lines but an ideal 100-cycle DRAM, no MALL, no explicit 256 KiB GL1, a 32 KiB/20-cycle L1V for the logical WGP, no per-CU VMEM issue port or per-wave in-flight tracker, and no scoreboard, block-fetch, prefetch, or issue configuration for gfx1151. Those values are placeholders, not hardware calibration.
+- Current model caveat: see `timing-infrastructure.md` for the current logical-WGP scaffold and the remaining per-CU, LDS-partition, and cache-hierarchy placeholders.
 - Primary FP16 milestone source:
   - `~/feather-ops/csrc/hip_kernel_fp16.cu`
 - Initial mixed-precision extension:
@@ -91,9 +89,7 @@ Build the model in this order:
 - Model interaction: compute-load overlap, WMMA/load overlap, fetch pressure, barriers, wave lifetime, and clock/power state. Compute-load overlap includes the shared, in-order VMEM completion queue across waves that RDNA 3.5 inherited from RDNA 3 (RDNA 4 removed it): a wave's `s_waitcnt vmcnt` waits behind earlier requests of other waves. Treat the completion queue as a mechanism to test per shape rather than a global threshold.
 - Validate on held-out Feather and microkernel matrices. A total-time match with wrong counters is not a pass.
 
-Attention-shaped evidence shifts the priority toward the VMEM port and per-wave tracker, LDS fragment access shape, and WMMA/VALU wave scaling. `IssueRotation` should stay off for gfx1151. The logical WGP model now has two scalar issue pipelines, but still one branch unit and one VMEM transaction/return path. The remaining per-CU issue and memory paths must be separated before interpreting two-wave-per-SIMD results. These become gating items for the matmul milestone and prerequisites for attention.
-
-The current platform is a scaffold: it uses a 2 MB L2, an ideal 100-cycle DRAM with no MALL, no explicit 256 KB per-shader-array GL1, a default 16 KB/20-cycle L1V, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151. Those structural gaps dominate compute-load overlap and must be fixed before parameter fitting.
+Attention-shaped evidence prioritizes separating the two CUs inside each logical WGP (per-CU VMEM ports and 32 KiB L0V caches, two-CU SALU/Branch/SMEM units, and two 32-bank LDS partitions) before interpreting multi-wave overlap, while keeping `IssueRotation` off for gfx1151. These mechanisms are gated in the Phase 1 probe order above before advancing to the matmul and attention milestones.
 
 ## Overall Progress
 
@@ -142,9 +138,7 @@ Functional correctness is now the regression baseline. Timing changes must not w
 - Added wave32 EXEC masking, scratch allocation and execution, narrow-load writeback, and wide buffer-access coalescing.
 - Added wavefront-state, front-end, and scheduler-population diagnostics plus a recorded per-CU specification.
 - Dropped the branch's probe-fitted VMEM, peer-wave, and load-use constants. They pinned mechanisms that the upstream timing model replaced.
-- The current gfx1151 platform remains a structural scaffold, not a calibrated model. It does not yet model MALL or coherent stations, the 256 KiB per-shader-array GL1, the 32 KiB L0 vector, MSHR and queue occupancy, GCEA/SARB arbitration, or CPU coherency probes. It also leaves the L1V at a 32 KiB/20-cycle WGP placeholder and the DRAM at an ideal 100-cycle latency, and does not enable the register scoreboard, block fetch, prefetch, issue rotation, or issue overlap for gfx1151.
-
-The implemented mechanisms and their calibration boundary are described in `timing-infrastructure.md`. These mechanisms provide a calibration framework, but they do not yet establish precise cycle accuracy. Precise timing calibration remains a separate task.
+- The implemented mechanisms, enabled scoreboard/WMMA paths, and remaining structural placeholders are detailed in `timing-infrastructure.md`.
 
 ### Hardware observability on gfx1151
 
@@ -216,10 +210,8 @@ It records raw SQLite metrics plus wavefront-state, front-end, scheduler-populat
 ## Roadmap
 
 - Build the observability and counter-parity harness first. Record rocprof PMCs, ATT traces, RGP captures, UMR wave dumps, clock/power telemetry, and fabric `DATA_BW` counters. Make the simulator emit counters with the same semantics and compare them on isolated microkernels.
-- Replace the remaining gfx1151 placeholders with structural models: the 256 KiB GL1 and 32 KiB L0V hierarchy, MALL and coherent stations, GCEA/SARB and LPDDR5X, MSHRs and queues, cache policies, CPU coherency probes, per-CU VMEM issue port, per-wave in-flight tracker, LDS fragment access shape, and barrier/de-phasing.
-- Add the missing execution mechanisms: register scoreboard for gfx1151, block fetch and prefetch, issue arbitration and VOPD dual issue (with `IssueRotation` off for gfx1151), VOPD operand-bank constraints, two-partition LDS, wave-count-dependent WMMA/VALU issue, priority, clause, and `s_sleep`/`s_wakeup`.
-- Preserve the functional baseline. Keep all Feather hardware matrices and all microkernel correctness matrices passing as the instruction and timing models evolve.
-- Resume microkernel timing calibration only after the structural skeleton and counter parity are in place. Prioritize the attention-driven probes: VMEM issue port and per-wave tracker, WMMA/VALU wave scaling, LDS-fed fragment bandwidth, and barrier/de-phasing. Then follow placement/residency, isolated WMMA, load-use and VMEM readiness, and combined load/WMMA overlap. Treat overload-latch as a diagnostic.
+- Replace the remaining gfx1151 placeholders with structural models in the Phase 1 probe order: per-CU VMEM ports and 32 KiB/CU L0V caches plus per-wave/shared-queue VMEM completion (`load-use-delay-probe.md`), two-CU SALU/Branch/SMEM scaling, `depctr` forwarding, clauses/priority/sleep-wakeup, and L0I prefetch (`issue-scale-probe.md`), the two-partition 64-bank LDS, WMMA fragment lane duplication/pitch, and barriers (`lds-fragment-probe.md`), combined VMEM+LDS+WMMA staging overlap (`load-wmma-dualwave-scheduler.md`), and multi-WGP 256 KiB GL1, 2 MiB GL2, 32 MiB MALL, GCEA/SARB, and LPDDR5X bandwidth (`cache-hierarchy-bw-probe.md`).
+- Preserve the functional and calibrated-microkernel baselines. Keep all Feather hardware matrices, microkernel correctness matrices, and previously passed timing gates (`placement-probe.md`, `wmma-dualwave-scheduler.md`, and each newly closed probe) passing as the model evolves.
 - Complete the FP16 matrix multiplication milestone with counter-level agreement. Before attention, close the LDS-fed WMMA, VMEM port/tracker, WMMA/VALU scaling, barrier/de-phasing, and L2/MALL/LLC gates.
 - Add the attention/multi-matmul milestone after the external matmul milestone: FeatherAttn bf16 D128 forward and then more complicated kernels. Validate the gated mechanisms with counters and ATT traces as well as total time.
 - Validate optimization decisions. Use the model to predict the direction and approximate magnitude of real kernel changes, then confirm those predictions on hardware and in ATT/RGP traces.

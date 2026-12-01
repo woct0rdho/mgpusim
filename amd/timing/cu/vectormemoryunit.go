@@ -319,7 +319,7 @@ func (u *VectorMemoryUnit) executeVectorLoad(
 	u.cu.assignVectorReturnSeq(wave.InstID(), vmemReturnPartition(wave.execution().SIMDID))
 
 	wave.execution().OutstandingVectorMemAccess++
-	if wave.Inst().FormatType == insts.FLAT {
+	if flatUsesLGKMCnt(wave.Inst()) {
 		wave.execution().OutstandingScalarMemAccess++
 	}
 
@@ -378,7 +378,7 @@ func (u *VectorMemoryUnit) executeVectorStore(
 
 	wave.execution().OutstandingVectorMemAccess++
 	wave.execution().OutstandingVectorMemStore++
-	if wave.Inst().FormatType == insts.FLAT {
+	if flatUsesLGKMCnt(wave.Inst()) {
 		wave.execution().OutstandingScalarMemAccess++
 	}
 
