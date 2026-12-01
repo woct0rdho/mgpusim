@@ -1089,38 +1089,68 @@ __device__ __forceinline__ uint32_t waitBurstVmcnt(uint32_t& waitCycles)
     BURST_KEEP_VALUE(13), BURST_KEEP_VALUE(14), BURST_KEEP_VALUE(15) :: \
     "memory")
 
-#define BURST_FINAL_ASM_1() asm volatile("s_waitcnt vmcnt(0)" : \
-    BURST_KEEP_VALUE(0) :: "memory")
-#define BURST_FINAL_ASM_2() asm volatile("s_waitcnt vmcnt(0)" : \
-    BURST_KEEP_VALUE(0), BURST_KEEP_VALUE(1) :: "memory")
-#define BURST_FINAL_ASM_4() asm volatile("s_waitcnt vmcnt(0)" : \
+#define BURST_BIND_ASM_1(dep) asm volatile("" : BURST_KEEP_VALUE(0) : "s"(dep) : "memory")
+#define BURST_BIND_ASM_2(dep) asm volatile("" : BURST_KEEP_VALUE(0), \
+    BURST_KEEP_VALUE(1) : "s"(dep) : "memory")
+#define BURST_BIND_ASM_4(dep) asm volatile("" : BURST_KEEP_VALUE(0), \
+    BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), BURST_KEEP_VALUE(3) : \
+    "s"(dep) : "memory")
+#define BURST_BIND_ASM_8(dep) asm volatile("" : BURST_KEEP_VALUE(0), \
+    BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), BURST_KEEP_VALUE(3), \
+    BURST_KEEP_VALUE(4), BURST_KEEP_VALUE(5), BURST_KEEP_VALUE(6), \
+    BURST_KEEP_VALUE(7) : "s"(dep) : "memory")
+#define BURST_BIND_ASM_16(dep) asm volatile("" : BURST_KEEP_VALUE(0), \
+    BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), BURST_KEEP_VALUE(3), \
+    BURST_KEEP_VALUE(4), BURST_KEEP_VALUE(5), BURST_KEEP_VALUE(6), \
+    BURST_KEEP_VALUE(7), BURST_KEEP_VALUE(8), BURST_KEEP_VALUE(9), \
+    BURST_KEEP_VALUE(10), BURST_KEEP_VALUE(11), BURST_KEEP_VALUE(12), \
+    BURST_KEEP_VALUE(13), BURST_KEEP_VALUE(14), BURST_KEEP_VALUE(15) : \
+    "s"(dep) : "memory")
+
+#define BURST_FINAL_ASM_1(dep) asm volatile("s_waitcnt vmcnt(0)" : \
+    BURST_KEEP_VALUE(0) : "s"(dep) : "memory")
+#define BURST_FINAL_ASM_2(dep) asm volatile("s_waitcnt vmcnt(0)" : \
+    BURST_KEEP_VALUE(0), BURST_KEEP_VALUE(1) : "s"(dep) : "memory")
+#define BURST_FINAL_ASM_4(dep) asm volatile("s_waitcnt vmcnt(0)" : \
     BURST_KEEP_VALUE(0), BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), \
-    BURST_KEEP_VALUE(3) :: "memory")
-#define BURST_FINAL_ASM_8() asm volatile("s_waitcnt vmcnt(0)" : \
+    BURST_KEEP_VALUE(3) : "s"(dep) : "memory")
+#define BURST_FINAL_ASM_8(dep) asm volatile("s_waitcnt vmcnt(0)" : \
     BURST_KEEP_VALUE(0), BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), \
     BURST_KEEP_VALUE(3), BURST_KEEP_VALUE(4), BURST_KEEP_VALUE(5), \
-    BURST_KEEP_VALUE(6), BURST_KEEP_VALUE(7) :: "memory")
-#define BURST_FINAL_ASM_16() asm volatile("s_waitcnt vmcnt(0)" : \
+    BURST_KEEP_VALUE(6), BURST_KEEP_VALUE(7) : "s"(dep) : "memory")
+#define BURST_FINAL_ASM_16(dep) asm volatile("s_waitcnt vmcnt(0)" : \
     BURST_KEEP_VALUE(0), BURST_KEEP_VALUE(1), BURST_KEEP_VALUE(2), \
     BURST_KEEP_VALUE(3), BURST_KEEP_VALUE(4), BURST_KEEP_VALUE(5), \
     BURST_KEEP_VALUE(6), BURST_KEEP_VALUE(7), BURST_KEEP_VALUE(8), \
     BURST_KEEP_VALUE(9), BURST_KEEP_VALUE(10), BURST_KEEP_VALUE(11), \
     BURST_KEEP_VALUE(12), BURST_KEEP_VALUE(13), BURST_KEEP_VALUE(14), \
-    BURST_KEEP_VALUE(15) :: "memory")
+    BURST_KEEP_VALUE(15) : "s"(dep) : "memory")
 
-template <uint32_t N>
-__device__ __forceinline__ void finalBurstWait(uint4 (&values)[N])
+template <uint32_t N, uint32_t Keep>
+__device__ __forceinline__ void finalBurstWait(uint4 (&values)[N], uint32_t dep)
 {
-    if constexpr (N == 1) {
-        BURST_FINAL_ASM_1();
+    if constexpr (Keep == 0) {
+        if constexpr (N == 1) {
+            BURST_BIND_ASM_1(dep);
+        } else if constexpr (N == 2) {
+            BURST_BIND_ASM_2(dep);
+        } else if constexpr (N == 4) {
+            BURST_BIND_ASM_4(dep);
+        } else if constexpr (N == 8) {
+            BURST_BIND_ASM_8(dep);
+        } else if constexpr (N == 16) {
+            BURST_BIND_ASM_16(dep);
+        }
+    } else if constexpr (N == 1) {
+        BURST_FINAL_ASM_1(dep);
     } else if constexpr (N == 2) {
-        BURST_FINAL_ASM_2();
+        BURST_FINAL_ASM_2(dep);
     } else if constexpr (N == 4) {
-        BURST_FINAL_ASM_4();
+        BURST_FINAL_ASM_4(dep);
     } else if constexpr (N == 8) {
-        BURST_FINAL_ASM_8();
+        BURST_FINAL_ASM_8(dep);
     } else if constexpr (N == 16) {
-        BURST_FINAL_ASM_16();
+        BURST_FINAL_ASM_16(dep);
     }
 }
 
@@ -1204,7 +1234,7 @@ __device__ __forceinline__ void runBurstProbe(
         // is the measured event; the final wait keeps the checksum valid. Use
         // the compiler intrinsic: an opaque inline-asm wait makes LLVM's
         // waitcnt pass insert one vmcnt wait before each values[i] read.
-        finalBurstWait(values);
+        finalBurstWait<N, Keep>(values, partialWait);
 
         if constexpr (Consume == 1) {
             // Keep every load live without a VALU checksum. This isolates

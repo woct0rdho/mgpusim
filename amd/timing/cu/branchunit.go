@@ -105,8 +105,10 @@ func (u *BranchUnit) runWriteStage() bool {
 	u.cu.completeInstruction(wave, wave.InstID())
 
 	if !u.cu.comp.State.BranchTaken {
-		if u.cu.comp.Spec.InstBlockByteSize > 0 {
-			// Fetch continues in sequence, so the buffered instructions stay valid.
+		// RDNA 3.5 falls through without dropping the fetch window. The
+		// line-fetch path keeps the same behavior as block fetch.
+		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 ||
+			u.cu.comp.Spec.InstBlockByteSize > 0 {
 			u.setReadyAtNextPC(wave)
 		} else {
 			wave.execution().InstBuffer = nil

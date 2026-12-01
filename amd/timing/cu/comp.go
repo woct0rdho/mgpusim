@@ -36,6 +36,11 @@ const (
 
 	// VectorMemPortName sends vector memory reads/writes (v4: ToVectorMem).
 	VectorMemPortName = "VectorMem"
+
+	// VectorMemExtraPortName is the second physical-CU vector issue port on a
+	// gfx1151 WGP. It is bound only when the platform splits vector memory by
+	// CU half (SIMD 0/2 and SIMD 1/3).
+	VectorMemExtraPortName = "VectorMemExtra[0]"
 )
 
 // numWfPools is the number of wavefront pools in a compute unit. The v4
@@ -72,8 +77,13 @@ type Spec struct {
 	// consume a barrier resource.
 	SingleWaveWGBypassBarrier bool `json:"single_wave_wg_bypass_barrier"`
 
-	// VectorMemModules selects the destination for vector memory requests.
+	// VectorMemModules selects the destination for vector memory requests
+	// issued by physical CU 0 (SIMD 0/2 on gfx1151).
 	VectorMemModules mem.AddressMapper `json:"vector_mem_modules"`
+
+	// VectorMemModules1 is the destination for physical CU 1 (SIMD 1/3).
+	// Empty means one shared vector path.
+	VectorMemModules1 mem.AddressMapper `json:"vector_mem_modules1"`
 	// InstMem and ScalarMem are fixed request destinations, supplied before Build.
 	InstMem   messaging.RemotePort `json:"inst_mem"`
 	ScalarMem messaging.RemotePort `json:"scalar_mem"`
@@ -303,6 +313,9 @@ type Ports struct {
 	InstPrefetch []messaging.Port `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 	ScalarMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 	VectorMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
+	// VectorMemExtra holds the second physical-CU vector port when the
+	// platform splits vector memory by CU half.
+	VectorMemExtra []messaging.Port `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 }
 type Middlewares struct {
 	CU *cuMiddleware
@@ -335,6 +348,19 @@ func (m *cuMiddleware) Handle(timing.Event) bool { return m.cu.Tick() }
 func (m *Middlewares) Initialize(c *Comp) {
 	if err := c.Spec.VectorMemModules.Validate(); err != nil {
 		panic("cu: VectorMemModules: " + err.Error())
+	}
+	hasExtraModules := len(c.Spec.VectorMemModules1.Destinations) > 0
+	if hasExtraModules {
+		if err := c.Spec.VectorMemModules1.Validate(); err != nil {
+			panic("cu: VectorMemModules1: " + err.Error())
+		}
+	}
+	if len(c.Ports.VectorMemExtra) != 0 && !hasExtraModules {
+		panic("cu: VectorMemExtra requires VectorMemModules1")
+	}
+	if hasExtraModules && len(c.Ports.VectorMemExtra) != 1 {
+		panic(fmt.Sprintf("cu: %s has %d extra vector ports; it needs one",
+			c.Name(), len(c.Ports.VectorMemExtra)))
 	}
 	wantPrefetchPorts := 0
 	if c.Spec.InstPrefetchLines > 0 {

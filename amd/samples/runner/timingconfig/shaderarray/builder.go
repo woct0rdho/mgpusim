@@ -78,6 +78,10 @@ type Builder struct {
 	cuMemPipelineBufferSize   int
 	l1vCacheSize              uint64
 	l1vBankLatency            int
+	l1vPartitions             int
+	l1vMSHREntries            int
+	l1vMaxInFlight            int
+	l1vROBBufferSize          int
 	memPipelineBufferSize     int
 	maxCoalescingPenalty      int
 	registerScoreboard        bool
@@ -253,6 +257,31 @@ func (b Builder) WithL1VBankLatency(latency int) Builder {
 	return b
 }
 
+// WithL1VPartitions splits the vector cache path into n independent physical
+// CU partitions. gfx1151 uses two (SIMD 0/2 and SIMD 1/3).
+func (b Builder) WithL1VPartitions(n int) Builder {
+	b.l1vPartitions = n
+	return b
+}
+
+// WithL1VMSHREntries sets the L1V MSHR count per partition.
+func (b Builder) WithL1VMSHREntries(n int) Builder {
+	b.l1vMSHREntries = n
+	return b
+}
+
+// WithL1VMaxInFlight sets the L1V in-flight request limit per partition.
+func (b Builder) WithL1VMaxInFlight(n int) Builder {
+	b.l1vMaxInFlight = n
+	return b
+}
+
+// WithL1VROBBufferSize sets the L1V reorder-buffer depth per partition.
+func (b Builder) WithL1VROBBufferSize(n int) Builder {
+	b.l1vROBBufferSize = n
+	return b
+}
+
 // WithMemPipelineBufferSize sets the buffer size for memory pipeline
 // connections (CU→ROB→AT→L1V). Larger values allow more concurrent
 // memory transactions, improving throughput for bandwidth-limited workloads.
@@ -377,6 +406,14 @@ func (b *Builder) buildComponents() {
 	b.buildCUs()
 }
 
+func (b *Builder) l1vPartitionCount() int {
+	if b.l1vPartitions > 0 {
+		return b.l1vPartitions
+	}
+
+	return 1
+}
+
 func (b *Builder) connectComponents() {
 	b.connectVectorMem()
 	b.connectScalarMem()
@@ -384,25 +421,33 @@ func (b *Builder) connectComponents() {
 }
 
 func (b *Builder) connectVectorMem() {
-	for i := range b.numCUs {
+	partitions := b.l1vPartitionCount()
+	for i := 0; i < b.numCUs; i++ {
 		cuComp := b.sa.CUs[i]
-		robComp := b.sa.L1VROBs[i]
-		atComp := b.sa.L1VATs[i]
-		tlbComp := b.sa.L1VTLBs[i]
-		l1v := b.sa.L1VCaches[i]
+		for p := 0; p < partitions; p++ {
+			index := i*partitions + p
+			robComp := b.sa.L1VROBs[index]
+			atComp := b.sa.L1VATs[index]
+			tlbComp := b.sa.L1VTLBs[index]
+			l1v := b.sa.L1VCaches[index]
 
-		b.connectWithDirectConnection(
-			cuComp.Ports.VectorMem,
-			robComp.Ports.Top)
+			if p == 0 {
+				b.connectWithDirectConnection(
+					cuComp.Ports.VectorMem, robComp.Ports.Top)
+			} else {
+				b.connectWithDirectConnection(
+					cuComp.Ports.VectorMemExtra[p-1], robComp.Ports.Top)
+			}
 
-		b.connectWithDirectConnection(
-			robComp.Ports.Bottom, atComp.Ports.Top)
+			b.connectWithDirectConnection(
+				robComp.Ports.Bottom, atComp.Ports.Top)
 
-		b.connectWithDirectConnection(
-			atComp.Ports.Translation, tlbComp.Ports.Top)
+			b.connectWithDirectConnection(
+				atComp.Ports.Translation, tlbComp.Ports.Top)
 
-		b.connectWithDirectConnection(
-			l1v.Ports.Top, atComp.Ports.Bottom)
+			b.connectWithDirectConnection(
+				l1v.Ports.Top, atComp.Ports.Bottom)
+		}
 	}
 }
 
@@ -546,10 +591,19 @@ func (b *Builder) buildCUs() {
 	}
 	spec.ScalarMem = b.sa.L1SROB.Ports.Top.AsRemote()
 
+	partitions := b.l1vPartitionCount()
 	for i := 0; i < b.numCUs; i++ {
 		cuName := fmt.Sprintf("%s.CU[%d]", b.name, i)
 
-		spec.VectorMemModules = mem.AddressMapper{Destinations: []messaging.RemotePort{b.sa.L1VROBs[i].Ports.Top.AsRemote()}}
+		cuSpec := spec
+		primaryROB := b.sa.L1VROBs[i*partitions].Ports.Top.AsRemote()
+		cuSpec.VectorMemModules = mem.AddressMapper{
+			Destinations: []messaging.RemotePort{primaryROB}}
+		if partitions > 1 {
+			extraROB := b.sa.L1VROBs[i*partitions+1].Ports.Top.AsRemote()
+			cuSpec.VectorMemModules1 = mem.AddressMapper{
+				Destinations: []messaging.RemotePort{extraROB}}
+		}
 		resources := cu.Resources{Sampler: b.sampler}
 		if b.aluBuilder != nil {
 			resources.ALU = b.aluBuilder()
@@ -560,7 +614,7 @@ func (b *Builder) buildCUs() {
 
 		computeUnit := cu.MakeBuilder().
 			WithSimulation(b.simulation).
-			WithSpec(spec).
+			WithSpec(cuSpec).
 			WithResources(resources).
 			Build(cuName)
 
@@ -571,6 +625,9 @@ func (b *Builder) buildCUs() {
 		}
 		b.buildPort(computeUnit, cu.ScalarMemPortName, cuScalarMemBufSize)
 		b.buildPort(computeUnit, cu.VectorMemPortName, cuVectorMemBufSize)
+		if partitions > 1 {
+			b.buildPort(computeUnit, cu.VectorMemExtraPortName, cuVectorMemBufSize)
+		}
 
 		b.sa.CUs = append(b.sa.CUs, computeUnit)
 	}
@@ -599,9 +656,13 @@ func (b *Builder) buildROB(
 }
 
 func (b *Builder) buildL1VReorderBuffers() {
-	for i := 0; i < b.numCUs; i++ {
+	bufferSize := 512
+	if b.l1vROBBufferSize > 0 {
+		bufferSize = b.l1vROBBufferSize
+	}
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VROB[%d]", b.name, i)
-		robComp := b.buildROB(name, 512, 32,
+		robComp := b.buildROB(name, bufferSize, 32,
 			b.sa.L1VATs[i].Ports.Top.AsRemote())
 		b.sa.L1VROBs = append(b.sa.L1VROBs, robComp)
 	}
@@ -633,7 +694,7 @@ func (b *Builder) buildAT(
 }
 
 func (b *Builder) buildL1VAddressTranslators() {
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VAddrTrans[%d]", b.name, i)
 		at := b.buildAT(name, 32,
 			&mem.AddressMapper{Destinations: []messaging.RemotePort{b.sa.L1VCaches[i].Ports.Top.AsRemote()}},
@@ -669,7 +730,7 @@ func (b *Builder) buildTLB(
 }
 
 func (b *Builder) buildL1VTLBs() {
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VTLB[%d]", b.name, i)
 		// v4 used a 1-cycle TLB. The v5 TLB inserts requests into its
 		// lookup pipeline with a 1-cycle dwell at stage 0; with a
@@ -724,14 +785,20 @@ func (b *Builder) buildL1VCaches() {
 	spec.Log2BlockSize = b.log2CacheLineSize
 	spec.NumWays = 4
 	spec.NumMSHREntries = 128
+	if b.l1vMSHREntries > 0 {
+		spec.NumMSHREntries = b.l1vMSHREntries
+	}
 	spec.NumReqPerCycle = 8
 	spec.DirectoryWidth = spec.NumReqPerCycle
 	spec.BankWidth = spec.NumReqPerCycle
 	spec.MaxInFlightRequests = 128
+	if b.l1vMaxInFlight > 0 {
+		spec.MaxInFlightRequests = b.l1vMaxInFlight
+	}
 	spec.NumSets = int((l1vSize) / (uint64(spec.NumWays) * (1 << spec.Log2BlockSize)))
 	spec.DirLatency = 2 // v4 writearound default
 
-	for i := 0; i < b.numCUs; i++ {
+	for i := 0; i < b.numCUs*b.l1vPartitionCount(); i++ {
 		name := fmt.Sprintf("%s.L1VCache[%d]", b.name, i)
 		cache := b.buildL1Cache(name, spec, b.l1AddressMapper)
 		b.sa.L1VCaches = append(b.sa.L1VCaches, cache)

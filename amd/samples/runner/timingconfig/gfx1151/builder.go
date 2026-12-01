@@ -348,9 +348,8 @@ func (b *Builder) connectCPWithCUs() {
 
 func (b *Builder) connectCPWithCaches() {
 	for _, sa := range b.sas {
-		for i := range b.numCUPerShaderArray {
-			ctrlPort := sa.L1VCaches[i].Ports.Control
-			b.internalConn.BindPort(ctrlPort)
+		for _, c := range sa.L1VCaches {
+			b.internalConn.BindPort(c.Ports.Control)
 		}
 
 		l1sCtrlPort := sa.L1SCache.Ports.Control
@@ -388,8 +387,8 @@ func (b *Builder) connectL1ToL2() {
 	}
 
 	for _, sa := range b.sas {
-		for i := range b.numCUPerShaderArray {
-			l1ToL2Conn.BindPort(sa.L1VCaches[i].Ports.Bottom)
+		for _, c := range sa.L1VCaches {
+			l1ToL2Conn.BindPort(c.Ports.Bottom)
 		}
 
 		l1ToL2Conn.BindPort(sa.L1SCache.Ports.Bottom)
@@ -436,8 +435,8 @@ func (b *Builder) connectL1TLBToL2TLB() {
 	tlbConn.BindPort(b.l2TLBs[0].Ports.Top)
 
 	for _, sa := range b.sas {
-		for i := range b.numCUPerShaderArray {
-			tlbConn.BindPort(sa.L1VTLBs[i].Ports.Bottom)
+		for _, t := range sa.L1VTLBs {
+			tlbConn.BindPort(t.Ports.Bottom)
 		}
 
 		tlbConn.BindPort(sa.L1STLB.Ports.Bottom)
@@ -447,23 +446,27 @@ func (b *Builder) connectL1TLBToL2TLB() {
 
 func (b *Builder) buildSAs() {
 	cuSpec := cu.SpecForArchitecture(arch.RDNA35)
-	// The load-use probe's L2/MALL-resident global_load_b128 result is ready
-	// about 366 cycles after issue; the cache path supplies the rest.
-	cuSpec.VMemResultLatency = 192
+	// L0V hit latency is the cache path itself; a miss adds the post-L2
+	// warm-MALL tail on the memory controller.
+	cuSpec.VMemResultLatency = 0
+	cuSpec.VecMemInstPipelineStages = 1
 	// One unified fetch model serves every gfx1151 kernel: 128 B blocks in a
-	// three-block wave window, with demand fetches only. Sequential L0I
-	// prefetch stays out of this pass.
+	// four-block wave window, with demand fetches only.
 	cuSpec.InstBlockByteSize = 128
 	cuSpec.InstBlockFetchCycles = 0
-	cuSpec.InstBufByteSize = 128 * 3
+	cuSpec.InstBufByteSize = 128 * 4
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
 		WithNumCUs(b.numCUPerShaderArray).
-		// The logical timing CU is one WGP. The hardware L0 vector cache is
-		// 32 KiB per WGP, not the generic 16 KiB per-CU default.
+		// A logical timing CU is one WGP with two physical CU halves. Each
+		// half has its own 32 KiB L0V and vector service path.
+		WithL1VPartitions(2).
 		WithL1VCacheSize(32 * mem.KB).
+		WithL1VMSHREntries(512).
+		WithL1VMaxInFlight(512).
+		WithL1VROBBufferSize(1024).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
@@ -530,7 +533,8 @@ func (b *Builder) buildDRAMControllers() {
 
 	spec := idealmemcontroller.DefaultSpec()
 	spec.Freq = b.freq
-	spec.Latency = 100
+	spec.Latency = 289
+	spec.NumReqPerCycle = 16
 
 	for i := 0; i < b.numMemoryBank; i++ {
 		dramName := fmt.Sprintf("%s.DRAM[%d]", b.name, i)

@@ -61,6 +61,7 @@ type VectorAccessState struct {
 	WF          waveHandle
 	Inst        uint64
 	Lanes       []LaneState
+	Partition   int
 }
 
 // VectorReturnState is a load whose data has arrived but whose result-ready
@@ -110,12 +111,14 @@ type VectorUnitState struct {
 	Stall                      int
 	Idle                       bool
 	// IssueTasks holds coalescing subtasks until the first transaction is sent.
-	IssueTasks           map[uint64]uint64
-	Waiting              []VectorAccessState
-	InstructionsPipeline queueing.FastPipeline[vectorMemInst]
-	InstructionsOutput   queueing.Buffer[vectorMemInst]
-	TransactionsPipeline queueing.FastPipeline[uint64]
-	TransactionsOutput   queueing.Buffer[uint64]
+	IssueTasks            map[uint64]uint64
+	Waiting               []VectorAccessState
+	InstructionsPipeline  queueing.FastPipeline[vectorMemInst]
+	InstructionsOutput    queueing.Buffer[vectorMemInst]
+	TransactionsPipeline  queueing.FastPipeline[uint64]
+	TransactionsOutput    queueing.Buffer[uint64]
+	TransactionsPipeline1 queueing.FastPipeline[uint64]
+	TransactionsOutput1   queueing.Buffer[uint64]
 }
 type SIMDSlotState struct {
 	WF     waveHandle
@@ -188,10 +191,14 @@ func (s *State) Initialize(c *Comp) {
 	s.VectorUnit.TransactionsOutput = queueing.MakeBuffer[uint64](max(8, c.Spec.MemPipelineBufferSize))
 	s.VectorUnit.TransactionsPipeline = queueing.MakeFastPipeline[uint64](
 		max(1, c.Spec.VecMemTransPipelineWidth), c.Spec.VecMemTransPipelineStages, c.Spec.Freq, c)
+	s.VectorUnit.TransactionsOutput1 = queueing.MakeBuffer[uint64](max(8, c.Spec.MemPipelineBufferSize))
+	s.VectorUnit.TransactionsPipeline1 = queueing.MakeFastPipeline[uint64](
+		max(1, c.Spec.VecMemTransPipelineWidth), c.Spec.VecMemTransPipelineStages, c.Spec.Freq, c)
 }
 
 // AfterCheckpointLoad gives the decoded vector-memory pipelines their clock.
 func (s *State) AfterCheckpointLoad(c *Comp) {
 	s.VectorUnit.InstructionsPipeline.BindClock(c)
 	s.VectorUnit.TransactionsPipeline.BindClock(c)
+	s.VectorUnit.TransactionsPipeline1.BindClock(c)
 }

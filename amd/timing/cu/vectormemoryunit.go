@@ -4,6 +4,9 @@ import (
 	"log"
 	"math/bits"
 
+	"github.com/sarchlab/akita/v5/mem"
+	"github.com/sarchlab/akita/v5/sim/queueing"
+
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
@@ -99,6 +102,8 @@ func (u *VectorMemoryUnit) Run() bool {
 	madeProgress = u.sendRequest() || madeProgress
 	madeProgress = u.state().TransactionsPipeline.DrainReady(
 		&u.state().TransactionsOutput) || madeProgress
+	madeProgress = u.state().TransactionsPipeline1.DrainReady(
+		&u.state().TransactionsOutput1) || madeProgress
 	madeProgress = u.instToTransaction() || madeProgress
 	madeProgress = u.state().InstructionsPipeline.DrainReady(
 		&u.state().InstructionsOutput) || madeProgress
@@ -106,13 +111,27 @@ func (u *VectorMemoryUnit) Run() bool {
 	return madeProgress
 }
 
+func (u *VectorMemoryUnit) transactionPipeline(
+	partition int,
+) (*queueing.FastPipeline[uint64], *queueing.Buffer[uint64]) {
+	state := u.state()
+	if partition <= 0 {
+		return &state.TransactionsPipeline, &state.TransactionsOutput
+	}
+
+	return &state.TransactionsPipeline1, &state.TransactionsOutput1
+}
+
 // scheduleNextReady wakes the CU on the next edge a pipeline head becomes
 // ready, so it can sleep while items travel. A ready head blocked on a full
 // output needs no timer: the send port or a memory response wakes the CU.
 func (u *VectorMemoryUnit) scheduleNextReady() {
 	due, ok := u.state().InstructionsPipeline.NextReadyTime()
-	if transactionDue, found := u.state().TransactionsPipeline.NextReadyTime(); found && (!ok || transactionDue < due) {
-		due, ok = transactionDue, true
+	for partition := 0; partition < vmemReturnPartitions; partition++ {
+		pipeline, _ := u.transactionPipeline(partition)
+		if transactionDue, found := pipeline.NextReadyTime(); found && (!ok || transactionDue < due) {
+			due, ok = transactionDue, true
+		}
 	}
 	if ok {
 		u.cu.comp.TickAt(due)
@@ -147,13 +166,23 @@ func (u *VectorMemoryUnit) insertTransactionToPipeline() bool {
 	}
 
 	for len(u.state().Waiting) > 0 {
-		if !u.state().TransactionsPipeline.CanPush() {
+		idx := -1
+		for i, candidate := range u.state().Waiting {
+			pipeline, _ := u.transactionPipeline(candidate.Partition)
+			if pipeline.CanPush() {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
 			break
 		}
 
-		txn := u.state().Waiting[0]
-		u.state().TransactionsPipeline.Push(txn.requestID())
-		u.state().Waiting = u.state().Waiting[1:]
+		txn := u.state().Waiting[idx]
+		pipeline, _ := u.transactionPipeline(txn.Partition)
+		pipeline.Push(txn.requestID())
+		u.state().Waiting = append(
+			u.state().Waiting[:idx], u.state().Waiting[idx+1:]...)
 		madeProgress = true
 
 		penalty := u.computeCoalescingPenalty(txn)
@@ -272,6 +301,14 @@ func (u *VectorMemoryUnit) executeFlatInsts(
 	panic("never")
 }
 
+func (u *VectorMemoryUnit) vectorMemModules(partition int) mem.AddressMapper {
+	if partition == 1 && len(u.cu.comp.Spec.VectorMemModules1.Destinations) > 0 {
+		return u.cu.comp.Spec.VectorMemModules1
+	}
+
+	return u.cu.comp.Spec.VectorMemModules
+}
+
 func (u *VectorMemoryUnit) executeVectorLoad(
 	wave *Wavefront,
 ) bool {
@@ -300,6 +337,7 @@ func (u *VectorMemoryUnit) executeVectorLoad(
 	})
 	u.startIssueSubtask(wave.InstID())
 
+	partition := u.cu.vectorIssuePartition(wave.execution().SIMDID)
 	u.cu.assignVectorReturnSeq(wave.InstID(), vmemReturnPartition(wave.execution().SIMDID))
 
 	wave.execution().OutstandingVectorMemAccess++
@@ -307,20 +345,22 @@ func (u *VectorMemoryUnit) executeVectorLoad(
 		wave.execution().OutstandingScalarMemAccess++
 	}
 
+	modules := u.vectorMemModules(partition)
 	for _, t := range transactions {
 		payload := t.Read.Payload.(memprotocol.ReadReq)
 
-		lowModule := u.cu.comp.Spec.VectorMemModules.Find(
-			t.Read.Payload.(memprotocol.ReadReq).Address)
+		lowModule := modules.Find(payload.Address)
 		t.Read.Dst = lowModule
-		t.Read.Src = u.cu.vectorMemPort().AsRemote()
+		t.Read.Src = u.cu.vectorMemPort(partition).AsRemote()
 		payload.PID = wave.PID()
 		t.Read.Payload = payload
 		// The coalescer allocates IDs in slice order. If the capacity check
 		// above rejects a batch, a retry allocates newer IDs; admitted IDs
 		// therefore increase monotonically.
-		u.cu.admitVector(u.cu.vectorState(t))
-		u.state().Waiting = append(u.state().Waiting, u.cu.vectorState(t))
+		access := u.cu.vectorState(t)
+		access.Partition = partition
+		u.cu.admitVector(access)
+		u.state().Waiting = append(u.state().Waiting, access)
 	}
 
 	return true
@@ -359,19 +399,22 @@ func (u *VectorMemoryUnit) executeFlatStore(
 	}
 	wave.execution().OutstandingVectorMemStore++
 
+	partition := u.cu.vectorIssuePartition(wave.execution().SIMDID)
+	modules := u.vectorMemModules(partition)
 	for _, t := range transactions {
 		payload := t.Write.Payload.(memprotocol.WriteReq)
-		lowModule := u.cu.comp.Spec.VectorMemModules.Find(
-			t.Write.Payload.(memprotocol.WriteReq).Address)
+		lowModule := modules.Find(payload.Address)
 		t.Write.Dst = lowModule
-		t.Write.Src = u.cu.vectorMemPort().AsRemote()
+		t.Write.Src = u.cu.vectorMemPort(partition).AsRemote()
 		payload.PID = wave.PID()
 		t.Write.Payload = payload
 		// The coalescer allocates IDs in slice order. If the capacity check
 		// above rejects a batch, a retry allocates newer IDs; admitted IDs
 		// therefore increase monotonically.
-		u.cu.admitVector(u.cu.vectorState(t))
-		u.state().Waiting = append(u.state().Waiting, u.cu.vectorState(t))
+		access := u.cu.vectorState(t)
+		access.Partition = partition
+		u.cu.admitVector(access)
+		u.state().Waiting = append(u.state().Waiting, access)
 	}
 
 	return true
@@ -379,40 +422,47 @@ func (u *VectorMemoryUnit) executeFlatStore(
 
 func (u *VectorMemoryUnit) sendRequest() bool {
 	madeProgress := false
-	for i := 0; i < 16; i++ {
-		if u.state().TransactionsOutput.Size() == 0 {
-			break
+	for partition := 0; partition < vmemReturnPartitions; partition++ {
+		if partition > 0 && len(u.cu.comp.Ports.VectorMemExtra) == 0 {
+			continue
 		}
+		_, output := u.transactionPipeline(partition)
+		port := u.cu.vectorMemPort(partition)
+		for i := 0; i < 16; i++ {
+			if output.Size() == 0 {
+				break
+			}
 
-		id, _ := u.state().TransactionsOutput.Peek()
-		info := u.cu.vectorTransactionByID(id)
+			id, _ := output.Peek()
+			info := u.cu.vectorTransactionByID(id)
 
-		// The transaction has reached the head of the send buffer: the
-		// coalescing / transaction-issue work is done. Close the issue subtask
-		// and emit the "coalesce" work milestone now — before the CanSend check
-		// below — so that port backpressure (cycles spent waiting to send) is
-		// not counted as coalescing work. It is idempotent (only the first
-		// transaction per instruction finds an open subtask), so a port-full
-		// retry on the same transaction does not re-emit it.
-		u.endIssueSubtask(info.Inst)
+			// The transaction has reached the head of the send buffer: the
+			// coalescing / transaction-issue work is done. Close the issue subtask
+			// and emit the "coalesce" work milestone now — before the CanSend check
+			// below — so that port backpressure (cycles spent waiting to send) is
+			// not counted as coalescing work. It is idempotent (only the first
+			// transaction per instruction finds an open subtask), so a port-full
+			// retry on the same transaction does not re-emit it.
+			u.endIssueSubtask(info.Inst)
 
-		var req messaging.Msg
-		if info.Read.ID != 0 {
-			req = info.Read
-		} else {
-			req = info.Write
+			var req messaging.Msg
+			if info.Read.ID != 0 {
+				req = info.Read
+			} else {
+				req = info.Write
+			}
+
+			if !port.CanSend() {
+				break
+			}
+
+			u.cu.startRequest(req, u.cu.comp.State.InstTasks[info.Inst])
+			port.Send(req)
+			output.Pop()
+			u.state().Transactions--
+
+			madeProgress = true
 		}
-
-		if !u.cu.vectorMemPort().CanSend() {
-			break
-		}
-
-		u.cu.startRequest(req, u.cu.comp.State.InstTasks[info.Inst])
-		u.cu.vectorMemPort().Send(req)
-		u.state().TransactionsOutput.Pop()
-		u.state().Transactions--
-
-		madeProgress = true
 	}
 	return madeProgress
 }

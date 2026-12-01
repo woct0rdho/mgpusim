@@ -60,6 +60,7 @@ type ComputeUnit struct {
 	ToInstPrefetch messaging.Port
 	ToScalarMem    messaging.Port
 	ToVectorMem    messaging.Port
+	ToVectorMem1   messaging.Port
 }
 
 // Comp returns the component this middleware belongs to.
@@ -99,12 +100,23 @@ func (cu *ComputeUnit) scalarMemPort() messaging.Port {
 	return cu.ToScalarMem
 }
 
-func (cu *ComputeUnit) vectorMemPort() messaging.Port {
-	if cu.ToVectorMem == nil {
-		cu.ToVectorMem = cu.comp.Ports.VectorMem
+func (cu *ComputeUnit) vectorMemPort(partition int) messaging.Port {
+	if partition <= 0 {
+		if cu.ToVectorMem == nil {
+			cu.ToVectorMem = cu.comp.Ports.VectorMem
+		}
+
+		return cu.ToVectorMem
 	}
 
-	return cu.ToVectorMem
+	if len(cu.comp.Ports.VectorMemExtra) == 0 {
+		return cu.vectorMemPort(0)
+	}
+	if cu.ToVectorMem1 == nil {
+		cu.ToVectorMem1 = cu.comp.Ports.VectorMemExtra[0]
+	}
+
+	return cu.ToVectorMem1
 }
 
 // CurrentTime returns the current simulation time.
@@ -559,33 +571,51 @@ func (cu *ComputeUnit) hasInFlightScalarMemFor(inst uint64) bool {
 
 func (cu *ComputeUnit) processInputFromVectorMem() bool {
 	madeProgress := false
-	for i := 0; i < 16; i++ {
-		rsp, ok := cu.vectorMemPort().RetrieveIncoming()
-		if !ok {
-			break
+	ports := []messaging.Port{cu.vectorMemPort(0)}
+	if len(cu.comp.Ports.VectorMemExtra) > 0 {
+		ports = append(ports, cu.vectorMemPort(1))
+	}
+
+	for _, port := range ports {
+		for i := 0; i < 16; i++ {
+			rsp, ok := port.RetrieveIncoming()
+			if !ok {
+				break
+			}
+
+			switch rsp.Payload.(type) {
+			case memprotocol.DataReadyRsp:
+
+				cu.handleVectorDataLoadReturn(rsp)
+			case memprotocol.WriteDoneRsp:
+
+				cu.handleVectorDataStoreRsp(rsp)
+			default:
+
+				log.Panicf("cannot handle rsp of type %s from vector mem port",
+					reflect.TypeOf(rsp))
+			}
+			madeProgress = true
 		}
-
-		switch rsp.Payload.(type) {
-		case memprotocol.DataReadyRsp:
-
-			cu.handleVectorDataLoadReturn(rsp)
-		case memprotocol.WriteDoneRsp:
-
-			cu.handleVectorDataStoreRsp(rsp)
-		default:
-
-			log.Panicf("cannot handle rsp of type %s from vector mem port",
-				reflect.TypeOf(rsp))
-		}
-		madeProgress = true
 	}
 	return madeProgress
+}
+
+func (cu *ComputeUnit) vectorIssuePartition(simdID int) int {
+	if len(cu.comp.Ports.VectorMemExtra) == 0 {
+		return 0
+	}
+
+	return vmemIssuePartition(simdID)
 }
 
 // vmemReturnPartitions is the number of independent in-order VMEM return
 // queues in a logical gfx1151 timing CU. A logical CU represents one WGP, so
 // its two halves correspond to the two hardware CUs (SIMD 0/2 and SIMD 1/3).
-const vmemReturnPartitions = 2
+const (
+	vmemIssuePartitions  = 2
+	vmemReturnPartitions = 2
+)
 
 // vmemReturnPartition maps a modeled SIMD to the hardware CU half that owns
 // its vector-memory return order.
@@ -595,6 +625,14 @@ func vmemReturnPartition(simdID int) int {
 	}
 
 	return simdID % vmemReturnPartitions
+}
+
+func vmemIssuePartition(simdID int) int {
+	if simdID < 0 {
+		return 0
+	}
+
+	return simdID % vmemIssuePartitions
 }
 
 //nolint:gocyclo
