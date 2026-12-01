@@ -202,6 +202,10 @@ func (s *State) Initialize(c *Comp) {
 		s.Decoders[i].Done = make(map[uint64]bool)
 	}
 	s.ScalarUnit.Tasks = make(map[uint64]uint64)
+	s.ScalarUnits = make([]ScalarUnitState, max(1, c.Spec.ScalarUnitCount))
+	for i := range s.ScalarUnits {
+		s.ScalarUnits[i].Tasks = make(map[uint64]uint64)
+	}
 	if c.Spec.Texture.enabled() {
 		s.Texture.initialize(c)
 		return

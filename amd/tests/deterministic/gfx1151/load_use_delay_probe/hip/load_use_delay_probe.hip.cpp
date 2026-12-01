@@ -1159,7 +1159,7 @@ __device__ __forceinline__ uint32_t waitBurstVmcnt(uint32_t& waitCycles)
     return token;
 }
 
-template <uint32_t N, uint32_t Keep = 0>
+template <uint32_t N, uint32_t Keep = 0, uint32_t Consume = 0>
 __device__ __forceinline__ void runBurstProbe(
     uint64_t* waveCycles,
     uint32_t* waveVMCntWaitCycles,
@@ -1169,8 +1169,7 @@ __device__ __forceinline__ void runBurstProbe(
     const uint32_t* loadIn,
     const uint32_t repeatGroups,
     const uint32_t loadMask,
-    const uint32_t loadRanks,
-    const uint32_t consumeMode)
+    const uint32_t loadRanks)
 {
     const uint32_t lane = threadIdx.x & (kWaveSize - 1);
     const uint32_t waveInWG = threadIdx.x / kWaveSize;
@@ -1220,7 +1219,7 @@ __device__ __forceinline__ void runBurstProbe(
             :
             : "memory");
 
-        if (consumeMode == 1) {
+        if constexpr (Consume == 1) {
             // Keep every load live without a VALU checksum. This isolates
             // the VMEM path from the dependency chain used by the default
             // consumer.
@@ -1230,7 +1229,7 @@ __device__ __forceinline__ void runBurstProbe(
                              "v"(values[i].z), "v"(values[i].w));
             }
             checksum += finalToken + 1u;
-        } else if (consumeMode == 2) {
+        } else if constexpr (Consume == 2) {
             // Four independent accumulators remove the serial dependency
             // chain while keeping the same number of arithmetic operations.
             uint32_t s0 = 0;
@@ -1288,9 +1287,10 @@ __device__ __forceinline__ void runBurstProbe(
         (void)loadsPerGroup;                                                 \
         (void)preUseFillerOps;                                               \
         (void)postUseFillerOps;                                              \
+        (void)valuMask;                                                      \
         runBurstProbe<n>(waveCycles, waveVMCntWaitCycles,                    \
                          waveVDSTWaitCycles, waveChecksums, waveSinks,       \
-                         loadIn, repeatGroups, loadMask, loadRanks, valuMask);         \
+                         loadIn, repeatGroups, loadMask, loadRanks);         \
     }
 
 DEFINE_BURST_KERNEL(1)
@@ -1318,9 +1318,10 @@ DEFINE_BURST_KERNEL(16)
         (void)loadsPerGroup;                                                  \
         (void)preUseFillerOps;                                                \
         (void)postUseFillerOps;                                               \
+        (void)valuMask;                                                       \
         runBurstProbe<n, k>(waveCycles, waveVMCntWaitCycles,                  \
                             waveVDSTWaitCycles, waveChecksums, waveSinks,     \
-                            loadIn, repeatGroups, loadMask, loadRanks, valuMask);       \
+                            loadIn, repeatGroups, loadMask, loadRanks);       \
     }
 
 DEFINE_BURST_KEEP_KERNEL(8, 2)
@@ -1329,6 +1330,35 @@ DEFINE_BURST_KEEP_KERNEL(8, 6)
 DEFINE_BURST_KEEP_KERNEL(16, 4)
 DEFINE_BURST_KEEP_KERNEL(16, 8)
 DEFINE_BURST_KEEP_KERNEL(16, 12)
+
+#define DEFINE_BURST_CONSUME_KERNEL(n, c)                                      \
+    extern "C" __global__ void                                                 \
+        load_use_delay_probe_burst##n##_consume##c##_kernel(                   \
+            uint64_t* waveCycles,                                              \
+            uint32_t* waveVMCntWaitCycles,                                     \
+            uint32_t* waveVDSTWaitCycles,                                      \
+            uint32_t* waveChecksums,                                           \
+            uint32_t* waveSinks,                                               \
+            const uint32_t* loadIn,                                            \
+            uint32_t repeatGroups,                                             \
+            uint32_t loadsPerGroup,                                            \
+            uint32_t preUseFillerOps,                                          \
+            uint32_t postUseFillerOps,                                         \
+            uint32_t loadMask,                                                 \
+            uint32_t valuMask,                                                 \
+            uint32_t loadRanks)                                                \
+    {                                                                          \
+        (void)loadsPerGroup;                                                   \
+        (void)preUseFillerOps;                                                 \
+        (void)postUseFillerOps;                                                \
+        (void)valuMask;                                                        \
+        runBurstProbe<n, 0, c>(waveCycles, waveVMCntWaitCycles,                \
+                               waveVDSTWaitCycles, waveChecksums, waveSinks,   \
+                               loadIn, repeatGroups, loadMask, loadRanks);     \
+    }
+
+DEFINE_BURST_CONSUME_KERNEL(16, 1)
+DEFINE_BURST_CONSUME_KERNEL(16, 2)
 
 }  // namespace
 
@@ -1391,6 +1421,12 @@ int main(int argc, char** argv)
     }
     if (burstConsume > 2) {
         fail("--burst-consume must be 0, 1, or 2");
+    }
+    if (burstConsume != 0 && burstKeep != 0) {
+        fail("--burst-consume and --burst-keep cannot be combined");
+    }
+    if (burstConsume != 0 && burstLoads != 16) {
+        fail("--burst-consume currently supports 16 loads");
     }
 
     const bool supportedKeep =
@@ -1492,6 +1528,23 @@ int main(int argc, char** argv)
                 loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,  \
                 burstConsume, loadRanks);                                    \
             return
+            if (burstConsume != 0 && burstLoads == 16) {
+#define LAUNCH_BURST_CONSUME(c)                                            \
+                hipLaunchKernelGGL(                                        \
+                    load_use_delay_probe_burst16_consume##c##_kernel,      \
+                    dim3(1, 1, 1), dim3(kWGX, 1, 1), 0, nullptr,           \
+                    deviceCycles, deviceVMCntWaitCycles,                   \
+                    deviceVDSTWaitCycles, deviceChecksums, deviceSinks,    \
+                    deviceIn, repeatGroups, loadsPerGroup,                 \
+                    preUseFillerOps, postUseFillerOps, loadMask,           \
+                    burstConsume, loadRanks);                              \
+                return
+                if (burstConsume == 1) {
+                    LAUNCH_BURST_CONSUME(1);
+                }
+                LAUNCH_BURST_CONSUME(2);
+#undef LAUNCH_BURST_CONSUME
+            }
             switch (burstLoads) {
             case 1: LAUNCH_BURST(1);
             case 2: LAUNCH_BURST(2);

@@ -252,7 +252,14 @@ func (b *Benchmark) loadProgram() {
 	kernelName := *kernelNameFlag
 	if kernelName == "" {
 		if b.burstLoads != 0 {
-			if b.burstKeep != 0 {
+			if b.burstConsume != 0 {
+				if b.burstLoads != 16 {
+					panic("burst consumer modes are implemented for 16 loads")
+				}
+				kernelName = fmt.Sprintf(
+					"load_use_delay_probe_burst%d_consume%d_kernel",
+					b.burstLoads, b.burstConsume)
+			} else if b.burstKeep != 0 {
 				kernelName = fmt.Sprintf(
 					"load_use_delay_probe_burst%d_keep%d_kernel",
 					b.burstLoads, b.burstKeep)
@@ -502,6 +509,12 @@ func validateFlags() (consumerMode, uint32, uint32) {
 
 	if *burstConsumeFlag > 2 {
 		panic("-burst-consume must be 0, 1, or 2")
+	}
+	if *burstConsumeFlag != 0 && *burstKeepFlag != 0 {
+		panic("-burst-consume and -burst-keep cannot be combined")
+	}
+	if *burstConsumeFlag != 0 && *burstLoadsFlag != 16 {
+		panic("-burst-consume currently supports 16 loads")
 	}
 
 	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 && *burstLoadsFlag != 2 &&
