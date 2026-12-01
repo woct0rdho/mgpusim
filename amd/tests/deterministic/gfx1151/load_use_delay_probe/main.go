@@ -74,6 +74,12 @@ var burstLoadsFlag = flag.Uint(
 	"Number of back-to-back loads issued before one vmcnt wait; 0 uses the latency sequence.",
 )
 
+var burstKeepFlag = flag.Uint(
+	"burst-keep",
+	0,
+	"Number of vmcnt entries the burst kernel leaves outstanding at its measured wait.",
+)
+
 var preUseFillerOpsFlag = flag.Uint(
 	"pre-use-filler-ops",
 	0,
@@ -110,6 +116,7 @@ type Benchmark struct {
 	waveSinks         []byte
 	consumer          consumerMode
 	burstLoads        uint32
+	burstKeep         uint32
 	verification      bool
 	parsedLoadMask    uint32
 	parsedValuMask    uint32
@@ -158,6 +165,7 @@ func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 	b := &Benchmark{
 		consumer:       consumer,
 		burstLoads:     uint32(*burstLoadsFlag),
+		burstKeep:      uint32(*burstKeepFlag),
 		parsedLoadMask: loadMask,
 		parsedValuMask: valuMask,
 	}
@@ -233,8 +241,14 @@ func (b *Benchmark) loadProgram() {
 	kernelName := *kernelNameFlag
 	if kernelName == "" {
 		if b.burstLoads != 0 {
-			kernelName = fmt.Sprintf(
-				"load_use_delay_probe_burst%d_kernel", b.burstLoads)
+			if b.burstKeep != 0 {
+				kernelName = fmt.Sprintf(
+					"load_use_delay_probe_burst%d_keep%d_kernel",
+					b.burstLoads, b.burstKeep)
+			} else {
+				kernelName = fmt.Sprintf(
+					"load_use_delay_probe_burst%d_kernel", b.burstLoads)
+			}
 		} else {
 			kernelName = kernelNameForConsumer(b.consumer)
 		}
@@ -258,6 +272,7 @@ func (b *Benchmark) initOutputs() {
 	b.waveSinks = make([]byte, wavesPerWG*uint32ByteSize)
 }
 
+//nolint:funlen
 func (b *Benchmark) exec() {
 	inPtr := b.sg.AllocateAndCopy(b.inputData)
 	cyclesPtr := b.sg.AllocateOutput(uint64(len(b.waveCycles)))
@@ -269,7 +284,7 @@ func (b *Benchmark) exec() {
 
 	fmt.Printf(
 		"load_use_delay_probe: consumer=%s kernel=%s grid=(1,1,1) block=(%d,1,1) "+
-			"repeat_groups=%d loads_per_group=%d burst_loads=%d "+
+			"repeat_groups=%d loads_per_group=%d burst_loads=%d burst_keep=%d "+
 			"pre_use_filler_ops=%d post_use_filler_ops=%d "+
 			"load_mask=%#x valu_mask=%#x "+
 			"input=%#x (%dB) hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
@@ -280,6 +295,7 @@ func (b *Benchmark) exec() {
 		*repeatGroupsFlag,
 		*loadsPerGroupFlag,
 		*burstLoadsFlag,
+		*burstKeepFlag,
 		*preUseFillerOpsFlag,
 		*postUseFillerOpsFlag,
 		b.parsedLoadMask,
@@ -471,6 +487,13 @@ func validateFlags() (consumerMode, uint32, uint32) {
 	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 && *burstLoadsFlag != 2 &&
 		*burstLoadsFlag != 4 && *burstLoadsFlag != 8 && *burstLoadsFlag != 16 {
 		panic("-burst-loads must be 0, 1, 2, 4, 8, or 16")
+	}
+
+	supportedKeep := *burstKeepFlag == 0 ||
+		(*burstLoadsFlag == 8 && (*burstKeepFlag == 2 || *burstKeepFlag == 4 || *burstKeepFlag == 6)) ||
+		(*burstLoadsFlag == 16 && (*burstKeepFlag == 4 || *burstKeepFlag == 8 || *burstKeepFlag == 12))
+	if !supportedKeep {
+		panic("unsupported -burst-keep for this burst depth")
 	}
 
 	loadMask := parseMask(*loadMaskFlag, "-load-mask")
