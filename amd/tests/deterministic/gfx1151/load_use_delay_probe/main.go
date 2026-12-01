@@ -68,6 +68,12 @@ var loadsPerGroupFlag = flag.Uint(
 	"Number of vector loads each active load wave executes per repeat group.",
 )
 
+var burstLoadsFlag = flag.Uint(
+	"burst-loads",
+	0,
+	"Number of back-to-back loads issued before one vmcnt wait; 0 uses the latency sequence.",
+)
+
 var preUseFillerOpsFlag = flag.Uint(
 	"pre-use-filler-ops",
 	0,
@@ -103,6 +109,7 @@ type Benchmark struct {
 	waveChecksums     []byte
 	waveSinks         []byte
 	consumer          consumerMode
+	burstLoads        uint32
 	verification      bool
 	parsedLoadMask    uint32
 	parsedValuMask    uint32
@@ -150,6 +157,7 @@ func kernelNameForConsumer(mode consumerMode) string {
 func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 	b := &Benchmark{
 		consumer:       consumer,
+		burstLoads:     uint32(*burstLoadsFlag),
 		parsedLoadMask: loadMask,
 		parsedValuMask: valuMask,
 	}
@@ -157,9 +165,17 @@ func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 	b.encodedLoadRanks = encodeLoadWaveRanks(loadMask)
 	for wave := 0; wave < wavesPerWG; wave++ {
 		if waveRunsLoad(wave, loadMask) {
-			b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * uint32(*loadsPerGroupFlag) * 5
+			if b.burstLoads != 0 {
+				b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * b.burstLoads * 4
+			} else {
+				b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * uint32(*loadsPerGroupFlag) * 5
+			}
 		}
-		b.expectedSinks[wave] = expectedSink(wave, loadMask, valuMask)
+		if b.burstLoads != 0 && waveRunsLoad(wave, loadMask) {
+			b.expectedSinks[wave] = uint32(wave+1) * 0x9e3779b9
+		} else {
+			b.expectedSinks[wave] = expectedSink(wave, loadMask, valuMask)
+		}
 	}
 	return b
 }
@@ -216,7 +232,12 @@ func (b *Benchmark) verify(sg *harness.SingleGPU) error {
 func (b *Benchmark) loadProgram() {
 	kernelName := *kernelNameFlag
 	if kernelName == "" {
-		kernelName = kernelNameForConsumer(b.consumer)
+		if b.burstLoads != 0 {
+			kernelName = fmt.Sprintf(
+				"load_use_delay_probe_burst%d_kernel", b.burstLoads)
+		} else {
+			kernelName = kernelNameForConsumer(b.consumer)
+		}
 	}
 	b.hsaco = harness.LoadKernelCodeObject(*hsacoPathFlag, *fatbinObjectFlag, kernelName, 0)
 }
@@ -248,7 +269,9 @@ func (b *Benchmark) exec() {
 
 	fmt.Printf(
 		"load_use_delay_probe: consumer=%s kernel=%s grid=(1,1,1) block=(%d,1,1) "+
-			"repeat_groups=%d loads_per_group=%d pre_use_filler_ops=%d post_use_filler_ops=%d load_mask=%#x valu_mask=%#x "+
+			"repeat_groups=%d loads_per_group=%d burst_loads=%d "+
+			"pre_use_filler_ops=%d post_use_filler_ops=%d "+
+			"load_mask=%#x valu_mask=%#x "+
 			"input=%#x (%dB) hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"cycles=%#x vmcnt=%#x vdst=%#x checksums=%#x sinks=%#x\n",
 		consumerModeName(b.consumer),
@@ -256,6 +279,7 @@ func (b *Benchmark) exec() {
 		defaultWGX,
 		*repeatGroupsFlag,
 		*loadsPerGroupFlag,
+		*burstLoadsFlag,
 		*preUseFillerOpsFlag,
 		*postUseFillerOpsFlag,
 		b.parsedLoadMask,
@@ -298,7 +322,11 @@ func (b *Benchmark) exec() {
 }
 
 func (b *Benchmark) dumpResults() {
-	loadsPerWave := float64(*repeatGroupsFlag) * float64(*loadsPerGroupFlag)
+	effectiveLoads := *loadsPerGroupFlag
+	if b.burstLoads != 0 {
+		effectiveLoads = uint(b.burstLoads)
+	}
+	loadsPerWave := float64(*repeatGroupsFlag) * float64(effectiveLoads)
 	for wave := 0; wave < wavesPerWG; wave++ {
 		cycleOffset := wave * uint64ByteSize
 		cycles := binary.LittleEndian.Uint64(b.waveCycles[cycleOffset : cycleOffset+uint64ByteSize])
@@ -373,7 +401,11 @@ func encodeLoadWaveRanks(mask uint32) uint32 {
 }
 
 func inputElementCount(loadMask uint32) int {
-	count := countMaskBits(loadMask) * int(*repeatGroupsFlag) * int(*loadsPerGroupFlag) * waveSize
+	loads := *loadsPerGroupFlag
+	if *burstLoadsFlag != 0 {
+		loads = *burstLoadsFlag
+	}
+	count := countMaskBits(loadMask) * int(*repeatGroupsFlag) * int(loads) * waveSize
 	if count == 0 {
 		return loadElementsPerVector
 	}
@@ -434,6 +466,11 @@ func parseMask(raw string, name string) uint32 {
 func validateFlags() (consumerMode, uint32, uint32) {
 	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
 		panic("-repeat-groups and -loads-per-group must be positive")
+	}
+
+	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 && *burstLoadsFlag != 2 &&
+		*burstLoadsFlag != 4 && *burstLoadsFlag != 8 && *burstLoadsFlag != 16 {
+		panic("-burst-loads must be 0, 1, 2, 4, 8, or 16")
 	}
 
 	loadMask := parseMask(*loadMaskFlag, "-load-mask")
