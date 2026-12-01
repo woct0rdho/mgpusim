@@ -566,7 +566,7 @@ func (d *Disassembler) decodeVOP2(inst *Inst, buf []byte) error {
 	return nil
 }
 
-//nolint:funlen
+//nolint:funlen,gocognit,gocyclo
 func (d *Disassembler) decodeFLAT(inst *Inst, buf []byte) error {
 	bytesLo := binary.LittleEndian.Uint32(buf)
 	bytesHi := binary.LittleEndian.Uint32(buf[4:])
