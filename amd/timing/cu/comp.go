@@ -104,6 +104,11 @@ type Spec struct {
 	// SGPRCount is the number of scalar registers in the compute unit.
 	SGPRCount int `json:"sgpr_count"`
 
+	// ScalarUnitCount is the number of independent scalar/branch issue
+	// pipelines in the modeled compute unit. A gfx1151 logical WGP has two
+	// hardware CUs and therefore two SALU paths; a GCN3 CU has one.
+	ScalarUnitCount int `json:"scalar_unit_count"`
+
 	// LDSBytes is the size of the local data share in bytes.
 	LDSBytes int `json:"lds_bytes"`
 
@@ -266,6 +271,9 @@ type State struct {
 	BranchTaken bool
 	BankedLDS   BankedLDSState
 	ScalarUnit  ScalarUnitState
+	// ScalarUnits holds the additional scalar pipelines. ScalarUnit remains
+	// the first pipeline for checkpoint and legacy tests.
+	ScalarUnits []ScalarUnitState
 	VectorUnit  VectorUnitState
 	SIMDs       []SIMDState
 

@@ -30,6 +30,7 @@ func DefaultSpec() Spec {
 		LDSReturnCycles:              44,
 		Log2CachelineSize:            6,
 		InstFetchByteSize:            InstFetchByteSize,
+		ScalarUnitCount:              1,
 		NumSinglePrecisionUnits:      16,
 		VecMemInstPipelineStages:     6,
 		VecMemTransPipelineStages:    10,
@@ -164,6 +165,7 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
 	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
 	if archType == arch.RDNA35 {
+		spec.ScalarUnitCount = 2
 		spec.Log2CachelineSize = 7
 		spec.InstFetchByteSize = 128
 		// gfx1151 completes WMMAs asynchronously in a per-SIMD pipe and
@@ -212,11 +214,23 @@ func (b *Builder) equipScalarUnits(cu *ComputeUnit) {
 	scalarDecoder.index = 0
 	scalarDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.ScalarDecoder = scalarDecoder
-	scalarUnit := NewScalarUnit(cu, b.resources.ALU)
-	scalarUnit.log2CachelineSize = b.spec.Log2CachelineSize
-	cu.ScalarUnit = scalarUnit
+
+	count := b.spec.ScalarUnitCount
+	if count < 1 {
+		count = 1
+	}
+	cu.ScalarUnits = make([]SubComponent, count)
+	for i := 0; i < count; i++ {
+		unit := NewScalarUnit(cu, b.resources.ALU)
+		unit.index = i
+		unit.log2CachelineSize = b.spec.Log2CachelineSize
+		cu.ScalarUnits[i] = unit
+	}
+	cu.ScalarUnit = cu.ScalarUnits[0]
 	for i := 0; i < b.spec.SIMDCount; i++ {
-		scalarDecoder.AddExecutionUnit(scalarUnit)
+		// RDNA 3.5 pairs SIMD 0/2 and 1/3 in the two hardware CU halves.
+		unit := cu.ScalarUnits[i%count]
+		scalarDecoder.AddExecutionUnit(unit)
 	}
 }
 

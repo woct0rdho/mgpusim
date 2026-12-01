@@ -41,6 +41,7 @@ type ComputeUnit struct {
 	VectorDecoder    SubComponent
 	LDSDecoder       SubComponent
 	ScalarUnit       SubComponent
+	ScalarUnits      []SubComponent
 	SIMDUnit         []SubComponent
 	LDSUnit          SubComponent
 	SRegFile         RegisterFile
@@ -148,7 +149,12 @@ func (cu *ComputeUnit) runPipeline() bool {
 	madeProgress := false
 
 	madeProgress = cu.BranchUnit.Run() || madeProgress
-	madeProgress = cu.ScalarUnit.Run() || madeProgress
+	for _, scalarUnit := range cu.ScalarUnits {
+		madeProgress = scalarUnit.Run() || madeProgress
+	}
+	if len(cu.ScalarUnits) == 0 {
+		madeProgress = cu.ScalarUnit.Run() || madeProgress
+	}
 	madeProgress = cu.ScalarDecoder.Run() || madeProgress
 	for _, simdUnit := range cu.SIMDUnit {
 		madeProgress = simdUnit.Run() || madeProgress

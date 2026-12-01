@@ -6,7 +6,7 @@ Proposed. Not implemented yet. This probe is the next focused study after the lo
 
 ## Why
 
-The load-use burst probe now separates VMEM wait from consumer work. With no consumer VALU, the current model still grows from 38.8 to 68.6 cycles/load as one WGP goes from one to two waves per SIMD, while hardware stays at 32.5-33.1. The model's extra time is in `issue_wait_scalar` and `issue_wait_special`, not in VMEM wait or VALU arithmetic.
+The load-use burst probe now separates VMEM wait from consumer work. With no consumer VALU, the current model still grows from 34.4 to 62.8 cycles/load as one WGP goes from one to two waves per SIMD, while hardware stays at 29.7-30.1. The model's extra time is in `issue_wait_scalar` and `issue_wait_special`, not in VMEM wait or VALU arithmetic.
 
 The logical timing CU is one WGP with four SIMD units, but it currently has one scalar pipeline and one special-instruction issue path. Hardware has two CUs per WGP. Before tuning VMEM ports or caches, establish how SALU, branch, special, and VALU issue scale with waves per SIMD.
 

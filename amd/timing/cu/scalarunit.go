@@ -14,6 +14,11 @@ import (
 type ScalarUnit struct {
 	cu *ComputeUnit
 
+	// index selects the scalar pipeline state. Index zero uses State.ScalarUnit
+	// for checkpoint and legacy compatibility; additional pipelines use
+	// State.ScalarUnits[index].
+	index int
+
 	alu emu.ALU
 
 	readBufSize int
@@ -266,4 +271,17 @@ func (u *ScalarUnit) sendRequest() bool {
 	return madeProgress
 }
 
-func (u *ScalarUnit) state() *ScalarUnitState { return &u.cu.comp.State.ScalarUnit }
+func (u *ScalarUnit) state() *ScalarUnitState {
+	if u.index == 0 {
+		return &u.cu.comp.State.ScalarUnit
+	}
+	for len(u.cu.comp.State.ScalarUnits) <= u.index {
+		u.cu.comp.State.ScalarUnits = append(
+			u.cu.comp.State.ScalarUnits, ScalarUnitState{})
+	}
+	state := &u.cu.comp.State.ScalarUnits[u.index]
+	if state.Tasks == nil {
+		state.Tasks = make(map[uint64]uint64)
+	}
+	return state
+}
