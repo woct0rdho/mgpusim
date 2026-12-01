@@ -17,9 +17,9 @@ type ExecutionState struct {
 	CompletedLanes                    int
 	InstBuffer                        []byte
 	InstBufferStartPC                 uint64
-	// PrevInstBuffer holds the most recently dropped instruction-buffer line.
-	// A backward branch may target it after the current line advanced, so the
-	// line-fetch path can restore a two-line window instead of refetching it.
+	// PrevInstBuffer retains up to three recently dropped instruction-buffer
+	// lines so backward loop branches up to a four-line (512 B) window hit the
+	// wave buffer instead of re-querying L0I.
 	PrevInstBuffer        []byte
 	PrevInstBufferStartPC uint64
 	// IsFetching is true while any fetch of this wavefront is outstanding,
@@ -111,7 +111,7 @@ type ExecutionState struct {
 // DelayALURule describes a dependency that holds a future instruction.
 // DependencyCode is the raw s_delay_alu instid code (1-11); its ready cycle is
 // resolved against the wave's VALU/scalar history when the target instruction
-// is about to issue, so intervening VALU instructions are counted correctly.
+// is about to issue.
 type DelayALURule struct {
 	InstructionOffset int
 	DependencyCode    int

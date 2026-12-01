@@ -169,8 +169,10 @@ func SpecForArchitecture(archType arch.Type) Spec {
 		// gfx1151 completes WMMAs asynchronously in a per-SIMD pipe and
 		// tracks ordinary VALU results with a register scoreboard. The SIMD
 		// issue slot itself is one cycle wide; the scoreboard and WMMA pipe
-		// model the result latencies.
+		// model the result latencies. ATT shows an ~8-cycle idle wait between
+		// s_cmp and an immediately following s_cbranch_scc0/1.
 		spec.RegisterScoreboard = true
+		spec.SCCToBranchCycles = 9
 	}
 	return spec
 }

@@ -16,6 +16,23 @@ const (
 	// the matrix result writeback, one cycle above the pipe service interval.
 	wmmaResultLatency = 35
 
+	// valuPostIssueDepth is the total per-SIMD post-issue FIFO and pipeline
+	// credit capacity shared by WMMA, VOPD, and ordinary VALU instructions on
+	// RDNA3.5 (1 instruction executing plus 7 queued behind an active WMMA).
+	// Each admitted instruction returns its credit valuCreditTailCycles after
+	// finishing its shared-pipe service window, matching the 33-cycle stall on
+	// the eighth VALU instruction after a WMMA in single-wave ATT traces while
+	// keeping pure VALU streams at one instruction per cycle.
+	valuPostIssueDepth   = 8
+	valuCreditTailCycles = 7
+	// valuQueuedResultTail is the remaining writeback tail after a VALU/VOPD's
+	// 1-cycle service behind a WMMA whose 32 dot2 passes freed the execution
+	// input two cycles before WMMAPipeReady.
+	valuQueuedResultTail = 2
+	// wmmaDistinctOperandCycles is the extra VGPR-bank read cycle when a
+	// non-C-reuse WMMA reads three distinct 8-VGPR operands (A != B plus C).
+	wmmaDistinctOperandCycles = 1
+
 	// vopdExecutionCycles is the issue occupancy of a dual-VALU VOPD
 	// instruction. A VOPD is one issue slot for two independent operations,
 	// not two separate VALU instructions.

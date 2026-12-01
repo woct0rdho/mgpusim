@@ -3,6 +3,7 @@ package cu
 import (
 	"strings"
 
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -177,6 +178,13 @@ func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
 		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
 		simd := a.cu.simdUnit(exec.SIMDID)
 		if !simd.canAcceptWMMA(now) {
+			return false
+		}
+	} else if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitVALU {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if !simd.canAcceptVALU(now) {
 			return false
 		}
 	}

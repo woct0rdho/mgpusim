@@ -116,7 +116,9 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 	for i := range s.cu.SIMDUnit {
 		simd := s.cu.simdUnit(i)
 		simd.pruneWMMACompletions(cycle)
-		if len(simd.state().WMMACompletions) > 0 {
+		simd.pruneVALUCredits(cycle)
+		if len(simd.state().WMMACompletions) > 0 ||
+			len(simd.state().VALUCreditFree) > 0 {
 			return true
 		}
 	}
@@ -366,19 +368,19 @@ func (s *SchedulerImpl) DoIssue() bool {
 		}
 
 		now := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
-		readyCycle, ok := s.reserveReadyCycle(wf, inst, now)
+		sbReadyCycle, delayReadyCycle, ok := s.reserveReadyCycle(wf, inst, now)
 		if !ok {
 			continue
 		}
 
 		wf.issueNext()
 
-		s.recordWaveIssue(wf, wf.InstID(), readyCycle)
+		s.recordWaveIssue(wf, wf.InstID(), delayReadyCycle)
 
 		s.cu.beginInstruction(wf, wf.InstID())
 
 		if s.scoreboardEnabled && wf.scoreboard() != nil {
-			latency := int(readyCycle - now)
+			latency := int(sbReadyCycle - now)
 			if latency > 0 {
 				wf.scoreboard().MarkBusy(
 					inst, latency)
@@ -398,30 +400,41 @@ func (s *SchedulerImpl) DoIssue() bool {
 	return madeProgress
 }
 
-// reserveReadyCycle returns when the instruction's result will be available.
-// A WMMA reserves a slot in the SIMD pipe and uses its assigned completion;
-// a non-C-reuse consumer waits for the longer register-file latency.
+// reserveReadyCycle returns the scoreboard ready cycle and the s_delay_alu
+// retirement cycle for an issuing instruction. Ordinary VALU instructions
+// buffered in order behind WMMAs forward in-pipe after their normal scoreboard
+// spacing, while s_delay_alu observes their actual post-FIFO retirement cycle.
 func (s *SchedulerImpl) reserveReadyCycle(
 	wf *Wavefront, inst *insts.Inst, now uint64,
-) (uint64, bool) {
-	readyCycle := now + s.resultLatency(inst)
+) (sbReady uint64, delayReady uint64, ok bool) {
+	sbReady = now + s.resultLatency(inst)
+	delayReady = sbReady
 	if !isWMMAInst(inst) {
-		return readyCycle, true
+		if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			inst.ExeUnit == insts.ExeUnitVALU {
+			simd := s.cu.simdUnit(wf.execution().SIMDID)
+			if !simd.canAcceptVALU(now) {
+				return 0, 0, false
+			}
+			delayReady = simd.chargeVALU(now)
+		}
+		return sbReady, delayReady, true
 	}
 
+	cReuse := wmmaCReuse(wf.execution(), inst)
+	distinctOperands := !cReuse && wmmaHasDistinctMatrixOperands(inst)
 	simd := s.cu.simdUnit(wf.execution().SIMDID)
-	completion, ok := simd.reserveWMMA(now)
+	completion, ok := simd.reserveWMMA(now, distinctOperands)
 	if !ok {
-		return 0, false
+		return 0, 0, false
 	}
 
-	readyCycle = completion
-	if !wmmaCReuse(wf.execution(), inst) &&
-		now+wmmaResultLatency > readyCycle {
-		readyCycle = now + wmmaResultLatency
+	sbReady = completion
+	if !cReuse && now+wmmaResultLatency > sbReady {
+		sbReady = now + wmmaResultLatency
 	}
 
-	return readyCycle, true
+	return sbReady, sbReady, true
 }
 
 func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {

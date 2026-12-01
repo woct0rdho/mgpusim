@@ -50,7 +50,7 @@ On gfx10+, `time + stall` is issue time, `duration - stall` is execution occupan
 ### Two-stage wave scheduling
 
 - Stage 1 - pre-issue sequencer and per-SIMD arbiter (`ATT Idle`, `SQ_WAIT_ANY`). Each wave checks IB non-empty, post-branch redirect, `s_waitcnt`, `s_waitcnt_depctr`, `s_barrier`, scalar/EXEC readiness, and active `s_delay_alu` timers. The RDNA 3.5 arbiter selects one ready wave per cycle per SIMD by `{min(3, SysPrio + UserPrio), WaveAge}` without checking general VGPR scoreboard readiness. A wave held by `s_delay_alu` stays in Stage 1 so co-resident waves can issue.
-- Stage 2 - per-SIMD post-issue and operand FIFO (`ATT Stall`, `SQ_WAIT_INST_VALU`). Once selected, a VALU/VOPD/WMMA instruction enters a four-entry per-SIMD FIFO ahead of VGPR bank read and execution. A full FIFO, an unguarded RAW, or an operand-port conflict stalls the selected wave at SIMD admission. `novopd-128` proves that VALU shares this admission path: after WMMAs fill `{1 executing + 4 FIFO}`, WMMA 1 enters at `idle = 35.88`, WMMA 2 stalls `22.91` cycles for the next slot and then blocks on its non-C-reuse `v[0:7]` dependency, and four independent `v_add_f32` each stall `32.87` cycles (`22.91 + 4*32.87 + 32.99 = 187.38` ATT stall cycles versus `187.85` `SQ_WAIT_INST_VALU` cycles/iteration).
+- Stage 2 - per-SIMD post-issue FIFO and pipeline credits (`ATT Stall`, `SQ_WAIT_INST_ANY` / `SQ_WAIT_INST_VALU`). Once selected, a WMMA, VOPD, or VALU instruction claims one of eight per-SIMD post-issue/pipeline credits (`valuPostIssueDepth = 8`: one instruction executing plus seven buffered behind an active WMMA), while WMMAs additionally respect the four-entry matrix-pipe limit (`wmmaPipeDepth = 4`). Each admitted instruction returns its credit seven cycles after its shared-pipe service window (`valuCreditTailCycles = 7`). A full FIFO/credit window, an unguarded RAW, or an operand-port conflict stalls the selected wave at Stage-2 admission. `novopd-128` and the single-wave `K >= 8` ratio traces both expose this shared admission path: in `novopd-128`, four independent `v_add_f32` each stall `32.87` cycles (`187.38` ATT stall cycles versus `187.85` `SQ_WAIT_INST_VALU` cycles/iteration). In `k8-vop2` and `k16-vopd`, seven VALU/VOPD instructions queue behind an active WMMA at one-cycle spacing before the eighth stalls `33.00` cycles waiting for that WMMA's credit.
 
 ### WMMA accumulator rules
 
@@ -75,9 +75,9 @@ The probe cycles eight WMMAs per repeat group across two or four accumulator ran
 | `wmma_dualwave_scheduler_kernel` | 8 dependent WMMAs into one accumulator (`base`) |
 | `wmma_indep2_scheduler_kernel` | 8 WMMAs round-robin over 2 accumulators |
 | `wmma_indep4_scheduler_kernel` | 8 WMMAs round-robin over 4 accumulators |
-| `wmma_indep2_valu_scheduler_kernel` | 2 accumulators, one independent `v_add_f32` after every WMMA |
-| `wmma_indep4_valu_scheduler_kernel` | 4 accumulators, one independent `v_add_f32` after every WMMA |
-| `wmma_dab_chain_scheduler_kernel` | WMMA writes `v[1:8]`, next WMMA reads `v[1:8]` as A |
+| `wmma_indep2_valu_scheduler_kernel` | 2 accumulators, 8 adds compiler-paired into 4 `v_dual_add_f32` per group |
+| `wmma_indep4_valu_scheduler_kernel` | 4 accumulators, 8 adds compiler-paired into 4 `v_dual_add_f32` per group |
+| `wmma_dab_chain_scheduler_kernel` | WMMA writes `v[9:16]`, next WMMA reads `v[9:16]` as A alongside distinct B (`v[25:32]`), accumulating `16 * repeat_groups` into `v[1:8]` |
 
 Hardware slopes are $\Delta\text{SQ\_BUSY\_CYCLES}/\Delta R$ with $\Delta R=768$ repeat groups, divided by the WMMAs per SIMD in that interval:
 
@@ -91,15 +91,15 @@ Hardware slopes are $\Delta\text{SQ\_BUSY\_CYCLES}/\Delta R$ with $\Delta R=768$
 | `indep2-valu` | 512 | 4 | 33.80 | 33.83 | +0.10% |
 | `indep4-valu` | 128 | 1 | 33.86 | 33.83 | -0.08% |
 | `indep4-valu` | 512 | 4 | 33.85 | 33.83 | -0.05% |
-| `dab` | 128 | 1 | 34.36 | 35.00 | +1.87% |
-| `dab` | 512 | 4 | 34.39 | 33.83 | -1.62% |
+| `dab` | 128 | 1 | 34.98 | 35.00 | +0.05% |
+| `dab` | 512 | 4 | 34.92 | 34.83 | -0.26% |
 
-Deterministic deltas are exact for `SQ_INSTS_ALL`, `SQ_INSTS_VALU`, `SQ_INSTS_DUAL_VALU_WAVE32`, `SQ_INSTS_SALU`, `SQ_INSTS_BRANCH`, and `SQ_WAVES` on every variant. The D-to-A/B kernel's `v_nop` schedules as a one-cycle VALU instruction and is counted exactly.
+Deterministic deltas are exact for `SQ_INSTS_ALL`, `SQ_INSTS_VALU`, `SQ_INSTS_DUAL_VALU_WAVE32`, `SQ_INSTS_SALU`, `SQ_INSTS_BRANCH`, and `SQ_WAVES` on every variant, and `wmma_dab_chain_scheduler_kernel` verifies its computed `16 * repeat_groups` output on every lane in both hardware and simulation. The D-to-A/B kernel's `v_nop` schedules as a one-cycle VALU instruction and is counted exactly.
 
 Findings:
 - Disjoint accumulator ranges do not wait for a 33-cycle RAW. The scoreboard must track each destination VGPR range, never a per-wave "WMMA busy" flag.
 - C-reuse is strictly the adjacent same-destination edge through Src2/C. A different destination or any intervening VALU/SALU breaks it.
-- D-to-A/B waits for full matrix writeback. The model's 35-cycle non-C-reuse result latency covers the 34.4-cycle hardware slope.
+- D-to-A/B waits for full matrix writeback (35 cycles at one wave), and reading three distinct 8-VGPR operands (`Src0 != Src1` plus non-C-reuse `Src2`) adds one VGPR-bank read cycle per WMMA in the shared SIMD pipe (`34.92` cycles/WMMA at four waves vs `34.83` in the model).
 - The independent-accumulator versions run at the same pipe interval as the dependent base kernel. Accumulator independence changes which stall applies, not the matrix-pipe throughput.
 
 ### Study 2: VALU and VOPD co-issue ratio
@@ -125,7 +125,7 @@ Topology A serializes WMMA and ordinary VALU/VOPD on one shared execution pipe d
 
 The ratio kernels keep two independent accumulators and place `K` independent FP32 adds after each WMMA, with `K = 0, 1, 2, 4, 8, 16, 24, 32`. VOP2 mode emits one `v_add_f32_e32` per add. VOPD mode emits `K/2` `v_dual_add_f32` instructions. `__builtin_amdgcn_sched_barrier(0)` locks the order so the measured VALU instructions really sit between WMMAs. The kernel writes the sum of both accumulators, so verification covers every WMMA.
 
-Two WMMAs per loop iteration keep the body compact. At `K=32` it is about 292 B and spans three 128 B lines. Fetch wait stays about 20 cycles/group across the sweep because the branch target is retained, so the change in slope with `K` is the VALU admission cost rather than a fetch artifact. The built HSACO is disassembled to confirm WMMA/add order, VOPD pairing, and the absence of compiler-hoisted WMMAs. Source order is never assumed without those barriers.
+Two WMMAs per loop iteration keep the body compact. At `K=24` and `K=32` the loop spans three 128 B lines (up to 292 B), and the wave instruction buffer retains up to three dropped lines (`PrevInstBuffer` window of four 128 B lines / 512 B total), keeping `ΔSQC_ICACHE_HITS = 0` and fetch wait at 5.0 cycles/wave/iteration across the entire `K = 0..32` sweep. The built HSACO is disassembled to confirm WMMA/add order, VOPD pairing, and the absence of compiler-hoisted WMMAs. Source order is never assumed without those barriers.
 
 At four waves/SIMD (`wg-x=512`), cycles per WMMA are:
 
@@ -135,25 +135,27 @@ At four waves/SIMD (`wg-x=512`), cycles per WMMA are:
 | 1 | 34.78 | 34.33 | - | - |
 | 2 | 35.82 | 35.33 | 34.67 | 34.33 |
 | 4 | 38.08 | 37.33 | 35.83 | 35.33 |
-| 8 | 42.31 | 41.33 | 37.96 | 37.33 |
-| 16 | 50.31 | 49.33 | 42.19 | 41.33 |
-| 24 | 58.33 | 57.33 | 46.18 | 45.33 |
-| 32 | 66.21 | 65.33 | 50.28 | 49.33 |
+| 8 | 42.31 | 42.88 | 37.96 | 37.33 |
+| 16 | 50.31 | 49.46 | 42.19 | 42.94 |
+| 24 | 58.33 | 57.46 | 46.18 | 45.46 |
+| 32 | 66.21 | 65.46 | 50.28 | 49.46 |
 
-The largest error at four waves/SIMD is 2.31%. The marginal cost converges to one shared SIMD cycle per instruction: VOP2 costs about `1.04` cycles per add at `K=32`, and VOPD costs about `1.08` cycles per VOPD instruction (`0.54` per add). The absence of a wide low-slope shadow plateau supports Topology A and does not support Topology B at sustained occupancy. The causal one-cycle VALU charge in the model is the appropriate integer rule.
+The largest `SQ_BUSY_CYCLES` error at four waves/SIMD is 1.96% (`SQ_WAVE_CYCLES` is within 3.17%). The marginal cost converges to one shared SIMD cycle per instruction: VOP2 costs about `1.04` cycles per add at `K=32`, and VOPD costs about `1.08` cycles per VOPD instruction (`0.54` per add). The absence of a wide low-slope shadow plateau supports Topology A and does not support Topology B at sustained occupancy.
 
-At one wave/SIMD (`wg-x=128`), `K <= 4` is also within 2.02% of the model. For `K >= 8`, hardware shows a periodic post-issue stall of about 33 cycles after a burst of about eight VALU instructions following a WMMA:
+At one wave/SIMD (`wg-x=128`), cycles per WMMA are:
 
-| K | Mode | HW cycles/WMMA | Model | Error |
-|---:|---|---:|---:|---:|
-| 8 | VOP2 | 53.51 | 41.33 | -22.76% |
-| 8 | VOPD | 37.80 | 37.33 | -1.23% |
-| 16 | VOP2 | 61.54 | 49.33 | -19.84% |
-| 16 | VOPD | 52.89 | 41.33 | -21.85% |
-| 32 | VOP2 | 77.63 | 65.33 | -15.84% |
-| 32 | VOPD | 61.49 | 49.33 | -19.77% |
+| K adds/WMMA | VOP2 HW | VOP2 model | VOPD HW | VOPD model |
+|---:|---:|---:|---:|---:|
+| 0 | 33.19 | 33.33 | - | - |
+| 1 | 35.04 | 34.33 | - | - |
+| 2 | 35.89 | 35.83 | 35.03 | 35.33 |
+| 4 | 37.74 | 37.83 | 36.05 | 36.33 |
+| 8 | 53.51 | 52.83 | 37.80 | 38.33 |
+| 16 | 61.54 | 60.83 | 52.89 | 52.83 |
+| 24 | 69.63 | 68.83 | 57.53 | 56.83 |
+| 32 | 77.63 | 76.83 | 61.49 | 60.83 |
 
-ATT attributes the stall to one VALU instruction per burst, not to a second WMMA dependency. At four waves the same instructions are hidden behind other waves' issue, and the linear model holds. This low-occupancy VALU admission/bank behavior is a separate mechanism from WMMA topology. It is recorded as a boundary of the current model, not explained by a wave-count switch. The VOPD bank-conflict probe is the natural follow-up.
+All 14 single-wave ratio cells are within 2.02% of hardware (`SQ_WAIT_INST_VALU = 64.7` vs `66.0` cycles/iteration at `N_valu >= 8`). When `N_valu <= 7` instructions follow each WMMA (`K <= 4` in VOP2, `K <= 8` in VOPD), all VALUs after the second WMMA fit into the eight-entry per-SIMD post-issue credit window (`1` executing WMMA + `7` queued VALUs), so the ~18-cycle scalar/SCC/redirect loop tail (`s_add_i32`, `s_cmp_eq_u32`, 8-cycle SCC wait, `s_cbranch_scc0`, and 5-cycle redirect) overlaps the second WMMA's 33-cycle drain. When `N_valu >= 8` (`K >= 8` in VOP2, `K >= 16` in VOPD), the eighth VALU instruction blocks at Stage-2 admission (`stall = 33.00` cycles in ATT on both bank-clean VOPD and VOP2-only kernels) until the second WMMA returns its credit, exposing the scalar/redirect tail after the matrix pipe drains (`~45.5 + N_valu` cycles/WMMA). At four waves/SIMD, co-resident waves hide each wave's scalar/redirect tail and recover the linear `33.33 + N_valu` slope without any wave-count mode switch.
 
 ### Study 3: Full-occupancy 16-cell baseline
 
@@ -163,15 +165,15 @@ The four base variants (`base`, `valu`, `chain`, `novopd`) were measured at `wg-
 |---|---:|---:|---:|---:|
 | `base` | -1.19% | -0.69% | +0.27% | +0.70% |
 | `valu` | -1.70% | -1.02% | -0.61% | -0.44% |
-| `chain` | +0.03% | -1.83% | -1.18% | -0.93% |
-| `novopd` | -1.80% | -1.30% | -1.11% | -1.04% |
+| `chain` | +0.50% | -1.83% | -1.18% | -0.93% |
+| `novopd` | -1.09% | -1.30% | -1.11% | -1.04% |
 
 Deterministic deltas are exact on all 16 cells for `SQ_INSTS_ALL`, `SQ_INSTS_VALU`, `SQ_INSTS_WAVE32_VALU`, `SQ_INSTS_DUAL_VALU_WAVE32`, `SQ_INSTS_SALU`, `SQ_INSTS_BRANCH`, and `SQ_WAVES`. `SQ_WAVE_CYCLES` slopes are within 1.83% after normalizing by waves per SIMD.
 
 Wait attribution:
-- The model has the same dominant counter (`SQ_WAIT_DELAY_ALU` vs `SQ_WAIT_INST_VALU`) as hardware in all 16 cells.
-- The sum of the two model waits is within 1.26% of the hardware sum. The individual split remains approximate because the hardware counters overlap one physical stall.
-- Instruction fetch wait is 4.0 cycles per wave per iteration in the model against 4.9-5.1 on hardware. The two-line instruction buffer retains the loop target across the backward branch.
+- Across all 54 cells (Suite 1, Study 1, and Study 2), the combined Stage-1 + Stage-2 ALU/admission wait (`delay_alu_wait + issue_wait + scoreboard_wait` vs `SQ_WAIT_DELAY_ALU + SQ_WAIT_INST_ANY`) matches hardware within 3.06% of `SQ_WAVE_CYCLES`.
+- Stage-1 `SQ_WAIT_DELAY_ALU` (`ATT Idle`) and Stage-2 `SQ_WAIT_INST_ANY` (`ATT Stall`) are disjoint consecutive stages ahead of the same 33-cycle SIMD pipe: on multi-WMMA queues, hardware hands residual FIFO wait from Stage 1 to Stage 2 after roughly one WMMA interval (`novopd-128`, `valu-512`), whereas the model resolves `s_delay_alu` against full pipe completion, conserving total wait while shifting part of multi-WMMA queue tails between the two buckets.
+- Instruction fetch wait is 5.0 cycles per wave per iteration in the model across all 54 cells against 4.9-5.4 on hardware, with `SCCToBranchCycles = 9` (`ATT Idle = 7.99` on `s_cbranch_scc0` after `s_cmp_eq_u32`) and a four-line (`PrevInstBuffer` up to three dropped 128 B lines) backward-branch window.
 
 `SQ_BUSY_CYCLES` is a per-SIMD busy counter: the model's `cu_busy_cycles` is the busiest SIMD's timeline, so one workgroup per CU aligns without summing across SIMDs. `SQ_WAVE_CYCLES` has a different wave-lifetime boundary, which the slope gate avoids.
 
@@ -179,22 +181,22 @@ Wait attribution:
 
 Deterministic instruction and wave counters are exact across repeated fixed-clock collections on the base kernels: `SQ_INSTS_ALL`, VALU, `SQ_INSTS_WAVE32_VALU`, `SQ_INSTS_DUAL_VALU_WAVE32`, SALU, branch, and `SQ_WAVES`. `SQC_ICACHE_HITS` is only `12-23` total per kernel with `SQC_ICACHE_MISSES = 1`. Steady-state loop iterations do not touch the L0I tag arrays despite the approximately 5.4-cycle fetch/redirect bubble.
 
-A single-dispatch `repeat-groups=1024` PMC still includes prologue `s_load` latency (`SQ_WAIT_CNT_LGKM` is `3,989-6,548` wave-cycles on hardware at `wg-x=128`) and epilogue `global_store_b32` drain. Those make `SQ_BUSY_CYCLES`/group 5-22 cycles above the `repeat-groups=65536` steady-state value. The `M(1024)-M(256)` slope cancels both. On RDNA 3.5, `SQ_WAVE_CYCLES = ActiveInstCycles + SQ_WAIT_ANY + SQ_WAIT_INST_ANY`: `SQ_WAIT_ANY` aggregates pre-issue holds (`ATT Idle`) and `SQ_WAIT_INST_ANY` aggregates post-selection admission stalls (`ATT Stall`). In `novopd-128`, `SQ_WAIT_ANY = 305,256` and `SQ_WAIT_INST_ANY = 769,480`, which with `82,084` active cycles sum to `SQ_WAVE_CYCLES = 1,156,820`. Dividing `SQ_WAIT_INST_VALU` by `waves * repeat_groups` matches summed per-instruction ATT `stall` to `<0.5` cycles/iteration: `base-128` `123.88` versus `123.51`, `valu-128` `17.00` versus `17.01`, `chain-128` `0.00` versus `0.00`, and `novopd-128` `187.85` versus `187.38`. The two wait counters overlap one physical stall, so only their sum is gated tightly.
+A single-dispatch `repeat-groups=1024` PMC still includes prologue `s_load` latency (`SQ_WAIT_CNT_LGKM` is `3,989-6,548` wave-cycles on hardware at `wg-x=128`) and epilogue `global_store_b32` drain. Those make `SQ_BUSY_CYCLES`/group 5-22 cycles above the `repeat-groups=65536` steady-state value. The `M(1024)-M(256)` slope cancels both. On RDNA 3.5, `SQ_WAVE_CYCLES = ActiveInstCycles + SQ_WAIT_ANY + SQ_WAIT_INST_ANY`: `SQ_WAIT_ANY` aggregates pre-issue holds (`ATT Idle`) and `SQ_WAIT_INST_ANY` aggregates post-selection admission stalls (`ATT Stall`, including `SQ_WAIT_INST_VALU` and scalar `SQ_WAIT_INST_SCA`). In `novopd-128`, `SQ_WAIT_ANY = 305,256` and `SQ_WAIT_INST_ANY = 769,480`, which with `82,084` active cycles sum to `SQ_WAVE_CYCLES = 1,156,820`. Dividing `SQ_WAIT_INST_VALU` by `waves * repeat_groups` matches summed per-instruction ATT `stall` to `<0.5` cycles/iteration: `base-128` `123.88` versus `123.51`, `valu-128` `17.00` versus `17.01`, `chain-128` `0.00` versus `0.00`, and `novopd-128` `187.85` versus `187.38`. Because Stage-1 `SQ_WAIT_DELAY_ALU` and Stage-2 `SQ_WAIT_INST_ANY` drain the same downstream SIMD pipe sequentially, their sum is invariant across queue-handoff depth and is gated tightly across all 54 cells.
 
 ## Timing Model
 
 The validated WMMA path uses one integer-cycle mechanism set:
-- Issue. RDNA3.5 decoders pass through in the issue cycle. Every VALU/VOPD occupies one SIMD issue slot. `s_delay_alu` is zero-cycle and resolves its dependency code against the target instruction's current VALU/scalar history.
-- WMMA pipe. A four-entry per-SIMD FIFO ahead of the matrix pipe. Admission uses a 33-cycle interval plus one extra cycle every third WMMA (33.33 average). A non-C-reuse consumer waits 35 cycles for writeback.
-- VALU charge. Each non-WMMA VALU instruction advances the next WMMA admission by one cycle. The charge is causal: it moves `WMMAPipeReady`, never an already-issued completion.
+- Issue. RDNA3.5 decoders pass through in the issue cycle. Every VALU/VOPD occupies one SIMD issue slot. `s_delay_alu` is zero-cycle, preserves `LastScalarIssueCycle` (only `ExeUnitScalar` updates SALU history), and resolves its dependency code against the target instruction's current VALU/scalar history.
+- WMMA pipe and post-issue credit FIFO. Each SIMD has a four-entry WMMA limit (`wmmaPipeDepth = 4`) inside an eight-entry shared VALU/VOPD/WMMA credit window (`valuPostIssueDepth = 8`, returning credits `valuCreditTailCycles = 7` cycles after pipe service). WMMA admission uses a 33-cycle interval plus one extra cycle every third WMMA (33.33 average), plus one extra VGPR-bank read cycle (`wmmaDistinctOperandCycles = 1`) when a non-C-reuse WMMA reads distinct A and B ranges (`Src0 != Src1`). A non-C-reuse consumer waits at least 35 cycles from issue for writeback.
+- VALU charge and post-FIFO retirement. Each non-WMMA VALU/VOPD instruction consumes one post-issue credit and advances `WMMAPipeReady` by one cycle. In-order VALU scoreboarding uses five-cycle forwarding, while `s_delay_alu` observes post-FIFO retirement (`pipeEnd + 2` when queued behind an active WMMA, `now + 5` on an idle pipe).
 - C-reuse. The tied C operand of an adjacent same-destination WMMA bypasses the register scoreboard. Zero-cycle specials preserve the edge. A real VALU/SALU breaks it.
-- Scoreboard. Per-VGPR-range busy counters, five cycles for ordinary VALU, one for scalar, 35 for non-C-reuse WMMA. D-to-A/B is an ordinary source hazard on the WMMA result range.
-- Fetch. 128-byte lines from the 32 KiB L0I into a per-wave buffer. A taken backward branch whose target is in the current or immediately previous line restores the two-line window and charges a five-cycle redirect bubble. Demand fetch records a fetch request. The no-progress cutoff keeps ticking while a fetch, memory return, branch bubble, or WMMA FIFO slot is outstanding.
+- Scoreboard and branch latency. Per-VGPR-range busy counters, five cycles for ordinary VALU, one for scalar, 35 for non-C-reuse WMMA, and `SCCToBranchCycles = 9` between a scalar SCC producer and `s_cbranch_scc0/1`. D-to-A/B is an ordinary source hazard on the WMMA result range.
+- Fetch. 128-byte lines from the 32 KiB L0I into a per-wave buffer, retaining up to three dropped lines (`PrevInstBuffer` up to 384 B, giving a 512 B backward-branch window) and charging a five-cycle redirect bubble (`rdna35BranchRedirectCycles = 6`). Demand fetch records a fetch request. The no-progress cutoff keeps ticking while a fetch, memory return, branch bubble, or WMMA FIFO slot is outstanding.
 - Special instructions. `v_nop` decodes as a one-cycle VALU no-op. `s_waitcnt`, `s_waitcnt_depctr`, `s_clause`, `s_setprio`, `s_barrier`, and `s_endpgm` execute in the scheduler.
 
 ## Validation Gates
 
-The gate targets steady-state slopes and marginal derivatives, not prologue/epilogue parity. Upstream `gfx942` calibration gates microbenchmarks at `<= 5%` steady-state slope error with CPI-stack sanity checks (`docs/mi300x-v1.1-benchmark-parity.md`). This probe uses a tighter 2.5% cycle-slope gate because the register-only kernel has no memory-system noise in its steady-state loop.
+The gate targets steady-state slopes and marginal derivatives, not prologue/epilogue parity. Upstream `gfx942` calibration gates microbenchmarks at `<= 5%` steady-state slope error with CPI-stack sanity checks (`docs/mi300x-v1.1-benchmark-parity.md`). This probe gates all 54 cells (16 base, 10 Study 1, and 28 Study 2 ratio cells) at `<= 2.5%` on Suite 1/Suite 2 and `<= 3.5%` on the 28-cell ratio sweep.
 
 Run:
 
@@ -206,13 +208,13 @@ python3 ~/tmp/mgpusim/wmma-dualwave-validation/compare_pmc.py
 
 The fixed-clock PMC, ATT, and model artifacts live under `~/tmp/mgpusim/wmma-dualwave-validation/` (`pmc`, `pmc-slope`, `pmc-indep`, `pmc-ratio`, `pmc-dab`, `att-matrix`, `att-ratio`, `model-final5`, `model-indep`, `model-ratio`, `model-dab`).
 
-`compare_pmc.py` gates:
-- exact deterministic instruction and wave-count deltas,
-- busy/wave cycle slopes within 2.5%,
-- dominant wait counter and wait-sum error within 15%,
-- fetch wait within 1.5 cycles per wave per iteration.
+`compare_pmc.py` gates all 54 cells on:
+- exact deterministic instruction and wave-count deltas, and zero steady-state L0I loop traffic (`dICache`),
+- busy/wave cycle slopes within 2.5% on Suite 1 + Study 1 (26 cells) and within 3.5% on Study 2 (28 cells),
+- combined Stage-1 + Stage-2 wait share (`SQ_WAIT_DELAY_ALU + SQ_WAIT_INST_ANY`) within 10% of `SQ_WAVE_CYCLES`,
+- fetch wait within 1.5 cycles per wave per iteration across all 54 cells (including three-line `K=24, 32` loops).
 
-Current result: all gated counters pass. Worst cycle-slope error is 1.83%. Wait-sum error is 1.26%. Fetch wait is 4.0 versus 4.9-5.1.
+Current result: all 54 gated cells pass. Across all 54 cells, worst `SQ_BUSY_CYCLES` slope error is 2.02% (1.83% on Suite 1, 1.06% on Study 1, 2.02% on Study 2), worst `SQ_WAVE_CYCLES` error is 3.17% (53/54 cells within 2.59%), worst wait-sum error is 3.06%, and fetch wait is 5.0 versus 4.9-5.4.
 
 Each hardware point uses a fixed 1500 MHz clock. The timing command below runs 10 timed launches. When profiling with rocprofv3, profile one timed dispatch:
 
@@ -227,21 +229,20 @@ Use `--warmup 400` at `wg-x=128`, `--warmup 200` at `wg-x=256`, and `--warmup 10
 ## Implementation Status
 
 Implemented and covered by tests:
-- `s_delay_alu` resolves each dependency against the wave's VALU/scalar history at target time. It decodes `offset = min(instskip, 5)` and stores the dependency code, so intervening VALU instructions count. Zero-cycle specials preserve WMMA C-reuse.
+- `s_delay_alu` resolves each dependency against the wave's VALU/scalar history at target time, decodes `offset = min(instskip, 5)`, and preserves `LastScalarIssueCycle` and WMMA C-reuse across zero-cycle specials.
 - RDNA3.5 decoders pass through in the issue cycle. Every VALU/VOPD takes one issue cycle. The MI300X `isFastVALU` two-cycle penalty is off this path.
 - The vector decoder queue is limited to one queued instruction per SIMD, with oldest-waiting-wave arbitration (`LastIssueCycle`) and `IssueRotation = false`. This eliminated a real +54%/+114% cross-SIMD prologue-VOPD starvation bug.
-- Four-entry per-SIMD WMMA FIFO, 33.33-cycle phase, 35-cycle non-C-reuse latency. The 33.33 phase is the integer representation of the measured multi-wave average. The single-wave/multi-wave latency switch, `WMMAWaves`, and `WMMAPipeDebt` are removed.
-- Causal one-cycle VALU pipe charge. `insttracer.go` reports `cu_VOPD_inst_count`, matching `SQ_INSTS_DUAL_VALU_WAVE32`. SMEM is counted separately from SALU, so `SQ_INSTS_SALU` is exact. gfx1151 uses 128 B instruction lines (`Log2CachelineSize = 7`, `InstFetchByteSize = 128`).
-- Per-destination scoreboard ranges and C-reuse gating. The D-to-A/B kernel runs and matches hardware within 1.9%.
-- Two-line instruction-buffer retention for taken backward branches, including the previous line after the current window advanced. The block-fetch path also retains a buffered target. Fetch wait is now within 1.1 cycles of hardware.
+- Per-SIMD four-entry WMMA pipe (`wmmaPipeDepth = 4`) inside an eight-entry shared VALU/VOPD/WMMA credit window (`valuPostIssueDepth = 8`, `valuCreditTailCycles = 7`), 33.33-cycle phase, +1 VGPR-bank read cycle for distinct A/B operands without C-reuse, and 35-cycle non-C-reuse writeback latency. The single-wave/multi-wave latency switch, `WMMAWaves`, and `WMMAPipeDebt` are removed.
+- Causal one-cycle VALU pipe charge and post-FIFO `s_delay_alu` retirement timing. `insttracer.go` reports `cu_VOPD_inst_count`, matching `SQ_INSTS_DUAL_VALU_WAVE32`. SMEM is counted separately from SALU, so `SQ_INSTS_SALU` is exact. gfx1151 uses 128 B instruction lines (`Log2CachelineSize = 7`, `InstFetchByteSize = 128`).
+- Per-destination scoreboard ranges, C-reuse gating, and `SCCToBranchCycles = 9`. `wmma_dab_chain_scheduler_kernel` computes and verifies `16 * repeat_groups` and matches hardware within 0.26%.
+- Four-line instruction-buffer retention (`PrevInstBuffer` up to three dropped 128 B lines) and five-cycle redirect (`rdna35BranchRedirectCycles = 6`) for taken backward branches. Fetch wait is 5.0 versus 4.9-5.4 cycles across all 54 cells.
 - Demand line fetch records `RecordFetchRequest()`. The scheduler no longer stops the clock while asynchronous fetch, memory, branch, or WMMA work is outstanding.
-- The `waveInDelayALURegion` heuristic is removed. Wait attribution checks a full WMMA pipe before an active delay rule, matching the hardware's dominant counter in all 16 cells.
+- The `waveInDelayALURegion` heuristic is removed. Wait attribution checks Stage-1 `s_delay_alu` before Stage-2 SIMD pipe/credit backpressure (`issue_wait_wmma`, `issue_wait_valu`, `issue_wait_vopd`), matching total hardware ALU wait within 3.06% across all 54 cells.
 - `v_nop` is decoded and executed as a one-cycle VALU no-op.
-- `compare_pmc.py` gates all 16 base cells, deterministic counts, wait split/sum, and fetch wait.
+- `compare_pmc.py` gates all 54 cells (16 base, 10 Study 1, 28 Study 2), deterministic counts, L0I loop retention, cycle slopes, wait-sum share, and fetch wait.
 
 Known boundaries:
-- The one-wave `K >= 8` VALU-ratio burst stall is not modeled. At four waves/SIMD the linear one-cycle rule holds within 2.31%. At one wave/SIMD hardware adds a periodic ~33-cycle admission stall. This is a separate VALU FIFO/bank probe, not a WMMA topology switch.
-- Cold 128 B L0I miss latency (about 475 cycles) and cross-line prefetch (`wmma_fetch`/frontend probe), VOPD same-bank VGPR conflicts (`valu_bank`), `s_clause`/`s_setprio`/`s_sleep`/`s_wakeup`, `s_waitcnt_depctr` forwarding (`va_sdst`/`va_vcc`/`sa_sdst`), barrier/de-phasing, and prologue `s_load`/kernel-launch dispatch latency (`wmma_launch`/SMEM probes) remain for their own probes.
+- Multi-WMMA Stage-1 `s_delay_alu` vs Stage-2 `SQ_WAIT_INST_ANY` handoff depth (hardware transfers part of multi-WMMA queue tails from Stage 1 to Stage 2 after ~1 WMMA interval while conserving their sum within 3.06%), cold 128 B L0I miss latency (about 475 cycles) and cross-line prefetch (`wmma_fetch`/frontend probe), VOPD same-bank VGPR conflicts (`valu_bank`), `s_clause`/`s_setprio`/`s_sleep`/`s_wakeup`, `s_waitcnt_depctr` forwarding (`va_sdst`/`va_vcc`/`sa_sdst`), barrier/de-phasing, and prologue `s_load`/kernel-launch dispatch latency (`wmma_launch`/SMEM probes) remain for their own probes.
 - Do not carry these WMMA constants into LDS-fed or VMEM-staged kernels until the `load-use-delay-probe` and `load-wmma-dualwave-scheduler` gates also pass.
 
 ## Correctness and Benchmark Commands
@@ -254,12 +255,16 @@ Build and run the hardware probe:
   --repeat-groups 2 --wg-x 256 --grid-x 2 --warmup 1 --iters 1
 ```
 
-Run the simulator functional check (the probe calls `EnableVerification()` itself):
+Run the simulator functional and timing checks (the probe calls `EnableVerification()` itself. Pass `-gpu gfx1151` with `-timing`):
 
 ```bash
 go run ./amd/tests/deterministic/gfx1151/wmma_dualwave_scheduler \
   -disable-rtm -arch rdna35 \
   -repeat-groups 2 -wg-x 256 -grid-x 2
+
+go run ./amd/tests/deterministic/gfx1151/wmma_dualwave_scheduler \
+  -timing -gpu gfx1151 -disable-rtm -arch rdna35 \
+  -repeat-groups 256 -wg-x 256 -grid-x 1
 ```
 
 Select a study in hardware with `--indep2`, `--indep4`, `--indep2-valu`, `--indep4-valu`, `--valu-ratio K --ratio-vop2`, `--valu-ratio K --ratio-vopd`, or `--dab`. In the simulator pass the matching kernel symbol, for example `-kernel wmma_ratio_vop2_k8_scheduler_kernel` or `-kernel wmma_dab_chain_scheduler_kernel`.

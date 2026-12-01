@@ -176,12 +176,10 @@ func makeKernelArgs(outPtr gpuruntime.Ptr, launch harness.LaunchDims) []byte {
 }
 
 func expectedOutputValue() float32 {
-	if strings.Contains(*kernelNameFlag, "dab_chain") {
-		return 1.0
-	}
-
 	opsPerGroup := uint(wmmaOpsPerRepeatGroup)
-	if strings.Contains(*kernelNameFlag, "wmma_ratio") {
+	if strings.Contains(*kernelNameFlag, "dab_chain") {
+		opsPerGroup = 1
+	} else if strings.Contains(*kernelNameFlag, "wmma_ratio") {
 		opsPerGroup = 2
 	}
 

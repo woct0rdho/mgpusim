@@ -258,8 +258,8 @@ int main(int argc, char** argv)
     std::vector<float> host_out(thread_count, 0.0f);
     checkHip(hipMemcpy(host_out.data(), device_out, out_bytes, hipMemcpyDeviceToHost), "hipMemcpyDtoH");
 
-    const uint32_t wmma_ops_per_group = ratio_selected ? 2 : kWmmaOpsPerRepeatGroup;
-    const float want = dab ? 1.0f : expectedOutput(repeat_groups, wmma_ops_per_group);
+    const uint32_t wmma_ops_per_group = dab ? 1 : (ratio_selected ? 2 : kWmmaOpsPerRepeatGroup);
+    const float want = expectedOutput(repeat_groups, wmma_ops_per_group);
     for (size_t i = 0; i < host_out.size(); ++i) {
         if (host_out[i] == want) {
             continue;

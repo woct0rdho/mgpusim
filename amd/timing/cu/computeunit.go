@@ -693,10 +693,22 @@ func (cu *ComputeUnit) removeStaleInstBuffer(wf *Wavefront) {
 		return
 	}
 
+	const maxPrevInstLines = 3
 	unit := cu.fetchUnitByteSize()
+	maxPrevBytes := maxPrevInstLines * unit
 	for wf.PC() >= state.InstBufferStartPC+unit && uint64(len(state.InstBuffer)) >= unit {
-		state.PrevInstBuffer = append([]byte(nil), state.InstBuffer[:unit]...)
-		state.PrevInstBufferStartPC = state.InstBufferStartPC
+		if len(state.PrevInstBuffer) == 0 ||
+			state.PrevInstBufferStartPC+uint64(len(state.PrevInstBuffer)) != state.InstBufferStartPC {
+			state.PrevInstBuffer = append([]byte(nil), state.InstBuffer[:unit]...)
+			state.PrevInstBufferStartPC = state.InstBufferStartPC
+		} else {
+			state.PrevInstBuffer = append(state.PrevInstBuffer, state.InstBuffer[:unit]...)
+			if uint64(len(state.PrevInstBuffer)) > maxPrevBytes {
+				drop := uint64(len(state.PrevInstBuffer)) - maxPrevBytes
+				state.PrevInstBuffer = append([]byte(nil), state.PrevInstBuffer[drop:]...)
+				state.PrevInstBufferStartPC += drop
+			}
+		}
 		state.InstBuffer = state.InstBuffer[unit:]
 		state.InstBufferStartPC += unit
 	}

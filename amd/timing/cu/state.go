@@ -126,6 +126,11 @@ type SIMDState struct {
 	// cycle every third WMMA, an average of 33.33 cycles, without a
 	// sub-cycle clock.
 	WMMAPipeSequence uint64
+
+	// VALUCreditFree holds the cycles at which in-flight SIMD vector
+	// instructions (WMMA, VOPD, and ordinary VALU) return their post-issue
+	// FIFO credits. Its length is bounded by valuPostIssueDepth.
+	VALUCreditFree []uint64
 }
 
 func (s *State) Initialize(c *Comp) {

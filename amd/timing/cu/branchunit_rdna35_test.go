@@ -77,3 +77,40 @@ func TestRDNA35BranchTargetRestoresPreviousLine(t *testing.T) {
 		t.Fatal("the previous-line copy was not consumed")
 	}
 }
+
+func TestRDNA35BranchTargetRestoresThreeLineLoop(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.InstBlockByteSize = 0
+	cu.comp.Spec.InstFetchByteSize = 128
+
+	wave := newTestWave()
+	registerTestWave(cu, wave)
+	state := wave.execution()
+	state.InstBufferStartPC = 0x100
+	state.InstBuffer = make([]byte, 512)
+
+	wave.SetPC(0x290)
+	cu.removeStaleInstBuffer(wave)
+	if state.PrevInstBufferStartPC != 0x100 || len(state.PrevInstBuffer) != 384 {
+		t.Fatalf("PrevInstBuffer = [%#x,%#x), want [0x100,0x280)",
+			state.PrevInstBufferStartPC,
+			state.PrevInstBufferStartPC+uint64(len(state.PrevInstBuffer)))
+	}
+
+	wave.SetPC(0x11c)
+	inst := testInst(testIDs.NewID(), insts.NewInst())
+	inst.Inst.FormatType = insts.SOPP
+	inst.Inst.ByteSize = 4
+	wave.setTestInst(inst)
+
+	bu := NewBranchUnit(cu, nil)
+	if !bu.keepBufferedBranchTarget(wave) {
+		t.Fatal("three-line backward branch target was not retained")
+	}
+	if state.InstBufferStartPC != 0x100 || len(state.InstBuffer) != 512 {
+		t.Fatalf("restored buffer = [%#x,%#x), want [0x100,0x300)",
+			state.InstBufferStartPC,
+			state.InstBufferStartPC+uint64(len(state.InstBuffer)))
+	}
+}
