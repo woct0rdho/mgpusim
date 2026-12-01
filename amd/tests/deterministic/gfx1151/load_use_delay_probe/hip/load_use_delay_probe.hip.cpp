@@ -1118,12 +1118,130 @@ extern "C" __global__ void load_use_delay_probe_independent_kernel(
         loadRanks);
 }
 
+
+template <uint32_t N>
+__device__ __forceinline__ void runBurstProbe(
+    uint64_t* waveCycles,
+    uint32_t* waveVMCntWaitCycles,
+    uint32_t* waveVDSTWaitCycles,
+    uint32_t* waveChecksums,
+    uint32_t* waveSinks,
+    const uint32_t* loadIn,
+    const uint32_t repeatGroups,
+    const uint32_t loadMask,
+    const uint32_t loadRanks)
+{
+    const uint32_t lane = threadIdx.x & (kWaveSize - 1);
+    const uint32_t waveInWG = threadIdx.x / kWaveSize;
+    const auto* loadVecs = reinterpret_cast<const uint4*>(loadIn);
+
+    if (!waveSelected(waveInWG, loadMask)) {
+        if (lane == 0) {
+            waveCycles[waveInWG] = 0;
+            waveVMCntWaitCycles[waveInWG] = 0;
+            waveVDSTWaitCycles[waveInWG] = 0;
+            waveChecksums[waveInWG] = 0;
+            waveSinks[waveInWG] = (waveInWG + 1u) * 0x9e3779b9u;
+        }
+        return;
+    }
+
+    const uint32_t rank = (loadRanks >> (waveInWG * 4u)) & 0xfu;
+    uint64_t elapsed = 0;
+    uint32_t vmcntWait = 0;
+    uint32_t checksum = 0;
+
+    #pragma unroll 1
+    for (uint32_t group = 0; group < repeatGroups; ++group) {
+        const size_t groupBase =
+            (static_cast<size_t>(rank) * repeatGroups + group) * N * kWaveSize;
+        uint4 values[N];
+
+        asm volatile("" ::: "memory");
+        const uint64_t start = clock64();
+        #pragma unroll
+        for (uint32_t i = 0; i < N; ++i) {
+            values[i] = loadVecs[groupBase + i * kWaveSize + lane];
+        }
+        __builtin_amdgcn_sched_barrier(0);
+
+        uint32_t waitStart = 0;
+        uint32_t waitEnd = 0;
+        uint32_t waitToken = 0;
+        asm volatile(
+            "s_getreg_b32 %0, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+            "s_waitcnt vmcnt(0)\n\t"
+            "s_getreg_b32 %1, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+            "s_mov_b32 %2, 0\n\t"
+            : "=&s"(waitStart), "=&s"(waitEnd), "=s"(waitToken)
+            :
+            : "memory");
+        vmcntWait += (waitEnd - waitStart) & kShaderCycleCounterMask;
+
+        // The zero token is opaque to the compiler. Making every value read
+        // depend on it keeps the checksum VALU after s_waitcnt; otherwise the
+        // compiler interleaves sums with the loads and emits its own partial
+        // vmcnt waits before this measurement.
+        #pragma unroll
+        for (uint32_t i = 0; i < N; ++i) {
+            checksum += (values[i].x ^ waitToken) +
+                (values[i].y ^ waitToken) +
+                (values[i].z ^ waitToken) +
+                (values[i].w ^ waitToken);
+        }
+
+        const uint64_t end = clock64();
+        asm volatile("" ::: "memory");
+        elapsed += (end - start) & kShaderCycleCounterMask;
+    }
+
+    if (lane == 0) {
+        waveCycles[waveInWG] = elapsed;
+        waveVMCntWaitCycles[waveInWG] = vmcntWait;
+        waveVDSTWaitCycles[waveInWG] = 0;
+        waveChecksums[waveInWG] = checksum;
+        waveSinks[waveInWG] = (waveInWG + 1u) * 0x9e3779b9u;
+    }
+}
+
+#define DEFINE_BURST_KERNEL(n)                                               \
+    extern "C" __global__ void load_use_delay_probe_burst##n##_kernel(       \
+        uint64_t* waveCycles,                                                \
+        uint32_t* waveVMCntWaitCycles,                                       \
+        uint32_t* waveVDSTWaitCycles,                                        \
+        uint32_t* waveChecksums,                                             \
+        uint32_t* waveSinks,                                                 \
+        const uint32_t* loadIn,                                              \
+        uint32_t repeatGroups,                                               \
+        uint32_t loadsPerGroup,                                              \
+        uint32_t preUseFillerOps,                                            \
+        uint32_t postUseFillerOps,                                           \
+        uint32_t loadMask,                                                   \
+        uint32_t valuMask,                                                   \
+        uint32_t loadRanks)                                                  \
+    {                                                                        \
+        (void)loadsPerGroup;                                                 \
+        (void)preUseFillerOps;                                               \
+        (void)postUseFillerOps;                                              \
+        (void)valuMask;                                                      \
+        runBurstProbe<n>(waveCycles, waveVMCntWaitCycles,                    \
+                         waveVDSTWaitCycles, waveChecksums, waveSinks,       \
+                         loadIn, repeatGroups, loadMask, loadRanks);         \
+    }
+
+DEFINE_BURST_KERNEL(1)
+DEFINE_BURST_KERNEL(2)
+DEFINE_BURST_KERNEL(4)
+DEFINE_BURST_KERNEL(8)
+DEFINE_BURST_KERNEL(16)
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     uint32_t repeatGroups = 4096;
     uint32_t loadsPerGroup = 1;
+    uint32_t burstLoads = 0;
     uint32_t preUseFillerOps = 0;
     uint32_t postUseFillerOps = kDefaultPostUseFillerOps;
     uint32_t warmup = 10;
@@ -1137,6 +1255,8 @@ int main(int argc, char** argv)
             repeatGroups = parseUintArg(argv, i, argc, "--repeat-groups");
         } else if (std::strcmp(argv[i], "--loads-per-group") == 0) {
             loadsPerGroup = parseUintArg(argv, i, argc, "--loads-per-group");
+        } else if (std::strcmp(argv[i], "--burst-loads") == 0) {
+            burstLoads = parseUintArg(argv, i, argc, "--burst-loads");
         } else if (std::strcmp(argv[i], "--pre-use-filler-ops") == 0) {
             preUseFillerOps = parseUintArg(argv, i, argc, "--pre-use-filler-ops");
         } else if (std::strcmp(argv[i], "--post-use-filler-ops") == 0) {
@@ -1164,6 +1284,11 @@ int main(int argc, char** argv)
         fail("repeat-groups, loads-per-group, warmup, and iters must be positive");
     }
 
+    if (burstLoads != 0 && burstLoads != 1 && burstLoads != 2 &&
+        burstLoads != 4 && burstLoads != 8 && burstLoads != 16) {
+        fail("--burst-loads must be 0, 1, 2, 4, 8, or 16");
+    }
+
     if (loadMask == 0) {
         fail("--load-mask must select at least one load wave");
     }
@@ -1185,8 +1310,11 @@ int main(int argc, char** argv)
     }
 
     const uint32_t loadRanks = encodeLoadWaveRanks(loadMask);
-    const size_t inputElems = inputElementCount(repeatGroups, loadsPerGroup, loadMask);
-    const uint32_t expectedChecksum = expectedLoadWaveChecksum(repeatGroups, loadsPerGroup);
+    const uint32_t effectiveLoads = burstLoads != 0 ? burstLoads : loadsPerGroup;
+    const size_t inputElems = inputElementCount(repeatGroups, effectiveLoads, loadMask);
+    const uint32_t expectedChecksum = burstLoads != 0
+        ? repeatGroups * burstLoads * 4u
+        : expectedLoadWaveChecksum(repeatGroups, loadsPerGroup);
 
     std::vector<uint32_t> hostIn(inputElems, 1u);
     std::vector<uint64_t> hostCycles(kWavesPerWG, 0);
@@ -1215,6 +1343,26 @@ int main(int argc, char** argv)
         "hipMemcpyHtoD input");
 
     const auto launchProbe = [&]() {
+        if (burstLoads != 0) {
+#define LAUNCH_BURST(n)                                                      \
+            hipLaunchKernelGGL(                                              \
+                load_use_delay_probe_burst##n##_kernel, dim3(1, 1, 1),       \
+                dim3(kWGX, 1, 1), 0, nullptr, deviceCycles,                  \
+                deviceVMCntWaitCycles, deviceVDSTWaitCycles,                 \
+                deviceChecksums, deviceSinks, deviceIn, repeatGroups,        \
+                loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,  \
+                valuMask, loadRanks);                                        \
+            return
+            switch (burstLoads) {
+            case 1: LAUNCH_BURST(1);
+            case 2: LAUNCH_BURST(2);
+            case 4: LAUNCH_BURST(4);
+            case 8: LAUNCH_BURST(8);
+            case 16: LAUNCH_BURST(16);
+            }
+#undef LAUNCH_BURST
+        }
+
         if (consumerMode == ConsumerMode::kDependent) {
             hipLaunchKernelGGL(
                 load_use_delay_probe_dependent_kernel,
@@ -1305,14 +1453,16 @@ int main(int argc, char** argv)
                     ", want " + std::to_string(wantChecksum));
             }
 
-            const uint32_t wantSink = expectedWaveSink(
-                wave,
-                repeatGroups,
-                loadsPerGroup,
-                preUseFillerOps,
-                postUseFillerOps,
-                loadMask,
-                valuMask);
+            const uint32_t wantSink = burstLoads != 0 && isLoadWave
+                ? (wave + 1u) * 0x9e3779b9u
+                : expectedWaveSink(
+                      wave,
+                      repeatGroups,
+                      loadsPerGroup,
+                      preUseFillerOps,
+                      postUseFillerOps,
+                      loadMask,
+                      valuMask);
             if (hostSinks[wave] != wantSink) {
                 fail(
                     "unexpected sink for wave " + std::to_string(wave) +
@@ -1335,7 +1485,8 @@ int main(int argc, char** argv)
     }
 
     const long double loadsPerWave =
-        static_cast<long double>(repeatGroups) * static_cast<long double>(loadsPerGroup);
+        static_cast<long double>(repeatGroups) *
+        static_cast<long double>(burstLoads != 0 ? burstLoads : loadsPerGroup);
     long double activeWaveCycleSum = 0.0L;
     uint32_t activeLoadWaves = 0;
 
@@ -1345,6 +1496,7 @@ int main(int argc, char** argv)
               << "  valu_mask: 0x" << std::hex << valuMask << std::dec << "\n"
               << "  repeat_groups: " << repeatGroups << "\n"
               << "  loads_per_group: " << loadsPerGroup << "\n"
+              << "  burst_loads: " << burstLoads << "\n"
               << "  pre_use_filler_ops: " << preUseFillerOps << "\n"
               << "  post_use_filler_ops: " << postUseFillerOps << "\n"
               << "  warmup: " << warmup << "\n"

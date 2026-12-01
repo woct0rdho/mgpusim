@@ -30,7 +30,8 @@ The attention target needs a per-wave in-flight tracker and counted waits, not o
 - `load-mask`: waves that execute the VMEM sequence
 - `valu-mask`: disjoint peer waves that execute VALU filler work
 - `repeat-groups`: repeated measurement groups
-- `loads-per-group`: load sequences per group
+- `loads-per-group`: load sequences per group in the latency kernel
+- `burst-loads`: `0`, `1`, `2`, `4`, `8`, or `16`. `>0` selects the burst kernel, which issues that many loads back-to-back before one `s_waitcnt vmcnt(0)` and then consumes all of them
 - `pre-use-filler-ops`: supported values `0`, `4`, `8`, `12`, `16`, `24`, `32`, `48`, `64`
 - `post-use-filler-ops`: supported values `0`, `64`
 
@@ -83,6 +84,22 @@ Working-set sweep at one wave and one load per group:
 
 Over this range the load is L2/MALL-resident. The probe therefore measures the L2/MALL-hit return path, not DRAM. The 8 MiB point already exceeds the modeled 2 MiB L2 but still fits the 32 MiB MALL. It does not establish a DRAM latency.
 
+### Burst Loads
+
+The burst kernel issues `N` loads back-to-back before one `vmcnt(0)` wait. The checksum consumes every loaded vector, so no load is dead-code eliminated. The compiler is prevented from reading loaded values before the wait with an opaque zero token, and the HSACO is checked to have all `N` loads before the measured `s_waitcnt`.
+
+One active wave, `repeat=256`:
+
+| Burst loads | HW group cycles | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load |
+|---:|---:|---:|---:|---:|
+| 1 | 103,604 | 404.7 | 366.7 | 407.3 |
+| 2 | 106,870 | 208.7 | 187.7 | 212.6 |
+| 4 | 109,421 | 106.9 | 95.4 | 113.0 |
+| 8 | 113,987 | 55.7 | 48.9 | 66.5 |
+| 16 | 122,426 | 29.9 | 25.5 | 45.8 |
+
+The model matches the low-depth burst cases, but overpredicts high-depth issue/return overlap: +19% at 8 loads and +53% at 16 loads. At 8 active waves and 16 loads, hardware takes 484 cycles/group while the model implies about 1,474, so this is the missing shared/port/return-overlap behavior, not a C-reuse or WMMA effect. The burst matrix also shows no hard per-wave knee up to 16 outstanding loads. Any knee must be established with partial `vmcnt` waits and mixed traffic.
+
 ### Determinism
 
 - Instruction and wave counts are fixed by the code and masks.
@@ -112,9 +129,9 @@ The initial calibration sets `VMemResultLatency = 135` cycles for gfx1151. The c
 | Per-load cycle slope across repeat counts | Hardware repeatability 0.03%. Model gated at 2.5% |
 | `VMemResultLatency = 135` | Calibrated from the measured 366-cycle wait and the existing cache path. It is a platform parameter, not an ISA constant |
 | 6/10-stage pipelines, 1-wide transactions, 8-entry buffer, 512-transaction limit | Inherited placeholders. Not yet validated against hardware |
-| Per-wave in-flight tracker | Not modeled. The current counter is a per-wave count, but there is no calibrated depth limit or knee |
+| Per-wave in-flight tracker | Not modeled. The current counter is a per-wave count. The burst matrix overlaps up to 16 loads and does not show a hard knee. The model's high-depth issue/return overlap is too pessimistic |
 | Per-CU VMEM issue port | Not explicit. Transaction width 1 and the send loop approximate it |
-| Shared in-order return queue across waves | Not modeled. This is the likely cause of the 8-wave high-depth residual |
+| Shared in-order return queue across waves | Not modeled. This is the likely cause of the 8-wave high-depth residual and the burst 8-wave overprediction |
 | Cache hierarchy | Placeholder 16 KiB L1V, 2 MiB L2, ideal 100-cycle DRAM. No L0V/GL1/MALL |
 | Load clauses, priority, store/atomic acknowledgement | Not modeled |
 
@@ -195,8 +212,8 @@ Worst cycle-slope error is 2.25%. Model `vmcnt` wait level is +0.85% to +7.52% a
 
 ## Remaining Work
 
-- Add a burst-load kernel variant to exercise more than one outstanding load per wave.
-- Calibrate a per-wave in-flight knee and a per-CU VMEM issue/return port from that matrix.
+- The burst-load variant is implemented. Calibrate its high-depth issue/return overlap: the model overpredicts 8-load/16-load cases by +19%/+53% at one wave.
+- Use partial `vmcnt` waits and mixed load/VALU traffic to establish whether a per-wave in-flight knee exists. The current burst matrix shows overlap through 16 loads.
 - Add the shared in-order cross-wave completion queue and re-open the 8-wave high-depth cells.
 - Add L0V/GL1/L2/MALL bins and a DRAM bin. Do not reuse the 135-cycle result latency across them.
 - Add load clauses, priority, store/atomic acknowledgement, and `s_waitcnt_depctr` variants.
@@ -230,6 +247,14 @@ go run ./amd/tests/deterministic/gfx1151/load_use_delay_probe \
   -load-mask 0x55 -valu-mask 0xaa \
   -repeat-groups 2 -loads-per-group 2 \
   -pre-use-filler-ops 8 -post-use-filler-ops 64
+```
+
+Run a burst-depth check:
+
+```bash
+./amd/tests/deterministic/gfx1151/load_use_delay_probe/hip/build/load_use_delay_probe \
+  --burst-loads 8 --load-mask 0x01 --valu-mask 0 \
+  --repeat-groups 2 --warmup 1 --iters 1
 ```
 
 For the full correctness matrix, run both consumer modes across:
