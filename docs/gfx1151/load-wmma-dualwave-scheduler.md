@@ -14,7 +14,7 @@ It isolates:
 
 ## Scope and Prerequisites
 
-Isolated building blocks are calibrated before entering this probe (`plan.md`): register-only WMMA/VALU/VOPD in `wmma-dualwave-scheduler.md`, single-WGP VMEM request/return and shared completion queues in `load-use-delay-probe.md`, two-CU scalar/branch/clause/priority/sleep-wakeup/L0I behavior in `issue-scale-probe.md`, and two-partition LDS bank conflicts, WMMA fragment lane duplication/pitch, and `s_barrier` cost in `lds-fragment-probe.md`.
+Isolated building blocks are calibrated before entering this probe (see `plan.md`): register-only WMMA/VALU/VOPD in `wmma-dualwave-scheduler.md`, single-WGP VMEM request/return and shared completion queues in `load-use-delay-probe.md`, two-CU scalar/branch/clause/priority/sleep-wakeup/L0I behavior in `issue-scale-probe.md`, and two-partition LDS bank conflicts, WMMA fragment lane duplication/pitch, and `s_barrier` cost in `lds-fragment-probe.md`.
 
 With those components fixed, this probe owns combined VMEM + LDS + WMMA overlap and staging inside a WGP:
 - the baseline global-load versus register-WMMA mix across active load-wave counts and CU/SIMD masks (`0..8`, `0x55`, `0xaa`, `0x0f`, `0xf0`)

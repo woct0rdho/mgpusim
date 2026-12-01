@@ -71,7 +71,6 @@ type Builder struct {
 	rdmaAddressMapper              mem.AddressMapper
 	driverPort                     messaging.RemotePort
 	pageMigration                  gpubuilder.PageMigrationConfig
-	instBlockFetch                 bool
 
 	gpu                *gpubuilder.GPU
 	cp                 *cp.Comp
@@ -91,13 +90,6 @@ type Builder struct {
 
 // WithSampler shares the simulation's recoverable wavefront sampling state.
 func (b Builder) WithSampler(s *sampling.SampledEngine) Builder { b.sampler = s; return b }
-
-// WithInstBlockFetch enables the calibrated RDNA 3.5 block fetch and L0I
-// prefetch configuration for the gfx1151 timing platform.
-func (b Builder) WithInstBlockFetch(enabled bool) Builder {
-	b.instBlockFetch = enabled
-	return b
-}
 
 // MakeBuilder creates a new builder.
 func MakeBuilder() Builder {
@@ -458,12 +450,12 @@ func (b *Builder) buildSAs() {
 	// The load-use probe's L2/MALL-resident global_load_b128 result is ready
 	// about 366 cycles after issue; the cache path supplies the rest.
 	cuSpec.VMemResultLatency = 192
-	if b.instBlockFetch {
-		cuSpec.InstBlockByteSize = 128
-		cuSpec.InstBlockFetchCycles = 0
-		cuSpec.InstPrefetchLines = 3
-		cuSpec.InstBufByteSize = 128 * 8
-	}
+	// One unified fetch model serves every gfx1151 kernel: 128 B blocks in a
+	// three-block wave window, with demand fetches only. Sequential L0I
+	// prefetch stays out of this pass.
+	cuSpec.InstBlockByteSize = 128
+	cuSpec.InstBlockFetchCycles = 0
+	cuSpec.InstBufByteSize = 128 * 3
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
