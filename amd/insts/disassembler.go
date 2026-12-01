@@ -534,7 +534,7 @@ func (d *Disassembler) decodeVOP2(inst *Inst, buf []byte) error {
 	return nil
 }
 
-//nolint:funlen
+//nolint:funlen,gocognit,gocyclo
 func (d *Disassembler) decodeFLAT(inst *Inst, buf []byte) error {
 	bytesLo := binary.LittleEndian.Uint32(buf)
 	bytesHi := binary.LittleEndian.Uint32(buf[4:])
@@ -1267,7 +1267,11 @@ func (d *Disassembler) Decode(buf []byte) (*Inst, error) {
 	case VOP1:
 		err = d.decodeVOP1(inst, buf)
 	case MUBUF:
-		err = decodeIndexedBufferLoad(inst, buf)
+		if d.ArchType == arch.RDNA35 {
+			err = d.decodeMUBUF(inst, buf)
+		} else {
+			err = decodeIndexedBufferLoad(inst, buf)
+		}
 	case FLAT:
 		err = d.decodeFLAT(inst, buf)
 	case SOPP:
@@ -1288,8 +1292,6 @@ func (d *Disassembler) Decode(buf []byte) (*Inst, error) {
 		err = d.decodeSOPK(inst, buf)
 	case DS:
 		err = d.decodeDS(inst, buf)
-	case MUBUF:
-		err = d.decodeMUBUF(inst, buf)
 	default:
 		log.Panicf("unabkle to decode instruction type %s", inst.FormatName)
 	}

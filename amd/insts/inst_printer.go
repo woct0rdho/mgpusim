@@ -30,6 +30,9 @@ func (p *InstPrinter) Print(i *Inst) string {
 	case VOP2:
 		return p.vop2String(i)
 	case MUBUF:
+		if i.InstName == "buffer_gl0_inv" {
+			return i.InstName
+		}
 		s := fmt.Sprintf("%s %s, %s, %s, %s idxen", i.InstName, i.Dst, i.Addr, i.Base, i.Offset)
 		if i.NonTemporal {
 			s += " nt"
