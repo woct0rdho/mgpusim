@@ -64,7 +64,11 @@ type ExecutionState struct {
 	SCC                        byte
 	OutstandingScalarMemAccess int
 	OutstandingVectorMemAccess int
-	InFlightInsts              int
+	// OutstandingVectorMemStore counts vector stores and non-returning
+	// atomics for s_waitcnt_vscnt, separate from returning load traffic.
+	OutstandingVectorMemStore int
+	OutstandingExportAccess   int
+	InFlightInsts             int
 
 	// Scratch holds the per-lane private segment bytes.
 	Scratch []byte

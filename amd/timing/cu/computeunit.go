@@ -576,6 +576,21 @@ func (cu *ComputeUnit) processInputFromVectorMem() bool {
 	return madeProgress
 }
 
+// vmemReturnPartitions is the number of independent in-order VMEM return
+// queues in a logical gfx1151 timing CU. A logical CU represents one WGP, so
+// its two halves correspond to the two hardware CUs (SIMD 0/2 and SIMD 1/3).
+const vmemReturnPartitions = 2
+
+// vmemReturnPartition maps a modeled SIMD to the hardware CU half that owns
+// its vector-memory return order.
+func vmemReturnPartition(simdID int) int {
+	if simdID < 0 {
+		return 0
+	}
+
+	return simdID % vmemReturnPartitions
+}
+
 //nolint:gocyclo
 func (cu *ComputeUnit) handleVectorDataLoadReturn(
 	rsp messaging.Msg,
@@ -618,17 +633,71 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 	// before the remaining responses overwrite them.
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
 		cu.markInstDataReturned(info.Inst, "vmem")
+		at := cu.CurrentTime()
 		if cu.comp.Spec.VMemResultLatency > 0 {
-			at := cu.comp.Spec.Freq.NCyclesLater(
+			at = cu.comp.Spec.Freq.NCyclesLater(
 				cu.comp.Spec.VMemResultLatency, cu.CurrentTime())
-			cu.comp.State.VectorReturns = append(
-				cu.comp.State.VectorReturns,
-				VectorReturnState{WF: wf.handle, Inst: info.Inst, At: at})
-			cu.comp.TickAt(at)
-			return
 		}
 
-		cu.releaseVectorResult(wf, info.Inst)
+		partition := vmemReturnPartition(wf.execution().SIMDID)
+		seq := cu.vectorReturnSeq(info.Inst, partition)
+		cu.comp.State.VectorReturns = append(
+			cu.comp.State.VectorReturns,
+			VectorReturnState{WF: wf.handle, Inst: info.Inst,
+				Partition: partition, Seq: seq, At: at})
+		if at > cu.CurrentTime() {
+			cu.comp.TickAt(at)
+		} else {
+			// A zero-latency return can release on this edge if no earlier
+			// return is still outstanding.
+			cu.completeDelayedVectorReturns()
+		}
+	}
+}
+
+// vectorReturnSeq returns the sequence number assigned when the load was
+// admitted. A missing entry means the instruction did not go through the
+// vector load path; preserving zero keeps the legacy checkpoint/test path
+// working, while admitted loads always consume a fresh sequence number.
+func (cu *ComputeUnit) vectorReturnSeq(inst uint64, partition int) uint64 {
+	cu.ensureVMemReturnState()
+
+	order, ok := cu.comp.State.VMemReturnSeq[inst]
+	if !ok {
+		order = VMemReturnOrder{Partition: partition}
+		order.Seq = cu.comp.State.NextVectorReturnSeq[partition]
+		cu.comp.State.NextVectorReturnSeq[partition]++
+		cu.comp.State.VMemReturnSeq[inst] = order
+	}
+
+	return order.Seq
+}
+
+// assignVectorReturnSeq reserves the load's place in a CU return queue before
+// any of its transactions are admitted.
+func (cu *ComputeUnit) assignVectorReturnSeq(inst uint64, partition int) {
+	cu.ensureVMemReturnState()
+	if _, ok := cu.comp.State.VMemReturnSeq[inst]; ok {
+		return
+	}
+
+	cu.comp.State.VMemReturnSeq[inst] = VMemReturnOrder{
+		Partition: partition,
+		Seq:       cu.comp.State.NextVectorReturnSeq[partition],
+	}
+	cu.comp.State.NextVectorReturnSeq[partition]++
+}
+
+func (cu *ComputeUnit) ensureVMemReturnState() {
+	if cu.comp.State.VMemReturnSeq == nil {
+		cu.comp.State.VMemReturnSeq = make(map[uint64]VMemReturnOrder)
+	}
+	for len(cu.comp.State.NextVectorReturnSeq) < vmemReturnPartitions {
+		cu.comp.State.NextVectorReturnSeq = append(cu.comp.State.NextVectorReturnSeq, 0)
+	}
+	for len(cu.comp.State.NextVectorReturnToRelease) < vmemReturnPartitions {
+		cu.comp.State.NextVectorReturnToRelease = append(
+			cu.comp.State.NextVectorReturnToRelease, 0)
 	}
 }
 
@@ -645,21 +714,42 @@ func (cu *ComputeUnit) releaseVectorResult(wf *Wavefront, inst uint64) {
 // reached its result-ready time. The countdown is part of the VMEM result path,
 // not a scheduler wakeup.
 func (cu *ComputeUnit) completeDelayedVectorReturns() bool {
-	now := cu.CurrentTime()
-	pending := cu.comp.State.VectorReturns
+	cu.ensureVMemReturnState()
+	madeProgress := false
 
-	kept := pending[:0]
-	for _, ret := range pending {
-		if ret.At > now {
-			kept = append(kept, ret)
-			continue
+	// A later load may complete before an earlier one, but RDNA 3.5 does not
+	// let it release its s_waitcnt result first. Each hardware CU half has its
+	// own issue-order queue, so the two halves can make progress independently.
+	for partition := 0; partition < vmemReturnPartitions; partition++ {
+		for {
+			idx := -1
+			for i, ret := range cu.comp.State.VectorReturns {
+				if ret.Partition == partition &&
+					ret.Seq == cu.comp.State.NextVectorReturnToRelease[partition] {
+					idx = i
+					break
+				}
+			}
+			if idx < 0 {
+				break
+			}
+
+			ret := cu.comp.State.VectorReturns[idx]
+			if ret.At > cu.CurrentTime() {
+				break
+			}
+
+			cu.comp.State.VectorReturns = append(
+				cu.comp.State.VectorReturns[:idx],
+				cu.comp.State.VectorReturns[idx+1:]...)
+			delete(cu.comp.State.VMemReturnSeq, ret.Inst)
+			cu.releaseVectorResult(cu.wave(ret.WF), ret.Inst)
+			cu.comp.State.NextVectorReturnToRelease[partition]++
+			madeProgress = true
 		}
-
-		cu.releaseVectorResult(cu.wave(ret.WF), ret.Inst)
 	}
-	cu.comp.State.VectorReturns = kept
 
-	return len(kept) != len(pending)
+	return madeProgress
 }
 
 func (cu *ComputeUnit) handleVectorDataStoreRsp(
@@ -684,6 +774,7 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 	// handleVectorDataLoadReturn).
 	if !cu.hasInFlightVectorMemFor(info.Inst) {
 		wf.execution().OutstandingVectorMemAccess--
+		wf.execution().OutstandingVectorMemStore--
 		if cu.instruction(info.Inst).FormatType == insts.FLAT {
 			wf.execution().OutstandingScalarMemAccess--
 		}

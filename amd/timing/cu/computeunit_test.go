@@ -397,6 +397,25 @@ var _ = Describe("ComputeUnit", func() {
 			Expect(cu.comp.State.VectorReturns).To(BeEmpty())
 		})
 
+		It("should release vector loads in issue order within a CU half", func() {
+			inst2 := testInst(testIDs.NewID(), insts.NewInst())
+			inst2.FormatType = insts.FLAT
+			cu.rememberInstruction(wf.handle, inst2.saved())
+			wf.execution().OutstandingVectorMemAccess = 2
+			wf.execution().OutstandingScalarMemAccess = 2
+			wf.execution().InFlightInsts = 2
+			cu.comp.State.NextVectorReturnToRelease = []uint64{0, 0}
+			cu.comp.State.VectorReturns = []VectorReturnState{
+				{WF: wf.handle, Inst: inst2.ID, Partition: 0, Seq: 1},
+				{WF: wf.handle, Inst: inst.ID, Partition: 0, Seq: 0},
+			}
+
+			Expect(cu.completeDelayedVectorReturns()).To(BeTrue())
+			Expect(cu.comp.State.VectorReturns).To(BeEmpty())
+			Expect(wf.execution().OutstandingVectorMemAccess).To(Equal(0))
+			Expect(wf.execution().OutstandingScalarMemAccess).To(Equal(0))
+		})
+
 		It("should handle vector data load return, and the return is the "+
 			"last one for an instruction", func() {
 			cu.processInputFromVectorMem()

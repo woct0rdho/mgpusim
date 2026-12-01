@@ -455,6 +455,9 @@ func (b *Builder) buildSAs() {
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
 		WithNumCUs(b.numCUPerShaderArray).
+		// The logical timing CU is one WGP. The hardware L0 vector cache is
+		// 32 KiB per WGP, not the generic 16 KiB per-CU default.
+		WithL1VCacheSize(32 * mem.KB).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).

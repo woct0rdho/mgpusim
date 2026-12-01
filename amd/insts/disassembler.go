@@ -1137,6 +1137,22 @@ func (d *Disassembler) decodeSOPK(inst *Inst, buf []byte) error {
 	bytes := binary.LittleEndian.Uint32(buf)
 	inst.SImm16 = NewIntOperand(0, int64(extractBits(bytes, 0, 15)))
 	inst.Dst, _ = d.getOperand(uint16(extractBits(bytes, 16, 22)))
+
+	if inst.InstName != "" && len(inst.InstName) > len("s_waitcnt_") &&
+		inst.InstName[:len("s_waitcnt_")] == "s_waitcnt_" {
+		count := int(uint16(inst.SImm16.IntValue) & 0x3f)
+		switch inst.InstName {
+		case "s_waitcnt_vscnt":
+			inst.VSCNT = count
+		case "s_waitcnt_vmcnt":
+			inst.VMCNT = count
+		case "s_waitcnt_expcnt":
+			inst.EXPCNT = count
+		case "s_waitcnt_lgkmcnt":
+			inst.LKGMCNT = count
+		}
+	}
+
 	return nil
 }
 

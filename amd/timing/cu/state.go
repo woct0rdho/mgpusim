@@ -66,10 +66,24 @@ type VectorAccessState struct {
 // VectorReturnState is a load whose data has arrived but whose result-ready
 // time is still in the future.
 type VectorReturnState struct {
-	WF   waveHandle
-	Inst uint64
-	At   timing.VTimeInPicoSec
+	WF        waveHandle
+	Inst      uint64
+	Partition int
+	// Seq is the load's position in its CU's in-order vector-memory return
+	// order. RDNA 3.5 does not let a later vector-memory access return past an
+	// earlier one from another wave in the same CU.
+	Seq uint64
+	At  timing.VTimeInPicoSec
 }
+
+// VMemReturnOrder is a vector load's issue-order position in one CU's VMEM
+// return queue. The two partitions correspond to the two hardware CUs of a
+// gfx1151 WGP: SIMD 0/2 and SIMD 1/3.
+type VMemReturnOrder struct {
+	Partition int
+	Seq       uint64
+}
+
 type DecoderState struct {
 	ToDecode      []waveHandle
 	Decoded, Idle bool
@@ -145,10 +159,13 @@ func (s *State) Initialize(c *Comp) {
 	*s = State{
 		InstTasks: make(map[uint64]uint64), WFTasks: make(map[uint64]uint64),
 		WGTasks: make(map[uint64]uint64), RequestTasks: make(map[uint64]uint64),
-		Groups:       make([]WorkGroupState, numWfPools*c.Spec.WfPoolSize),
-		Waves:        make([]WaveState, numWfPools*c.Spec.WfPoolSize),
-		Instructions: make(map[uint64]InstructionState),
-		WFTimes:      make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
+		VMemReturnSeq:             make(map[uint64]VMemReturnOrder),
+		NextVectorReturnSeq:       make([]uint64, vmemReturnPartitions),
+		NextVectorReturnToRelease: make([]uint64, vmemReturnPartitions),
+		Groups:                    make([]WorkGroupState, numWfPools*c.Spec.WfPoolSize),
+		Waves:                     make([]WaveState, numWfPools*c.Spec.WfPoolSize),
+		Instructions:              make(map[uint64]InstructionState),
+		WFTimes:                   make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
 		SRegisters: make([]byte, c.Spec.SGPRCount*4), VRegisters: make([][]byte, c.Spec.SIMDCount),
 		Decoders: make([]DecoderState, 4), SIMDs: make([]SIMDState, c.Spec.SIMDCount),
 	}

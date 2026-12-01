@@ -300,6 +300,8 @@ func (u *VectorMemoryUnit) executeVectorLoad(
 	})
 	u.startIssueSubtask(wave.InstID())
 
+	u.cu.assignVectorReturnSeq(wave.InstID(), vmemReturnPartition(wave.execution().SIMDID))
+
 	wave.execution().OutstandingVectorMemAccess++
 	if wave.Inst().FormatType == insts.FLAT {
 		wave.execution().OutstandingScalarMemAccess++
@@ -353,6 +355,7 @@ func (u *VectorMemoryUnit) executeFlatStore(
 
 	wave.execution().OutstandingVectorMemAccess++
 	wave.execution().OutstandingScalarMemAccess++
+	wave.execution().OutstandingVectorMemStore++
 
 	for _, t := range transactions {
 		payload := t.Write.Payload.(memprotocol.WriteReq)

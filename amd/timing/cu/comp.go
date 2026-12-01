@@ -251,12 +251,17 @@ type State struct {
 	Scalar                                    []ScalarAccessState
 	Vector                                    []VectorAccessState
 	VectorReturns                             []VectorReturnState
-	WFTimes                                   map[uint64]timing.VTimeInPicoSec
-	SRegisters                                []byte
-	VRegisters                                [][]byte
-	Scheduler                                 SchedulerState
-	Decoders                                  []DecoderState
-	Branch, LDS                               StageState
+	// VMemReturnSeq tracks each vector load's issue-order sequence number.
+	// RDNA 3.5 releases vector-memory results in this order across waves.
+	VMemReturnSeq             map[uint64]VMemReturnOrder
+	NextVectorReturnSeq       []uint64
+	NextVectorReturnToRelease []uint64
+	WFTimes                   map[uint64]timing.VTimeInPicoSec
+	SRegisters                []byte
+	VRegisters                [][]byte
+	Scheduler                 SchedulerState
+	Decoders                  []DecoderState
+	Branch, LDS               StageState
 	// BranchTaken records whether the branch in the write stage changed the PC.
 	BranchTaken bool
 	BankedLDS   BankedLDSState

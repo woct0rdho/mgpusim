@@ -543,6 +543,33 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(inst.LKGMCNT).To(Equal(63))
 	})
 
+	It("should decode RDNA35 SOPK wait variants", func() {
+		cases := []struct {
+			name  string
+			buf   []byte
+			check func(*insts.Inst)
+		}{
+			{"s_waitcnt_vscnt", []byte{0x03, 0x00, 0x00, 0xbc}, func(i *insts.Inst) {
+				Expect(i.VSCNT).To(Equal(3))
+			}},
+			{"s_waitcnt_vmcnt", []byte{0x05, 0x00, 0x80, 0xbc}, func(i *insts.Inst) {
+				Expect(i.VMCNT).To(Equal(5))
+			}},
+			{"s_waitcnt_expcnt", []byte{0x02, 0x00, 0x00, 0xbd}, func(i *insts.Inst) {
+				Expect(i.EXPCNT).To(Equal(2))
+			}},
+			{"s_waitcnt_lgkmcnt", []byte{0x07, 0x00, 0x80, 0xbd}, func(i *insts.Inst) {
+				Expect(i.LKGMCNT).To(Equal(7))
+			}},
+		}
+		for _, tc := range cases {
+			inst, err := disassembler.Decode(tc.buf)
+			Expect(err).To(BeNil())
+			Expect(inst.InstName).To(Equal(tc.name))
+			tc.check(inst)
+		}
+	})
+
 	It("should decode RDNA35 v_nop", func() {
 		buf := []byte{0x00, 0x00, 0x00, 0x7e}
 

@@ -93,28 +93,32 @@ One active wave, `repeat=256`:
 
 | Burst loads | HW group cycles | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load |
 |---:|---:|---:|---:|---:|
-| 1 | 103,604 | 404.7 | 366.7 | 407.3 |
-| 2 | 106,870 | 208.7 | 187.7 | 212.6 |
-| 4 | 109,421 | 106.9 | 95.4 | 113.0 |
-| 8 | 113,987 | 55.7 | 48.9 | 66.5 |
-| 16 | 122,426 | 29.9 | 25.5 | 45.8 |
+| 1 | 103,604 | 404.7 | 366.7 | 416.2 |
+| 2 | 106,870 | 208.7 | 187.7 | 214.6 |
+| 4 | 109,421 | 106.9 | 95.4 | 114.0 |
+| 8 | 113,987 | 55.7 | 48.9 | 65.5 |
+| 16 | 122,426 | 29.9 | 25.5 | 42.7 |
 
 Partial waits (`vmcnt(K)`) leave K requests outstanding. One active wave:
 
 | Burst loads | Keep | HW cycles/load | HW `vmcnt` wait/load | Model cycles/load | Model `vmem` wait/load |
 |---:|---:|---:|---:|---:|---:|
-| 8 | 0 | 55.9 | 48.9 | 67.0 | 39.8 |
-| 8 | 2 | 55.5 | 47.9 | 66.2 | 39.8 |
-| 8 | 4 | 55.5 | 46.9 | 66.1 | 39.8 |
-| 8 | 6 | 55.5 | 45.4 | 66.1 | 39.8 |
-| 16 | 0 | 30.0 | 25.5 | 46.1 | 23.4 |
-| 16 | 4 | 29.8 | 24.5 | 45.7 | 23.4 |
-| 16 | 8 | 29.8 | 23.5 | 45.6 | 23.4 |
-| 16 | 12 | 29.9 | 22.5 | 45.6 | 23.4 |
+| 8 | 0 | 55.9 | 48.9 | 65.5 | 38.3 |
+| 8 | 2 | 55.5 | 47.9 | 64.6 | 38.3 |
+| 8 | 4 | 55.5 | 46.9 | 64.6 | 38.3 |
+| 8 | 6 | 55.5 | 45.4 | 64.6 | 38.3 |
+| 16 | 0 | 30.0 | 25.5 | 42.7 | 20.1 |
+| 16 | 4 | 29.8 | 24.5 | 42.3 | 20.1 |
+| 16 | 8 | 29.8 | 23.5 | 42.3 | 20.1 |
+| 16 | 12 | 29.9 | 22.5 | 42.3 | 20.1 |
 
 The partial wait changes hardware wait by only about one cycle per kept request, and total cycles stay flat: the tail requests complete almost together. The model does not respond to the keep count because its result-ready interval dominates. Neither shape shows a hard per-wave in-flight knee through 16 outstanding loads.
 
-The model matches the low-depth burst cases, but overpredicts high-depth issue/return overlap: +19% at 8 loads and +53% at 16 loads at one wave. The error grows with active waves: at 8 active waves and 16 loads, hardware is 30.4 cycles/load while the model is 92.4. A diagnostic run with a 256 KiB L1V reduces the model's VMEM wait to about 18 cycles/load but leaves the total near 79, so the remaining residual is not just VMEM capacity. It is dominated by the model's VALU issue/writeback path under two waves per SIMD. This is the main remaining load-use model gap.
+The model matches N1/N2 within about 3% and N4 within 7%, but overpredicts high-depth issue/return overlap: +18% at 8 loads and +43% at 16 loads at one wave. The model's `vmem_wait` column above is only the `s_waitcnt` state: it excludes `vmem_wait_global_load_b128`, which is 6.1 cycles/load at 8 loads and 6.6 at 16. Total model VMEM wait is therefore about 44.4 at 8 and 26.7 at 16. The hardware column is the first partial wait (48.9 and 25.5). The final drain is additional and is not included there.
+
+The error grows with active waves: at 8 active waves and 16 loads, hardware is 30.4 cycles/load while the model is 75.1. A diagnostic run with a 256 KiB L1V reduces the model's VMEM wait further but still leaves a large non-VMEM residual, so the remaining error is not just VMEM capacity. The VALU issue/writeback explanation still needs a VALU-only/checksum-free control. it is not yet isolated.
+
+The 9-cell gate still passes after the in-order queue and the 32 KiB L1V were added. The queue alone left the high-depth values unchanged. The 32 KiB L1V reduced one-wave/16-load model cycles from 46.1 to 42.7 and eight-wave/16-load from 92.4 to 75.1. The queue is necessary for ordering but is not sufficient for the high-depth fit.
 
 ### Determinism
 
@@ -145,10 +149,10 @@ The initial calibration sets `VMemResultLatency = 135` cycles for gfx1151. The c
 | Per-load cycle slope across repeat counts | Hardware repeatability 0.03%. Model gated at 2.5% |
 | `VMemResultLatency = 135` | Calibrated from the measured 366-cycle wait and the existing cache path. It is a platform parameter, not an ISA constant |
 | 6/10-stage pipelines, 1-wide transactions, 8-entry buffer, 512-transaction limit | Inherited placeholders. Not yet validated against hardware |
-| Per-wave in-flight tracker | Not modeled. The current counter is a per-wave count. Burst and partial-wait matrices overlap up to 16 loads and show no hard knee. The model's high-depth shared-path behavior is too pessimistic |
+| Per-wave in-flight tracker | Partially modeled. `OutstandingVectorMemAccess` counts instructions and loads now enter an issue-ordered return queue. There is no measured per-wave in-flight limit, and the burst probe cannot rule out an issue-side knee |
 | Per-CU VMEM issue port | Not explicit. Transaction width 1 and the send loop approximate it |
-| Shared in-order return queue across waves | Not modeled. This is the likely cause of the 8-wave high-depth residual and the burst 8-wave overprediction |
-| Cache hierarchy | Placeholder 16 KiB L1V, 2 MiB L2, ideal 100-cycle DRAM. No L0V/GL1/MALL |
+| Shared in-order return queue across waves | Partially modeled. Two per-CU-half queues (SIMD 0/2 and 1/3) release loads in issue order. The scope, request ordering, and partial-wait behavior still need hardware wave-X/wave-Y validation |
+| Cache hierarchy | 32 KiB L1V for the logical WGP, 2 MiB L2, ideal 100-cycle DRAM. No explicit GL1/MALL, sector behavior, or bandwidth model |
 | Load clauses, priority, store/atomic acknowledgement | Not modeled |
 
 ## Workload Coverage: Done and Remaining
@@ -230,13 +234,50 @@ The initial 9-cell gate passes:
 | 1 | 2 | 585.46 | 578.90 | -1.12% |
 | 1 | 4 | 566.34 | 553.60 | -2.25% |
 | 2 | 1 | 624.08 | 631.54 | +1.20% |
-| 2 | 2 | 585.56 | 579.87 | -0.97% |
+| 2 | 2 | 585.56 | 579.74 | -0.99% |
 | 2 | 4 | 566.32 | 554.26 | -2.13% |
-| 4 | 1 | 625.70 | 632.98 | +1.16% |
-| 4 | 2 | 586.94 | 580.94 | -1.02% |
-| 4 | 4 | 564.51 | 554.08 | -1.85% |
+| 4 | 1 | 625.70 | 633.10 | +1.18% |
+| 4 | 2 | 586.94 | 581.02 | -1.01% |
+| 4 | 4 | 564.51 | 554.46 | -1.78% |
 
 Worst cycle-slope error is 2.25%. Model `vmcnt` wait level is +0.85% to +7.52% across the gated cells. Diagnostic 8-wave cells: 1 load +0.48%, 2 loads -3.80%, 4 loads -4.69%.
+
+## Model Review and Implementation Plan
+
+The passing gate covers one workgroup in WGP mode, a contiguous `b128` stream,
+and sequential waits after 1/2/4 loads. It is a regression baseline, not a
+validated model of multi-wave VMEM or load/WMMA overlap.
+
+### Findings
+
+- Shared in-order completion is now partially modeled. Vector loads get a sequence number when admitted. Results release through two independent queues, one for each hardware CU half of the modeled WGP (SIMD 0/2 and SIMD 1/3). This fixes the basic out-of-order release bug, but the queue scope and the per-request ordering still need a hardware wave-X/wave-Y test.
+- The completion queue alone does not explain high-depth error. With the queue and the 32 KiB L1V, one-wave, 16-load model cycles are 42.7 versus 29.9 hardware, and eight-wave, 16-load is 75.1 versus 30.4. The model's `vmem_wait` for one wave is 20.1 plus 6.6 in `vmem_wait_global_load_b128`. hardware waits 25.5. The non-VMEM residual is larger than the VMEM residual.
+- The wait metrics are not the same quantity. Hardware accumulates only the first partial `s_waitcnt` in the burst kernel. The model's `WavefrontState.vmem_wait` is only the `s_waitcnt` state and excludes `vmem_wait_global_load_b128`. Burst tables must state which wait they use and should compare the sum when claiming total VMEM wait.
+- The VMEM port and tracker remain placeholders. The transaction pipeline is one-wide, the output buffer is eight entries, the per-CU limit is 512 transactions, and the send loop's 16 attempts do not make the port 16-wide. There is no explicit per-wave limit or cross-wave arbitration.
+- The high-depth residual is not yet attributable. A larger-L1V diagnostic lowers VMEM wait but leaves total cycles near 79 at eight waves. The remaining VALU issue/writeback claim needs a VALU-only control, a checksum-free load control, and independent-accumulator variants.
+- Wait/store/depctr coverage is still incomplete. SOPK `s_waitcnt_vscnt`, `s_waitcnt_vmcnt`, `s_waitcnt_expcnt`, and `s_waitcnt_lgkmcnt` now decode their 6-bit counts and the timing scheduler evaluates the first three against vector, scalar, and store counters. Export completion is still a zero-count placeholder. Flat global loads increment both vector and scalar outstanding counters. `s_waitcnt_depctr` handles only `va_vdst(0)` with a fixed eight-cycle drain.
+- The cache hierarchy is not yet a matmul/attention model. The platform now uses a 32 KiB L1V for the logical WGP, a 2 MiB L2, and ideal 100-cycle DRAM. It has no L0V, GL1, MALL, sector-level coalescing, bandwidth model, or per-level result latency. The sequential gate can pass because the fixed 135-cycle tail absorbs the wrong miss behavior.
+- The topology scope must stay explicit. A logical timing CU is a WGP with four SIMD32 units. That matches the current WGP-mode workgroup but not CU mode or the two independent CU memory paths in one WGP.
+
+### Implemented in this phase
+
+- Added issue-order sequence numbers to vector loads.
+- Added two in-order VMEM return queues per logical CU, partitioned by hardware CU half (`SIMD 0/2` and `SIMD 1/3`).
+- Delayed result release now waits for the oldest incomplete load in the same partition, rather than releasing every response that happens to arrive.
+- Kept zero-latency release behavior and existing checkpoint/test paths.
+- Decoded the literal-count SOPK wait variants and added timing checks for VMCNT, LGKMCNT, VSCNT, and EXPCNT. Stores now have a separate outstanding counter. The dynamic SGPR-operand form is still unsupported.
+- Raised the gfx1151 L1V from 16 KiB to the hardware WGP-sized 32 KiB.
+- Re-ran the 9-cell gate: it still passes, worst slope 2.25%. Diagnostic eight-wave 2/4-load cells remain -3.82%/-4.77%. The 32 KiB L1V lowered the high-depth burst residual but did not close it.
+
+### Remaining implementation order
+
+- Validate the queue scope and order with wave-X/wave-Y placement tests and partial waits. Add a shared WGP scope only if hardware shows it.
+- Make the per-CU VMEM issue port explicit: transaction width, output-buffer depth, per-wave in-flight limit, and cross-wave arbitration.
+- Isolate the VALU/issue residual with VALU-only, checksum-free, and independent-accumulator controls before changing the queue.
+- Add a model counter for the exact hardware wait interval and add one-wave N8/N16 and eight-wave N8/N16 cells to the gate.
+- Add L0V/GL1/L2/MALL/DRAM bins and sector/coalescing behavior.
+- Finish store acknowledgement/atomics, the export path, flat dual-counter behavior, and the remaining depctr masks.
+- Add multi-CU, CU/WGP-mode, and bf16 WMMA coverage before matmul/attention.
 
 ## Done
 
@@ -250,11 +291,13 @@ Worst cycle-slope error is 2.25%. Model `vmcnt` wait level is +0.85% to +7.52% a
 
 ## Remaining Work
 
-- Calibrate the shared per-CU VMEM/VALU issue and return path. It is the remaining high-depth failure: 8-wave/16-load hardware is 30.4 cycles/load versus a model 92.4. The diagnostic larger-L1 run shows the residual is dominated by VALU issue/writeback under two waves per SIMD, not VMEM capacity alone.
-- Re-open the diagnostic 8-wave, 2/4-load sequential cells and the high-depth burst cells after that path is modeled.
-- Calibrate the cache hierarchy (L0V/GL1/L2/MALL) and the 64 MiB DRAM bin. Do not reuse the 135-cycle result latency across bins.
-- Add the Phase 3 peer/placement matrix and the Phase 4 control/store matrix.
-- Keep the 9-cell gate as the regression baseline and revalidate after each structural change.
+- Validate the two-partition in-order VMEM return queue against hardware: same SIMD, same CU, other CU, other WGP, partial waits, and wave-X/wave-Y ordering. Add a shared WGP scope only with evidence.
+- Make the per-CU VMEM issue port and per-wave in-flight tracker explicit. Measure transaction width, output-buffer depth, per-wave limit, and cross-wave arbitration. Replace the one-wide/8-entry/512-transaction placeholders.
+- Isolate the high-depth VALU/issue residual. Run VALU-only, checksum-free, and independent-accumulator controls, and compare `SQ_WAIT_INST_VALU`, `SQ_BUSY_CYCLES`, and ATT before attributing the 75.1 versus 30.4 gap.
+- Fix wait accounting: add a model counter for the exact hardware wait interval, distinguish total VMEM wait from the first partial wait, and add one-wave/eight-wave N8/N16 cells to the gate.
+- Calibrate L0V/GL1/L2/MALL/DRAM latency and bandwidth, sector/coalescing behavior, and the 64 MiB DRAM point. Do not reuse the 135-cycle result latency across bins.
+- Finish store acknowledgement/atomics, the EXPCNT/export path, flat dual-counter behavior, and the remaining `s_waitcnt_depctr` masks.
+- Add CU/WGP-mode and multi-CU topology coverage, plus bf16 WMMA variants needed by attention.
 
 ## Correctness Test
 

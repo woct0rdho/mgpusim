@@ -77,17 +77,19 @@ type Inst struct {
 	GDS                 bool
 	// Segment is the FLAT encoding's SEG field: 0=FLAT, 1=SCRATCH,
 	// 2=GLOBAL. RDNA3.5 and CDNA3 decode it; GCN3 leaves it zero.
-	Segment             uint32
-	ScratchVGPREnabled  bool
-	VMCNT               int
-	LKGMCNT             int
-	DepCtrHoldCnt       int
-	DepCtrSaSdst        int
-	DepCtrVaVdst        int
-	DepCtrVaSdst        int
-	DepCtrVaSsrc        int
-	DepCtrVaVcc         int
-	DepCtrVmVsrc        int
+	Segment            uint32
+	ScratchVGPREnabled bool
+	VMCNT              int
+	LKGMCNT            int
+	VSCNT              int
+	EXPCNT             int
+	DepCtrHoldCnt      int
+	DepCtrSaSdst       int
+	DepCtrVaVdst       int
+	DepCtrVaSdst       int
+	DepCtrVaSsrc       int
+	DepCtrVaVcc        int
+	DepCtrVmVsrc       int
 
 	//Fields for SDWA extensions
 	IsSdwa    bool
