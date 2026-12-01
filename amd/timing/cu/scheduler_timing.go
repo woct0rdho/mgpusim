@@ -119,7 +119,7 @@ func (s *SchedulerImpl) recordWaveIssue(
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
 		s.recordVALUIssueCycle(wf, readyCycle)
-	case insts.ExeUnitScalar, insts.ExeUnitBranch, insts.ExeUnitSpecial:
+	case insts.ExeUnitScalar:
 		exec.LastScalarIssueCycle = currentCycle
 		exec.HasScalarIssue = true
 	}
@@ -211,7 +211,9 @@ func (s *SchedulerImpl) decodeDelayALURules(
 	rules := make([]wavefront.DelayALURule, 0, 2)
 	if instID0 != 0 {
 		rules = append(rules, wavefront.DelayALURule{
-			InstructionOffset: 0, DependencyCode: instID0})
+			InstructionOffset: 0,
+			DependencyCode:    instID0,
+		})
 	}
 
 	if instID1 != 0 {
@@ -300,6 +302,17 @@ func wmmaCReuse(exec *wavefront.ExecutionState, next *insts.Inst) bool {
 
 	return operandRegIndex(next.Src2) == exec.LastWMMADstReg &&
 		operandRegCount(next.Src2) == exec.LastWMMADstRegCount
+}
+
+// wmmaHasDistinctMatrixOperands reports whether a WMMA reads two distinct VGPR
+// ranges for its A (Src0) and B (Src1) matrix fragments.
+func wmmaHasDistinctMatrixOperands(inst *insts.Inst) bool {
+	if !isWMMAInst(inst) || inst.Src0 == nil || inst.Src1 == nil {
+		return false
+	}
+
+	return operandRegIndex(inst.Src0) != operandRegIndex(inst.Src1) ||
+		operandRegCount(inst.Src0) != operandRegCount(inst.Src1)
 }
 
 func operandRegIndex(op *insts.Operand) int {

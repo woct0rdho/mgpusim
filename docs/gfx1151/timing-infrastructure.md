@@ -2,7 +2,7 @@
 
 ## Status
 
-The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and the scheduling, scoreboard, and scratch behavior visible at instruction granularity. The 16-cell register-only WMMA matrix passes the practical steady-state gate: deterministic instruction deltas are exact, busy/wave cycle slopes are within 1.83% on the four base variants and within 1.06% on the independent-accumulator variants, and the dominant delay/issue wait counter and wait sum match hardware. The VALU/VOPD ratio study passes within 2.31% at four waves/SIMD, the D-to-A/B chain is within 1.87%, and the two-line instruction buffer brings fetch wait to 4.0 versus 4.9-5.1 cycles per wave per iteration. General-kernel cycle calibration remains deferred.
+The gfx1151 timing model implements the architectural mechanisms that are needed to execute wave32 RDNA 3.5 kernels and the scheduling, scoreboard, and scratch behavior visible at instruction granularity. All 54 cells of the register-only WMMA suite (16 base, 10 Study 1 independent-accumulator and D-to-A/B, and 28 Study 2 VALU/VOPD ratio cells across 1 and 4 waves/SIMD) pass the steady-state gate (`SQ_BUSY_CYCLES` within 2.02%, wait sum within 3.06%, and fetch wait 5.0 versus 4.9-5.4 cycles. Details in `wmma-dualwave-scheduler.md`). General-kernel cycle calibration remains deferred.
 
 rocprof, RGP, and ATT already provide good gfx1151 coverage at the aggregate and trace level. The reason to build this model is not to reproduce those aggregates, but to represent the internal mechanisms, arbitration, queues, and counterfactuals that the profilers cannot observe directly. The tools are the validation layer. The model is the structural hypothesis.
 

@@ -54,3 +54,31 @@ func TestZeroCycleSpecialDoesNotBreakWMMACReuse(t *testing.T) {
 		t.Fatal("a VALU instruction must break C-reuse")
 	}
 }
+
+func TestSpecialDoesNotOverwriteLastScalarIssueCycle(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	sched := NewScheduler(cu, nil, nil)
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+
+	salu := testInst(testIDs.NewID(), insts.NewInst())
+	salu.Inst.ExeUnit = insts.ExeUnitScalar
+	salu.Inst.InstName = "s_add_i32"
+	wf.setTestInst(salu)
+	sched.recordWaveIssue(wf, salu.ID, 1)
+	saluCycle := wf.execution().LastScalarIssueCycle
+
+	cu.comp.TickAt(cu.comp.Spec.Freq.NCyclesLater(3, cu.CurrentTime()))
+	// Simulate issuing s_delay_alu at a later cycle by advancing LastIssueCycle check:
+	wf.execution().LastScalarIssueCycle = 10
+	special := testInst(testIDs.NewID(), insts.NewInst())
+	special.Inst.ExeUnit = insts.ExeUnitSpecial
+	special.Inst.InstName = "s_delay_alu"
+	wf.setTestInst(special)
+	sched.recordWaveIssue(wf, special.ID, 0)
+
+	if wf.execution().LastScalarIssueCycle != 10 {
+		t.Fatalf("LastScalarIssueCycle = %d after s_delay_alu, want 10 (initial %d)",
+			wf.execution().LastScalarIssueCycle, saluCycle)
+	}
+}

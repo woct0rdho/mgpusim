@@ -8,7 +8,6 @@ import (
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
-	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 // A SIMDUnit performs branch operations
@@ -91,11 +90,6 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 		cycleLeft = vopdExecutionCycles
 	}
 
-	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-		wave.Inst().ExeUnit == insts.ExeUnitVALU && !isWMMAInst(wave.Inst()) {
-		u.chargeVALU(u.currentCycle())
-	}
-
 	if u.scoreboardEnabled {
 		slot := SIMDSlotState{
 			WF:     u.cu.useWave(wave),
@@ -112,18 +106,27 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 	u.state().Task = u.logPipelineTaskStart(u.cu.wave(u.state().Exec).InstID())
 }
 
-// canAcceptWMMA reports whether the SIMD's WMMA pipe has room for another
-// instruction at the given cycle.
+// canAcceptWMMA reports whether the SIMD's WMMA pipe and post-issue FIFO have
+// room for another WMMA instruction at the given cycle.
 func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
 	u.pruneWMMACompletions(now)
-	return len(u.state().WMMACompletions) < wmmaPipeDepth
+	u.pruneVALUCredits(now)
+	return len(u.state().WMMACompletions) < wmmaPipeDepth &&
+		len(u.state().VALUCreditFree) < valuPostIssueDepth
+}
+
+// canAcceptVALU reports whether the SIMD's post-issue FIFO has a free credit
+// for a non-WMMA VALU or VOPD instruction at the given cycle.
+func (u *SIMDUnit) canAcceptVALU(now uint64) bool {
+	u.pruneVALUCredits(now)
+	return len(u.state().VALUCreditFree) < valuPostIssueDepth
 }
 
 // reserveWMMA admits a WMMA to the pipe and returns the cycle at which its
 // result becomes available. The pipe is a FIFO with a 100/3-cycle phase: a
 // 33-cycle service interval plus one extra cycle every third instruction,
 // which is the integer representation of the measured 33.33-cycle average.
-func (u *SIMDUnit) reserveWMMA(now uint64) (uint64, bool) {
+func (u *SIMDUnit) reserveWMMA(now uint64, distinctOperands bool) (uint64, bool) {
 	if !u.canAcceptWMMA(now) {
 		return 0, false
 	}
@@ -145,29 +148,43 @@ func (u *SIMDUnit) reserveWMMA(now uint64) (uint64, bool) {
 	if u.state().WMMAPipeSequence%3 == 0 {
 		interval++
 	}
+	if distinctOperands {
+		interval += wmmaDistinctOperandCycles
+	}
 	u.state().WMMAPipeSequence++
 
 	completion := base + interval
 	u.state().WMMACompletions = append(completions, completion)
 	u.state().WMMAPipeReady = completion
+	u.state().VALUCreditFree = append(
+		u.state().VALUCreditFree, completion+valuCreditTailCycles)
 
 	return completion, true
 }
 
-// chargeVALU adds one cycle of shared-pipe occupancy for a non-WMMA VALU
-// instruction. The charge applies to the next WMMA admission, not to WMMAs
-// that already issued, so it is causal. When the pipe is idle the charge is
-// absorbed by the idle interval.
-func (u *SIMDUnit) chargeVALU(now uint64) {
+// chargeVALU reserves a post-issue FIFO credit, adds one cycle of shared-pipe
+// service for a non-WMMA VALU or VOPD instruction, and returns the cycle at
+// which the instruction retires from the VALU writeback stage.
+func (u *SIMDUnit) chargeVALU(now uint64) uint64 {
 	u.pruneWMMACompletions(now)
+	u.pruneVALUCredits(now)
 
-	if len(u.state().WMMACompletions) == 0 && u.state().WMMAPipeReady <= now {
-		return
+	start := now
+	queued := false
+	if u.state().WMMAPipeReady > start {
+		start = u.state().WMMAPipeReady
+		queued = true
 	}
+	pipeEnd := start + 1
+	u.state().WMMAPipeReady = pipeEnd
 
-	if u.state().WMMAPipeReady > now {
-		u.state().WMMAPipeReady++
+	u.state().VALUCreditFree = append(
+		u.state().VALUCreditFree, pipeEnd+valuCreditTailCycles)
+
+	if queued {
+		return pipeEnd + valuQueuedResultTail
 	}
+	return now + valuResultLatency
 }
 
 func (u *SIMDUnit) pruneWMMACompletions(now uint64) {
@@ -179,6 +196,18 @@ func (u *SIMDUnit) pruneWMMACompletions(now uint64) {
 
 	if n > 0 {
 		u.state().WMMACompletions = completions[n:]
+	}
+}
+
+func (u *SIMDUnit) pruneVALUCredits(now uint64) {
+	credits := u.state().VALUCreditFree
+	n := 0
+	for n < len(credits) && credits[n] <= now {
+		n++
+	}
+
+	if n > 0 {
+		u.state().VALUCreditFree = credits[n:]
 	}
 }
 

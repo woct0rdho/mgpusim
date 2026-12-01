@@ -354,13 +354,23 @@ extern "C" __global__ void wmma_dab_chain_scheduler_kernel(
     half reg_b[16];
     #pragma unroll
     for (int i = 0; i < 16; ++i) {
-        reg_a[i] = static_cast<half>(1.0f);
+        reg_a[i] = static_cast<half>(0.0f);
         reg_b[i] = static_cast<half>(1.0f);
     }
 
     const fp16x16_t a_frag = *reinterpret_cast<const fp16x16_t*>(reg_a);
     const fp16x16_t b_frag = *reinterpret_cast<const fp16x16_t*>(reg_b);
-    fp32x8_t c0 = {}, c1 = {};
+    // Pack two fp16 1.0h values (0x3c003c00) into each lane element of c0 so
+    // c0 = WMMA(0, 1, c0) preserves c0 across iterations and a_from_d feeds
+    // sixteen 1.0h elements into c1 without overflowing fp16.
+    const uint32_t packed_ones_bits = 0x3c003c00u;
+    float packed_ones = 0.0f;
+    __builtin_memcpy(&packed_ones, &packed_ones_bits, sizeof(packed_ones));
+    fp32x8_t c0 = {
+        packed_ones, packed_ones, packed_ones, packed_ones,
+        packed_ones, packed_ones, packed_ones, packed_ones,
+    };
+    fp32x8_t c1 = {};
 
     #pragma unroll 1
     for (uint32_t group = 0; group < repeat_groups; ++group) {
@@ -369,6 +379,5 @@ extern "C" __global__ void wmma_dab_chain_scheduler_kernel(
         c1 = __builtin_amdgcn_wmma_f32_16x16x16_f16_w32(a_from_d, b_frag, c1);
     }
 
-    asm volatile("" :: "v"(c0[0]), "v"(c1[0]));
-    out[tid] = 1.0f;
+    out[tid] = c1[0];
 }

@@ -1,6 +1,7 @@
 package cu
 
 import (
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -96,16 +97,22 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 		return "fetch_wait"
 	}
 
-	if t.waveBlockedByWMMAPipe(wf) {
-		return "issue_wait_wmma"
-	}
-
+	// Stage 1 (pre-issue sequencer holds, SQ_WAIT_ANY) precedes Stage 2
+	// (post-selection SIMD FIFO and operand stalls, SQ_WAIT_INST_VALU).
 	if t.waveBlockedByDelayALU(wf) {
 		return "delay_alu_wait"
 	}
 
 	if t.waveBlockedByOtherClause(wf) {
 		return "clause_wait"
+	}
+
+	if t.waveBlockedByWMMAPipe(wf) {
+		return "issue_wait_wmma"
+	}
+
+	if t.waveBlockedByVALUPipe(wf) {
+		return "issue_wait_valu"
 	}
 
 	if t.hasScoreboardHazard(wf) {
@@ -186,6 +193,21 @@ func (t *WavefrontStateTracker) waveBlockedByWMMAPipe(
 	now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
 	simd := t.cu.simdUnit(wf.execution().SIMDID)
 	return !simd.canAcceptWMMA(now)
+}
+
+func (t *WavefrontStateTracker) waveBlockedByVALUPipe(
+	wf *Wavefront,
+) bool {
+	next := wf.NextInst()
+	if t.cu == nil || t.cu.comp == nil || next == nil ||
+		t.cu.comp.Spec.ArchitectureType != arch.RDNA35 ||
+		next.ExeUnit != insts.ExeUnitVALU || isWMMAInst(next) {
+		return false
+	}
+
+	now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+	simd := t.cu.simdUnit(wf.execution().SIMDID)
+	return !simd.canAcceptVALU(now)
 }
 
 func (t *WavefrontStateTracker) waveBlockedByDelayALU(

@@ -11,9 +11,11 @@ import (
 const branchPipelineCycles = 3
 
 // rdna35BranchRedirectCycles is the pre-issue bubble after a taken branch
-// whose target is already buffered. Hardware reports about 5.4 SQ_WAIT_IFETCH
-// cycles per steady-state loop iteration.
-const rdna35BranchRedirectCycles = 5
+// whose target is already buffered. WavefrontStateTracker samples at the start
+// of each tick before BranchUnit writes, so 6 cycles from the branch write edge
+// yields 5 fetch_wait cycles, matching hardware's ~5.0 SQ_WAIT_IFETCH cycles
+// per steady-state loop iteration.
+const rdna35BranchRedirectCycles = 6
 
 // A BranchUnit performs branch operations
 type BranchUnit struct {
