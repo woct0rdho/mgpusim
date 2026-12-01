@@ -80,6 +80,12 @@ var burstKeepFlag = flag.Uint(
 	"Number of vmcnt entries the burst kernel leaves outstanding at its measured wait.",
 )
 
+var burstConsumeFlag = flag.Uint(
+	"burst-consume",
+	0,
+	"Burst consumer: 0=checksum, 1=load-only, 2=independent accumulators.",
+)
+
 var preUseFillerOpsFlag = flag.Uint(
 	"pre-use-filler-ops",
 	0,
@@ -117,6 +123,7 @@ type Benchmark struct {
 	consumer          consumerMode
 	burstLoads        uint32
 	burstKeep         uint32
+	burstConsume      uint32
 	verification      bool
 	parsedLoadMask    uint32
 	parsedValuMask    uint32
@@ -166,6 +173,7 @@ func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 		consumer:       consumer,
 		burstLoads:     uint32(*burstLoadsFlag),
 		burstKeep:      uint32(*burstKeepFlag),
+		burstConsume:   uint32(*burstConsumeFlag),
 		parsedLoadMask: loadMask,
 		parsedValuMask: valuMask,
 	}
@@ -175,6 +183,9 @@ func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 		if waveRunsLoad(wave, loadMask) {
 			if b.burstLoads != 0 {
 				b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * b.burstLoads * 4
+				if b.burstConsume == 1 {
+					b.expectedChecksums[wave] = uint32(*repeatGroupsFlag)
+				}
 			} else {
 				b.expectedChecksums[wave] = uint32(*repeatGroupsFlag) * uint32(*loadsPerGroupFlag) * 5
 			}
@@ -285,7 +296,7 @@ func (b *Benchmark) exec() {
 	fmt.Printf(
 		"load_use_delay_probe: consumer=%s kernel=%s grid=(1,1,1) block=(%d,1,1) "+
 			"repeat_groups=%d loads_per_group=%d burst_loads=%d burst_keep=%d "+
-			"pre_use_filler_ops=%d post_use_filler_ops=%d "+
+			"burst_consume=%d pre_use_filler_ops=%d post_use_filler_ops=%d "+
 			"load_mask=%#x valu_mask=%#x "+
 			"input=%#x (%dB) hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"cycles=%#x vmcnt=%#x vdst=%#x checksums=%#x sinks=%#x\n",
@@ -296,6 +307,7 @@ func (b *Benchmark) exec() {
 		*loadsPerGroupFlag,
 		*burstLoadsFlag,
 		*burstKeepFlag,
+		*burstConsumeFlag,
 		*preUseFillerOpsFlag,
 		*postUseFillerOpsFlag,
 		b.parsedLoadMask,
@@ -381,7 +393,11 @@ func makeKernelArgs(
 	binary.LittleEndian.PutUint32(args[56:60], uint32(*preUseFillerOpsFlag))
 	binary.LittleEndian.PutUint32(args[60:64], uint32(*postUseFillerOpsFlag))
 	binary.LittleEndian.PutUint32(args[64:68], b.parsedLoadMask)
-	binary.LittleEndian.PutUint32(args[68:72], b.parsedValuMask)
+	consumeOrValuMask := b.parsedValuMask
+	if b.burstLoads != 0 {
+		consumeOrValuMask = b.burstConsume
+	}
+	binary.LittleEndian.PutUint32(args[68:72], consumeOrValuMask)
 	binary.LittleEndian.PutUint32(args[72:76], b.encodedLoadRanks)
 	if hiddenArgEnableOffset+2 <= expectedSize {
 		harness.WriteDispatchHiddenArgs(args, hiddenArgOffset, launch)
@@ -482,6 +498,10 @@ func parseMask(raw string, name string) uint32 {
 func validateFlags() (consumerMode, uint32, uint32) {
 	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
 		panic("-repeat-groups and -loads-per-group must be positive")
+	}
+
+	if *burstConsumeFlag > 2 {
+		panic("-burst-consume must be 0, 1, or 2")
 	}
 
 	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 && *burstLoadsFlag != 2 &&

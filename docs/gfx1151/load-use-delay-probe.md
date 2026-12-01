@@ -116,9 +116,21 @@ The partial wait changes hardware wait by only about one cycle per kept request,
 
 The model matches N1/N2 within about 3% and N4 within 7%, but overpredicts high-depth issue/return overlap: +18% at 8 loads and +43% at 16 loads at one wave. The model's `vmem_wait` column above is only the `s_waitcnt` state: it excludes `vmem_wait_global_load_b128`, which is 6.1 cycles/load at 8 loads and 6.6 at 16. Total model VMEM wait is therefore about 44.4 at 8 and 26.7 at 16. The hardware column is the first partial wait (48.9 and 25.5). The final drain is additional and is not included there.
 
-The error grows with active waves: at 8 active waves and 16 loads, hardware is 30.4 cycles/load while the model is 75.1. A diagnostic run with a 256 KiB L1V reduces the model's VMEM wait further but still leaves a large non-VMEM residual, so the remaining error is not just VMEM capacity. The VALU issue/writeback explanation still needs a VALU-only/checksum-free control. it is not yet isolated.
+The error grows with active waves: at 8 active waves and 16 loads, hardware is 30.4 cycles/load while the model is 75.1. A diagnostic run with a 256 KiB L1V reduces the model's VMEM wait further but still leaves a large non-VMEM residual. The consumer-isolation controls below show that residual is dominated by scalar/special issue, not VMEM or VALU arithmetic.
 
 The 9-cell gate still passes after the in-order queue and the 32 KiB L1V were added. The queue alone left the high-depth values unchanged. The 32 KiB L1V reduced one-wave/16-load model cycles from 46.1 to 42.7 and eight-wave/16-load from 92.4 to 75.1. The queue is necessary for ordering but is not sufficient for the high-depth fit.
+
+### Consumer Isolation
+
+`--burst-consume` separates the load path from the consumer:
+
+| Consumer | 1 wave, 16 loads | 8 waves, 16 loads | Model 1 wave | Model 8 waves |
+|---|---:|---:|---:|---:|
+| no consumer VALU | 32.5 | 33.1 | 38.8 | 68.6 |
+| checksum | 42.8 | 43.8 | 48.2 | 80.7 |
+| four independent accumulators | 41.8 | 42.2 | 47.4 | 79.3 |
+
+These runtime-selected variants contain a per-group consumer branch, so their absolute cycles are higher than the compile-time checksum baseline. Compare the rows within this table, not against the 29.9-cycle baseline. Hardware is nearly flat from one to eight waves even with no consumer. The model grows by 30 cycles/load, almost all in scalar/special issue. The checksum cost itself is about 10.4 hardware and 9.5 model cycles/load, so the VALU arithmetic model is not the primary high-depth error.
 
 ### Determinism
 
@@ -244,17 +256,15 @@ Worst cycle-slope error is 2.25%. Model `vmcnt` wait level is +0.85% to +7.52% a
 
 ## Model Review and Implementation Plan
 
-The passing gate covers one workgroup in WGP mode, a contiguous `b128` stream,
-and sequential waits after 1/2/4 loads. It is a regression baseline, not a
-validated model of multi-wave VMEM or load/WMMA overlap.
+The passing gate covers one workgroup in WGP mode, a contiguous `b128` stream, and sequential waits after 1/2/4 loads. It is a regression baseline, not a validated model of multi-wave VMEM or load/WMMA overlap.
 
 ### Findings
 
 - Shared in-order completion is now partially modeled. Vector loads get a sequence number when admitted. Results release through two independent queues, one for each hardware CU half of the modeled WGP (SIMD 0/2 and SIMD 1/3). This fixes the basic out-of-order release bug, but the queue scope and the per-request ordering still need a hardware wave-X/wave-Y test.
-- The completion queue alone does not explain high-depth error. With the queue and the 32 KiB L1V, one-wave, 16-load model cycles are 42.7 versus 29.9 hardware, and eight-wave, 16-load is 75.1 versus 30.4. The model's `vmem_wait` for one wave is 20.1 plus 6.6 in `vmem_wait_global_load_b128`. hardware waits 25.5. The non-VMEM residual is larger than the VMEM residual.
+- The completion queue alone does not explain high-depth error. With the queue and the 32 KiB L1V, one-wave, 16-load model cycles are 42.7 versus 29.9 hardware, and eight-wave, 16-load is 75.1 versus 30.4. The model's `vmem_wait` for one wave is 20.1 plus 6.6 in `vmem_wait_global_load_b128`. Hardware waits 25.5. The VMEM wait is close, but the non-VMEM issue path is not.
 - The wait metrics are not the same quantity. Hardware accumulates only the first partial `s_waitcnt` in the burst kernel. The model's `WavefrontState.vmem_wait` is only the `s_waitcnt` state and excludes `vmem_wait_global_load_b128`. Burst tables must state which wait they use and should compare the sum when claiming total VMEM wait.
 - The VMEM port and tracker remain placeholders. The transaction pipeline is one-wide, the output buffer is eight entries, the per-CU limit is 512 transactions, and the send loop's 16 attempts do not make the port 16-wide. There is no explicit per-wave limit or cross-wave arbitration.
-- The high-depth residual is not yet attributable. A larger-L1V diagnostic lowers VMEM wait but leaves total cycles near 79 at eight waves. The remaining VALU issue/writeback claim needs a VALU-only control, a checksum-free load control, and independent-accumulator variants.
+- The high-depth residual is now attributable to issue bandwidth, not primarily VALU. Adding a runtime burst-consumer control shows that, with no consumer VALU at all, hardware is 32.5/32.8/33.1 cycles/load at 1/4/8 waves, while the model is 38.8/47.1/68.6. At eight waves the model's extra time is almost entirely `issue_wait_scalar` (12.1) and `issue_wait_special` (15.8). At one wave those are 0.0/0.1. The VALU checksum adds about 10.4 hardware and 9.5 model cycles/load, so the VALU cost itself is close. The problem is the model's scalar/special issue path under two waves per SIMD.
 - Wait/store/depctr coverage is still incomplete. SOPK `s_waitcnt_vscnt`, `s_waitcnt_vmcnt`, `s_waitcnt_expcnt`, and `s_waitcnt_lgkmcnt` now decode their 6-bit counts and the timing scheduler evaluates the first three against vector, scalar, and store counters. Export completion is still a zero-count placeholder. Flat global loads increment both vector and scalar outstanding counters. `s_waitcnt_depctr` handles only `va_vdst(0)` with a fixed eight-cycle drain.
 - The cache hierarchy is not yet a matmul/attention model. The platform now uses a 32 KiB L1V for the logical WGP, a 2 MiB L2, and ideal 100-cycle DRAM. It has no L0V, GL1, MALL, sector-level coalescing, bandwidth model, or per-level result latency. The sequential gate can pass because the fixed 135-cycle tail absorbs the wrong miss behavior.
 - The topology scope must stay explicit. A logical timing CU is a WGP with four SIMD32 units. That matches the current WGP-mode workgroup but not CU mode or the two independent CU memory paths in one WGP.
@@ -267,17 +277,29 @@ validated model of multi-wave VMEM or load/WMMA overlap.
 - Kept zero-latency release behavior and existing checkpoint/test paths.
 - Decoded the literal-count SOPK wait variants and added timing checks for VMCNT, LGKMCNT, VSCNT, and EXPCNT. Stores now have a separate outstanding counter. The dynamic SGPR-operand form is still unsupported.
 - Raised the gfx1151 L1V from 16 KiB to the hardware WGP-sized 32 KiB.
+- Added `--burst-consume` modes: `0` checksum, `1` load-only (values kept live without a VALU chain), and `2` four independent accumulators. These separate VMEM return, issue, and VALU-consumer costs.
 - Re-ran the 9-cell gate: it still passes, worst slope 2.25%. Diagnostic eight-wave 2/4-load cells remain -3.82%/-4.77%. The 32 KiB L1V lowered the high-depth burst residual but did not close it.
 
 ### Remaining implementation order
 
+- Fix the scalar/special issue path first. The model represents one WGP with four SIMD but only one scalar unit and one special-issue path. Hardware has two CUs per WGP. A dedicated issue probe or a partitioned two-CU model must establish the correct SALU, branch, special, and VMEM issue counts before more VMEM tuning.
 - Validate the queue scope and order with wave-X/wave-Y placement tests and partial waits. Add a shared WGP scope only if hardware shows it.
 - Make the per-CU VMEM issue port explicit: transaction width, output-buffer depth, per-wave in-flight limit, and cross-wave arbitration.
-- Isolate the VALU/issue residual with VALU-only, checksum-free, and independent-accumulator controls before changing the queue.
 - Add a model counter for the exact hardware wait interval and add one-wave N8/N16 and eight-wave N8/N16 cells to the gate.
 - Add L0V/GL1/L2/MALL/DRAM bins and sector/coalescing behavior.
 - Finish store acknowledgement/atomics, the export path, flat dual-counter behavior, and the remaining depctr masks.
 - Add multi-CU, CU/WGP-mode, and bf16 WMMA coverage before matmul/attention.
+
+### Proposed new microkernel: issue-scale probe
+
+The load-use probe has now done its main job for VMEM. The largest remaining error is scheduler issue bandwidth. A focused `issue_scale_probe` is worth adding before load-WMMA:
+- one workgroup in WGP mode, 1-8 active waves, two waves per SIMD.
+- configurable SALU-only, special-only (`s_waitcnt`/`s_clause`/`s_delay_alu`), branch-only, and VALU-only loops.
+- no global memory in the first matrix.
+- the same loop at 1/2/4/8 waves and in CU mode.
+- counters: `SQ_BUSY_CYCLES`, `SQ_WAVE_CYCLES`, `SQ_WAIT_ANY`, `SQ_WAIT_INST_SCA`, `SQ_WAIT_INST_VALU`, `SQ_INSTS_SALU`, `SQ_INSTS_VALU`, and ATT issue timelines.
+
+The decisive comparison is whether the hardware issue cost stays flat from one to two waves per SIMD for SALU and special instructions. If it does, the model must instantiate two scalar/branch/special issue paths (or explicitly model a WGP with two CUs), not merely add VALU credits.
 
 ## Done
 
@@ -293,7 +315,8 @@ validated model of multi-wave VMEM or load/WMMA overlap.
 
 - Validate the two-partition in-order VMEM return queue against hardware: same SIMD, same CU, other CU, other WGP, partial waits, and wave-X/wave-Y ordering. Add a shared WGP scope only with evidence.
 - Make the per-CU VMEM issue port and per-wave in-flight tracker explicit. Measure transaction width, output-buffer depth, per-wave limit, and cross-wave arbitration. Replace the one-wide/8-entry/512-transaction placeholders.
-- Isolate the high-depth VALU/issue residual. Run VALU-only, checksum-free, and independent-accumulator controls, and compare `SQ_WAIT_INST_VALU`, `SQ_BUSY_CYCLES`, and ATT before attributing the 75.1 versus 30.4 gap.
+- Fix the scalar/special issue path under two waves per SIMD. Hardware no-consumer cycles are flat at 32.5/32.8/33.1 for 1/4/8 waves. The model is 38.8/47.1/68.6, with `issue_wait_scalar` 12.1 and `issue_wait_special` 15.8 per load at eight waves. This is the dominant residual, not VALU (VALU adds about 10.4 hardware versus 9.5 model cycles/load).
+- Add the proposed `issue_scale_probe` for SALU/special/branch/VALU issue at 1/2/4/8 waves, then model the two hardware CUs per WGP explicitly.
 - Fix wait accounting: add a model counter for the exact hardware wait interval, distinguish total VMEM wait from the first partial wait, and add one-wave/eight-wave N8/N16 cells to the gate.
 - Calibrate L0V/GL1/L2/MALL/DRAM latency and bandwidth, sector/coalescing behavior, and the 64 MiB DRAM point. Do not reuse the 135-cycle result latency across bins.
 - Finish store acknowledgement/atomics, the EXPCNT/export path, flat dual-counter behavior, and the remaining `s_waitcnt_depctr` masks.

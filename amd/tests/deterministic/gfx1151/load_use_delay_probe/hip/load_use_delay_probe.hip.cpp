@@ -1169,7 +1169,8 @@ __device__ __forceinline__ void runBurstProbe(
     const uint32_t* loadIn,
     const uint32_t repeatGroups,
     const uint32_t loadMask,
-    const uint32_t loadRanks)
+    const uint32_t loadRanks,
+    const uint32_t consumeMode)
 {
     const uint32_t lane = threadIdx.x & (kWaveSize - 1);
     const uint32_t waveInWG = threadIdx.x / kWaveSize;
@@ -1219,12 +1220,39 @@ __device__ __forceinline__ void runBurstProbe(
             :
             : "memory");
 
-        #pragma unroll
-        for (uint32_t i = 0; i < N; ++i) {
-            checksum += (values[i].x ^ finalToken) +
-                (values[i].y ^ finalToken) +
-                (values[i].z ^ finalToken) +
-                (values[i].w ^ finalToken);
+        if (consumeMode == 1) {
+            // Keep every load live without a VALU checksum. This isolates
+            // the VMEM path from the dependency chain used by the default
+            // consumer.
+            #pragma unroll
+            for (uint32_t i = 0; i < N; ++i) {
+                asm volatile("" :: "v"(values[i].x), "v"(values[i].y),
+                             "v"(values[i].z), "v"(values[i].w));
+            }
+            checksum += finalToken + 1u;
+        } else if (consumeMode == 2) {
+            // Four independent accumulators remove the serial dependency
+            // chain while keeping the same number of arithmetic operations.
+            uint32_t s0 = 0;
+            uint32_t s1 = 0;
+            uint32_t s2 = 0;
+            uint32_t s3 = 0;
+            #pragma unroll
+            for (uint32_t i = 0; i < N; ++i) {
+                s0 += values[i].x;
+                s1 += values[i].y;
+                s2 += values[i].z;
+                s3 += values[i].w;
+            }
+            checksum += s0 + s1 + s2 + s3;
+        } else {
+            #pragma unroll
+            for (uint32_t i = 0; i < N; ++i) {
+                checksum += (values[i].x ^ finalToken) +
+                    (values[i].y ^ finalToken) +
+                    (values[i].z ^ finalToken) +
+                    (values[i].w ^ finalToken);
+            }
         }
 
         const uint64_t end = clock64();
@@ -1260,10 +1288,9 @@ __device__ __forceinline__ void runBurstProbe(
         (void)loadsPerGroup;                                                 \
         (void)preUseFillerOps;                                               \
         (void)postUseFillerOps;                                              \
-        (void)valuMask;                                                      \
         runBurstProbe<n>(waveCycles, waveVMCntWaitCycles,                    \
                          waveVDSTWaitCycles, waveChecksums, waveSinks,       \
-                         loadIn, repeatGroups, loadMask, loadRanks);         \
+                         loadIn, repeatGroups, loadMask, loadRanks, valuMask);         \
     }
 
 DEFINE_BURST_KERNEL(1)
@@ -1271,7 +1298,7 @@ DEFINE_BURST_KERNEL(2)
 DEFINE_BURST_KERNEL(4)
 DEFINE_BURST_KERNEL(8)
 DEFINE_BURST_KERNEL(16)
-#define DEFINE_BURST_KEEP_KERNEL(n, k)                                         \
+#define DEFINE_BURST_KEEP_KERNEL(n, k)                                        \
     extern "C" __global__ void                                                \
         load_use_delay_probe_burst##n##_keep##k##_kernel(                     \
             uint64_t* waveCycles,                                             \
@@ -1291,10 +1318,9 @@ DEFINE_BURST_KERNEL(16)
         (void)loadsPerGroup;                                                  \
         (void)preUseFillerOps;                                                \
         (void)postUseFillerOps;                                               \
-        (void)valuMask;                                                       \
-        runBurstProbe<n, k>(waveCycles, waveVMCntWaitCycles,                   \
+        runBurstProbe<n, k>(waveCycles, waveVMCntWaitCycles,                  \
                             waveVDSTWaitCycles, waveChecksums, waveSinks,     \
-                            loadIn, repeatGroups, loadMask, loadRanks);       \
+                            loadIn, repeatGroups, loadMask, loadRanks, valuMask);       \
     }
 
 DEFINE_BURST_KEEP_KERNEL(8, 2)
@@ -1312,6 +1338,7 @@ int main(int argc, char** argv)
     uint32_t loadsPerGroup = 1;
     uint32_t burstLoads = 0;
     uint32_t burstKeep = 0;
+    uint32_t burstConsume = 0;
     uint32_t preUseFillerOps = 0;
     uint32_t postUseFillerOps = kDefaultPostUseFillerOps;
     uint32_t warmup = 10;
@@ -1329,6 +1356,8 @@ int main(int argc, char** argv)
             burstLoads = parseUintArg(argv, i, argc, "--burst-loads");
         } else if (std::strcmp(argv[i], "--burst-keep") == 0) {
             burstKeep = parseUintArg(argv, i, argc, "--burst-keep");
+        } else if (std::strcmp(argv[i], "--burst-consume") == 0) {
+            burstConsume = parseUintArg(argv, i, argc, "--burst-consume");
         } else if (std::strcmp(argv[i], "--pre-use-filler-ops") == 0) {
             preUseFillerOps = parseUintArg(argv, i, argc, "--pre-use-filler-ops");
         } else if (std::strcmp(argv[i], "--post-use-filler-ops") == 0) {
@@ -1359,6 +1388,9 @@ int main(int argc, char** argv)
     if (burstLoads != 0 && burstLoads != 1 && burstLoads != 2 &&
         burstLoads != 4 && burstLoads != 8 && burstLoads != 16) {
         fail("--burst-loads must be 0, 1, 2, 4, 8, or 16");
+    }
+    if (burstConsume > 2) {
+        fail("--burst-consume must be 0, 1, or 2");
     }
 
     const bool supportedKeep =
@@ -1392,9 +1424,12 @@ int main(int argc, char** argv)
     const uint32_t loadRanks = encodeLoadWaveRanks(loadMask);
     const uint32_t effectiveLoads = burstLoads != 0 ? burstLoads : loadsPerGroup;
     const size_t inputElems = inputElementCount(repeatGroups, effectiveLoads, loadMask);
-    const uint32_t expectedChecksum = burstLoads != 0
+    uint32_t expectedChecksum = burstLoads != 0
         ? repeatGroups * burstLoads * 4u
         : expectedLoadWaveChecksum(repeatGroups, loadsPerGroup);
+    if (burstLoads != 0 && burstConsume == 1) {
+        expectedChecksum = repeatGroups;
+    }
 
     std::vector<uint32_t> hostIn(inputElems, 1u);
     std::vector<uint64_t> hostCycles(kWavesPerWG, 0);
@@ -1431,7 +1466,7 @@ int main(int argc, char** argv)
                 deviceVMCntWaitCycles, deviceVDSTWaitCycles,                  \
                 deviceChecksums, deviceSinks, deviceIn, repeatGroups,         \
                 loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,   \
-                valuMask, loadRanks);                                         \
+                burstConsume, loadRanks);                                     \
             return
             if (burstKeep != 0) {
                 if (burstLoads == 8) {
@@ -1455,7 +1490,7 @@ int main(int argc, char** argv)
                 deviceVMCntWaitCycles, deviceVDSTWaitCycles,                 \
                 deviceChecksums, deviceSinks, deviceIn, repeatGroups,        \
                 loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,  \
-                valuMask, loadRanks);                                        \
+                burstConsume, loadRanks);                                    \
             return
             switch (burstLoads) {
             case 1: LAUNCH_BURST(1);
