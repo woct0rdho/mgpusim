@@ -169,6 +169,12 @@ type Spec struct {
 	// instead of also applying the per-line CU coalescing penalty.
 	DwordCoalescingAtL1 bool `json:"dword_coalescing_at_l1"`
 
+	// VMemResultLatency is the delay from a vector-memory response to the
+	// point where its result can release s_waitcnt. It represents the
+	// L2/MALL-resident return path that sits after the cache lookup. Zero
+	// releases the result when the response arrives.
+	VMemResultLatency int `json:"vmem_result_latency"`
+
 	// RegisterScoreboard enables the register scoreboard and SIMD pipelining
 	// feature.
 	RegisterScoreboard bool `json:"register_scoreboard"`
@@ -288,6 +294,7 @@ type State struct {
 	InstFetch                                 []FetchState
 	Scalar                                    []ScalarAccessState
 	Vector                                    []VectorAccessState
+	VectorReturns                             []VectorReturnState
 	WFTimes                                   map[uint64]timing.VTimeInPicoSec
 	SRegisters                                []byte
 	VRegisters                                [][]byte

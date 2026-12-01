@@ -75,6 +75,14 @@ type VectorAccessState struct {
 	// L1TagTiming charges this read at the tag banks instead of the CU.
 	L1TagTiming bool
 }
+
+// VectorReturnState is a load whose data has arrived but whose result-ready
+// time is still in the future.
+type VectorReturnState struct {
+	WF   waveHandle
+	Inst uint64
+	At   timing.VTimeInPicoSec
+}
 type DecoderState struct {
 	ToDecode      []waveHandle
 	Decoded, Idle bool

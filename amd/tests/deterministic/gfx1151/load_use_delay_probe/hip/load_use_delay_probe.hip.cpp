@@ -999,11 +999,14 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     if (waveSelected(waveInWG, loadMask)) {
         const uint32_t rank = (loadRanks >> (waveInWG * 4u)) & 0xfu;
 
-        asm volatile("" ::: "memory");
-        const uint64_t start = clock64();
-
         #pragma unroll 1
         for (uint32_t group = 0; group < repeatGroups; ++group) {
+            // Read the cycle counter once per group and accumulate the modular
+            // delta. A single start/end pair around the whole loop wraps the
+            // 20-bit shader counter on long, multi-load runs.
+            asm volatile("" ::: "memory");
+            const uint64_t start = clock64();
+
             const size_t groupBase =
                 (static_cast<size_t>(rank) * repeatGroups + group) * loadsPerGroup * kWaveSize;
 
@@ -1024,13 +1027,11 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
                 vmcntWait += vmcntWaitDelta;
                 vdstWait += vdstWaitDelta;
             }
-        }
 
-        const uint64_t end = clock64();
-        asm volatile("" ::: "memory");
-        // On gfx1151 this lowers to the 20-bit shader-cycle register. Mask the
-        // modular delta so one counter wrap does not poison the host averages.
-        elapsed = (end - start) & kShaderCycleCounterMask;
+            const uint64_t end = clock64();
+            asm volatile("" ::: "memory");
+            elapsed += (end - start) & kShaderCycleCounterMask;
+        }
     } else if (waveSelected(waveInWG, valuMask)) {
         const uint32_t peerOps = preUseFillerOps + postUseFillerOps + 8u;
 

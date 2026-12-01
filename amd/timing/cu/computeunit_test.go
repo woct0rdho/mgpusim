@@ -379,6 +379,24 @@ var _ = Describe("ComputeUnit", func() {
 			Expect(cu.comp.State.Vector).To(HaveLen(1))
 		})
 
+		It("should hold the wait counter until the VMEM result-ready time", func() {
+			cu.comp.Spec.VMemResultLatency = 10
+
+			cu.processInputFromVectorMem()
+
+			Expect(wf.execution().OutstandingVectorMemAccess).To(Equal(1))
+			Expect(wf.execution().OutstandingScalarMemAccess).To(Equal(1))
+			Expect(cu.comp.State.VectorReturns).To(HaveLen(1))
+
+			ret := cu.comp.State.VectorReturns[0]
+			engine.now = ret.At
+			Expect(cu.completeDelayedVectorReturns()).To(BeTrue())
+
+			Expect(wf.execution().OutstandingVectorMemAccess).To(Equal(0))
+			Expect(wf.execution().OutstandingScalarMemAccess).To(Equal(0))
+			Expect(cu.comp.State.VectorReturns).To(BeEmpty())
+		})
+
 		It("should handle vector data load return, and the return is the "+
 			"last one for an instruction", func() {
 			cu.processInputFromVectorMem()
