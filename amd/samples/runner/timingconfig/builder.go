@@ -298,6 +298,11 @@ func (b *Builder) cpuGPUMemSizeMustEqual() {
 }
 
 func (b *Builder) adjustConfigForGPUType() {
+	if b.gpuType == "gfx1151" {
+		// ROCm/HIP backs device allocations with 2 MB pages; 4 KB pages
+		// inject cold page walks that the hardware does not pay.
+		b.log2PageSize = 21
+	}
 	if newGPU := b.cdnaFactory(); newGPU != nil {
 		device := newGPU().Device()
 		b.log2PageSize = device.Log2PageSize

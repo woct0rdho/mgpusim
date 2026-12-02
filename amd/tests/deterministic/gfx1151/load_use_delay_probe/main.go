@@ -92,6 +92,12 @@ var ringLoadsFlag = flag.Uint(
 	"Reuse this many b128 vectors per wave within a dispatch (16/32/64/128; 0 streams).",
 )
 
+var ringWaveMaskFlag = flag.String(
+	"ring-wave-mask",
+	"0x0",
+	"Bitmask of load waves that use ring reuse; other load waves stream.",
+)
+
 var preUseFillerOpsFlag = flag.Uint(
 	"pre-use-filler-ops",
 	0,
@@ -130,6 +136,7 @@ type Benchmark struct {
 	burstLoads        uint32
 	burstKeep         uint32
 	burstConsume      uint32
+	ringWaveMask      uint32
 	verification      bool
 	parsedLoadMask    uint32
 	parsedValuMask    uint32
@@ -164,7 +171,7 @@ func parseConsumerMode(raw string) consumerMode {
 }
 
 func kernelNameForConsumer(
-	mode consumerMode, preUseFillerOps, postUseFillerOps uint32,
+	mode consumerMode, preUseFillerOps, postUseFillerOps, ringLoads uint32,
 ) string {
 	var name string
 	switch mode {
@@ -176,8 +183,13 @@ func kernelNameForConsumer(
 		panic("unsupported consumer mode")
 	}
 
-	return fmt.Sprintf("load_use_delay_probe_%s_p%d_q%d_kernel",
-		name, preUseFillerOps, postUseFillerOps)
+	suffix := ""
+	if ringLoads != 0 {
+		suffix = fmt.Sprintf("_ring%d", ringLoads)
+	}
+
+	return fmt.Sprintf("load_use_delay_probe_%s_p%d_q%d%s_kernel",
+		name, preUseFillerOps, postUseFillerOps, suffix)
 }
 
 func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
@@ -186,6 +198,7 @@ func NewBenchmark(consumer consumerMode, loadMask, valuMask uint32) *Benchmark {
 		burstLoads:     uint32(*burstLoadsFlag),
 		burstKeep:      uint32(*burstKeepFlag),
 		burstConsume:   uint32(*burstConsumeFlag),
+		ringWaveMask:   parseMask(*ringWaveMaskFlag, "ring-wave-mask"),
 		parsedLoadMask: loadMask,
 		parsedValuMask: valuMask,
 	}
@@ -264,7 +277,11 @@ func (b *Benchmark) loadProgram() {
 	kernelName := *kernelNameFlag
 	if kernelName == "" {
 		if b.burstLoads != 0 {
-			if b.burstConsume != 0 {
+			if b.ringWaveMask != 0 {
+				kernelName = fmt.Sprintf(
+					"load_use_delay_probe_burst%d_ring%d_mask_kernel",
+					b.burstLoads, *ringLoadsFlag)
+			} else if b.burstConsume != 0 {
 				if b.burstLoads != 16 {
 					panic("burst consumer modes are implemented for 16 loads")
 				}
@@ -285,7 +302,8 @@ func (b *Benchmark) loadProgram() {
 			}
 		} else {
 			kernelName = kernelNameForConsumer(b.consumer,
-				uint32(*preUseFillerOpsFlag), uint32(*postUseFillerOpsFlag))
+				uint32(*preUseFillerOpsFlag), uint32(*postUseFillerOpsFlag),
+				uint32(*ringLoadsFlag))
 		}
 	}
 	b.hsaco = harness.LoadKernelCodeObject(*hsacoPathFlag, *fatbinObjectFlag, kernelName, 0)
@@ -421,6 +439,9 @@ func makeKernelArgs(
 	consumeOrValuMask := b.parsedValuMask
 	if b.burstLoads != 0 {
 		consumeOrValuMask = b.burstConsume
+		if b.ringWaveMask != 0 {
+			consumeOrValuMask = b.ringWaveMask
+		}
 	}
 	binary.LittleEndian.PutUint32(args[68:72], consumeOrValuMask)
 	binary.LittleEndian.PutUint32(args[72:76], b.encodedLoadRanks)
@@ -520,45 +541,81 @@ func parseMask(raw string, name string) uint32 {
 	return mask
 }
 
-//nolint:gocyclo
-func validateFlags() (consumerMode, uint32, uint32) {
-	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
-		panic("-repeat-groups and -loads-per-group must be positive")
-	}
-
+func validateBurstFlags() {
 	if *burstConsumeFlag > 2 {
 		panic("-burst-consume must be 0, 1, or 2")
 	}
 	if *burstConsumeFlag != 0 && *burstKeepFlag != 0 {
 		panic("-burst-consume and -burst-keep cannot be combined")
 	}
-	if *ringLoadsFlag != 0 {
-		if *burstLoadsFlag != 1 {
-			panic("-ring-loads requires -burst-loads 1")
-		}
-		if *ringLoadsFlag != 16 && *ringLoadsFlag != 32 &&
-			*ringLoadsFlag != 64 && *ringLoadsFlag != 128 {
-			panic("-ring-loads must be 16, 32, 64, or 128")
-		}
-		if *ringLoadsFlag > *repeatGroupsFlag {
-			panic("-ring-loads must not exceed -repeat-groups")
-		}
-	}
 	if *burstConsumeFlag != 0 && *burstLoadsFlag != 16 {
 		panic("-burst-consume currently supports 16 loads")
 	}
 
-	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 && *burstLoadsFlag != 2 &&
-		*burstLoadsFlag != 4 && *burstLoadsFlag != 8 && *burstLoadsFlag != 16 {
+	switch *burstLoadsFlag {
+	case 0, 1, 2, 4, 8, 16:
+	default:
 		panic("-burst-loads must be 0, 1, 2, 4, 8, or 16")
 	}
 
 	supportedKeep := *burstKeepFlag == 0 ||
-		(*burstLoadsFlag == 8 && (*burstKeepFlag == 2 || *burstKeepFlag == 4 || *burstKeepFlag == 6)) ||
-		(*burstLoadsFlag == 16 && (*burstKeepFlag == 4 || *burstKeepFlag == 8 || *burstKeepFlag == 12))
+		(*burstLoadsFlag == 8 &&
+			(*burstKeepFlag == 2 || *burstKeepFlag == 4 || *burstKeepFlag == 6)) ||
+		(*burstLoadsFlag == 16 &&
+			(*burstKeepFlag == 4 || *burstKeepFlag == 8 || *burstKeepFlag == 12))
 	if !supportedKeep {
 		panic("unsupported -burst-keep for this burst depth")
 	}
+}
+
+func ringWaveMaskEnabled() bool {
+	return *ringWaveMaskFlag != "0x0" && *ringWaveMaskFlag != "0"
+}
+
+func validateRingFlags() {
+	if *ringLoadsFlag == 0 {
+		return
+	}
+
+	if *burstLoadsFlag != 0 && *burstLoadsFlag != 1 &&
+		!(*burstLoadsFlag == 4 && ringWaveMaskEnabled()) {
+		panic("-ring-loads requires the latency kernel, burst 1, or burst 4 with -ring-wave-mask")
+	}
+	switch *ringLoadsFlag {
+	case 16, 32, 64, 128:
+	default:
+		panic("-ring-loads must be 16, 32, 64, or 128")
+	}
+	if *ringLoadsFlag > *repeatGroupsFlag {
+		panic("-ring-loads must not exceed -repeat-groups")
+	}
+	if *burstLoadsFlag == 0 && (*postUseFillerOpsFlag != 64 ||
+		(*ringLoadsFlag != 16 && *ringLoadsFlag != 64)) {
+		panic("latency-kernel ring loads require -post-use-filler-ops 64 and ring 16 or 64")
+	}
+
+	if !ringWaveMaskEnabled() {
+		return
+	}
+	if *burstLoadsFlag != 1 && *burstLoadsFlag != 4 {
+		panic("-ring-wave-mask requires -burst-loads 1 or 4")
+	}
+	if *ringLoadsFlag != 16 && *ringLoadsFlag != 64 {
+		panic("-ring-wave-mask requires -ring-loads 16 or 64")
+	}
+	rm := parseMask(*ringWaveMaskFlag, "ring-wave-mask")
+	loadMask := parseMask(*loadMaskFlag, "load-mask")
+	if rm&^loadMask != 0 {
+		panic("-ring-wave-mask must select only load waves")
+	}
+}
+
+func validateFlags() (consumerMode, uint32, uint32) {
+	if *repeatGroupsFlag == 0 || *loadsPerGroupFlag == 0 {
+		panic("-repeat-groups and -loads-per-group must be positive")
+	}
+	validateBurstFlags()
+	validateRingFlags()
 
 	loadMask := parseMask(*loadMaskFlag, "-load-mask")
 	valuMask := parseMask(*valuMaskFlag, "-valu-mask")

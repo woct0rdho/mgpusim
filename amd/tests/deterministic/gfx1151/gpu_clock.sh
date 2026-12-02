@@ -2,7 +2,8 @@
 # User-facing clock control for gfx1151 timing measurements.
 #
 # The write operations use the root-owned helper installed at
-# /usr/local/sbin/gfx1151-clock-helper. See benchmark-clock.md for setup.
+# /usr/local/sbin/gfx1151-clock-helper. See
+# ~/ComfyUI-FeatherOps/docs/gfx1151_benchmark_clock.md for setup.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +11,7 @@ HELPER="${GFX1151_CLOCK_HELPER:-/usr/local/sbin/gfx1151-clock-helper}"
 REPO_HELPER="$SCRIPT_DIR/gpu_clock_helper.sh"
 CARD="/sys/class/drm/card0/device"
 DEFAULT_TARGET_MHZ=1500
-MAX_SAFE_MHZ=1600
+MAX_SAFE_MHZ=2600
 
 usage() {
     cat <<'EOF'
@@ -18,8 +19,9 @@ usage: gpu_clock.sh <command> [options]
 
 Commands:
   status                 Print the current DPM level, clocks, OD range, and sensors.
-  fixed [MHz]            Set a fixed SCLK (default 1500; maximum 1600).
-  stable                 Select profile_standard, rejecting it if it exceeds 1600 MHz.
+  fixed [MHz]            Set a fixed SCLK (default 1500 for calibration; the
+                         throughput records use 2500; maximum 2600).
+  stable                 Select profile_standard, rejecting it if it exceeds 2600 MHz.
   run [--target MHz] -- <command>
                          Set a fixed clock, run <command>, and always restore auto.
   auto                   Restore automatic DPM and reset clock overdrive.
@@ -27,12 +29,15 @@ Commands:
   watch [seconds]        Print the current level/clock/sensors every few seconds.
   help                   Show this message.
 
-The safe fixed-clock range is 600..1600 MHz. This script deliberately refuses
-2.9 GHz. Fixed-clock results are for cycle-model calibration, not production
-throughput claims.
+The safe fixed-clock range is 600..2600 MHz, matching the helper. Use 1500 MHz
+for cycle-model calibration and 2500 MHz for throughput records. This script
+deliberately refuses 2.9 GHz, which draws 125-128 W and throttles back to about
+2550 MHz anyway.
 
 Install the root-owned helper and passwordless sudo rule first; fixed, stable,
-run, and auto use `sudo -n` and will not prompt for a password.
+run, auto, and dynamic use `sudo -n` and will not prompt for a password. `run`
+restores `dynamic` on exit, because `auto` alone leaves the overdrive pstate
+latched and the APU idling at the pinned clock.
 EOF
 }
 
@@ -42,13 +47,13 @@ die() {
 }
 
 require_installed_helper() {
-    [[ -x "$HELPER" ]] || die "root helper not installed at $HELPER; see docs/gfx1151/benchmark-clock.md"
+    [[ -x "$HELPER" ]] || die "root helper not installed at $HELPER; see ~/ComfyUI-FeatherOps/docs/gfx1151_benchmark_clock.md"
 }
 
 require_sudo_helper() {
     require_installed_helper
     if ! sudo -n "$HELPER" status >/dev/null 2>&1; then
-        die "passwordless sudo for $HELPER is not configured; see docs/gfx1151/benchmark-clock.md"
+        die "passwordless sudo for $HELPER is not configured; see ~/ComfyUI-FeatherOps/docs/gfx1151_benchmark_clock.md"
     fi
 }
 
@@ -168,8 +173,8 @@ cmd_run() {
         local rc=$?
         trap - EXIT INT TERM
         set +e
-        echo "gpu_clock.sh: restoring auto mode" >&2
-        sudo -n "$HELPER" auto >/dev/null
+        echo "gpu_clock.sh: restoring dynamic mode" >&2
+        sudo -n "$HELPER" dynamic >/dev/null
         "$SCRIPT_DIR/gpu_clock.sh" verify-auto >/dev/null || true
         exit "$rc"
     }
@@ -198,6 +203,7 @@ main() {
         fixed) cmd_fixed "$@" ;;
         stable) cmd_stable ;;
         auto) cmd_auto ;;
+        dynamic) require_admin_helper; sudo -n "$HELPER" dynamic ;;
         verify-auto) cmd_verify_auto ;;
         run) cmd_run "$@" ;;
         watch) cmd_watch "$@" ;;

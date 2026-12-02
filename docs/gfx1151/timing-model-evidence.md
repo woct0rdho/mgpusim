@@ -49,7 +49,7 @@ Current model gaps relative to this hardware table are tracked in `timing-infras
 
 ## What rocprof/RGP/ATT provide and what they do not
 
-On the development machine, `rocprofv3 --list-avail` reports gfx1151 and lists 469 counters (including derived `_sum` counters). Representative groups:
+On the development machine, `rocprofv3-avail list --pmc` (and `rocprofv3 --list-avail`) reports gfx1151 and lists 477 counters (including derived `_sum` counters). Representative groups:
 - scheduler/stalls: `SQ_WAIT_ANY`, `SQ_WAIT_INST_ANY`, `SQ_WAIT_INST_VALU`, `SQ_WAIT_INST_VMEM`, `SQ_WAIT_INST_LDS`, `SQ_WAIT_INST_SCA`, `SQ_WAIT_DELAY_ALU`, `SQ_WAIT_CNT_VMVS`, `SQ_WAIT_CNT_LGKM`, `SQ_WAIT_BARRIER`, `SQ_WAIT_IFETCH`
 - instruction mix: `SQ_INSTS_ALL`, `SQ_INSTS_VALU`, `SQ_INSTS_VALU_DP`, `SQ_INSTS_DUAL_VALU_WAVE32`, `SQ_INSTS_WAVE32_VALU`, `SQ_INSTS_SALU`, `SQ_INSTS_SMEM`, `SQ_INSTS_LDS`, `SQ_INSTS_FLAT`, `SQ_INSTS_VMEM`, `SQ_INSTS_BRANCH`
 - waves/occupancy: `SQ_WAVES`, `SQ_WAVE_CYCLES`, `SQ_BUSY_CYCLES`, `SQ_ITEMS`, `SPI_CSN_WAVE`, `SPI_BUSY`, `GRBM_GUI_ACTIVE`

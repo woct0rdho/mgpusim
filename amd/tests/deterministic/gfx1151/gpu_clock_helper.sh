@@ -19,7 +19,7 @@ OD="$CARD/pp_od_clk_voltage"
 LEVEL="$CARD/power_dpm_force_performance_level"
 STATE="$CARD/power_dpm_state"
 
-MAX_SAFE_MHZ=1600
+MAX_SAFE_MHZ=2600
 MIN_MHZ=600
 
 usage() {
@@ -28,9 +28,14 @@ usage: gfx1151-clock-helper <command>
 
 Commands:
   status                 Show current DPM level, clocks, overdrive range, and sensors.
-  fixed <MHz>            Set a fixed SCLK. The target must be 600..1600 MHz.
-  stable                 Select profile_standard, then reject it if it exceeds 1600 MHz.
+  fixed <MHz>            Set a fixed SCLK. The target must be 600..2600 MHz.
+  stable                 Select profile_standard, then reject it if it exceeds 2600 MHz.
   auto                   Restore automatic DPM and reset clock overdrive.
+  dynamic                Restore auto, reload the amdgpu driver, and verify the
+                         pstate table returned to 600/1100/2900 with the GPU
+                         idling at 600 MHz. `auto` alone leaves the SMU on the
+                         last overdrive pstate, so the chip keeps idling at the
+                         pinned clock until the driver is reloaded.
 
 The helper only writes the gfx1151 card0 sysfs clock controls. It does not run
 user commands and does not accept arbitrary paths.
@@ -203,6 +208,37 @@ auto_mode() {
     awk '/^SCLK:/ {print}' "$OD" || true
 }
 
+# `auto` restores the visible overdrive values, but the SMU keeps the pstate
+# table that the last `fixed` write installed: pp_dpm_sclk stays at
+# 600/<pinned>/2900 and the chip idles on the pinned point. Only a driver reload
+# rebuilds the table, so `dynamic` is the state to leave the machine in.
+dynamic_mode() {
+    restore_auto
+    modprobe -r amdgpu
+    modprobe amdgpu
+    local waited=0
+    while (( waited < 10 )); do
+        sleep 1
+        waited=$(( waited + 1 ))
+        if grep -q '^1: 1100Mhz' "$SCLK" 2>/dev/null; then
+            break
+        fi
+    done
+    echo "performance_level: $(cat "$LEVEL" 2>/dev/null || echo unavailable)"
+    echo "power_state: $(cat "$STATE" 2>/dev/null || echo unavailable)"
+    echo "--- pp_dpm_sclk"
+    cat "$SCLK" 2>/dev/null || true
+    echo "--- pp_od_clk_voltage"
+    cat "$OD" 2>/dev/null || true
+    echo "--- sensors"
+    print_sensor_summary
+    if grep -q '^1: 1100Mhz' "$SCLK" 2>/dev/null; then
+        echo "dynamic mode restored"
+    else
+        echo "warning: the pstate table still looks overdriven; check pp_dpm_sclk" >&2
+    fi
+}
+
 main() {
     local command="${1:-}"
     case "$command" in
@@ -220,6 +256,10 @@ main() {
         auto)
             require_root
             auto_mode
+            ;;
+        dynamic)
+            require_root
+            dynamic_mode
             ;;
         -h|--help|help|"")
             usage

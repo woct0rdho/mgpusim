@@ -99,14 +99,14 @@ func (u *VectorMemoryUnit) IsIdle() bool {
 // VectorMemoryUnit
 func (u *VectorMemoryUnit) Run() bool {
 	madeProgress := false
-	madeProgress = u.sendRequest() || madeProgress
 	madeProgress = u.state().TransactionsPipeline.DrainReady(
 		&u.state().TransactionsOutput) || madeProgress
 	madeProgress = u.state().TransactionsPipeline1.DrainReady(
 		&u.state().TransactionsOutput1) || madeProgress
-	madeProgress = u.instToTransaction() || madeProgress
+	madeProgress = u.sendRequest() || madeProgress
 	madeProgress = u.state().InstructionsPipeline.DrainReady(
 		&u.state().InstructionsOutput) || madeProgress
+	madeProgress = u.instToTransaction() || madeProgress
 	u.scheduleNextReady()
 	return madeProgress
 }

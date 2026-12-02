@@ -234,6 +234,8 @@ func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
 		return true
 	}
 
+	// A pending clause only locks issue once its owner can actually enter the
+	// clause. A wave waiting in s_waitcnt must not starve the other waves.
 	return exec.PendingClauseLength > 0 &&
 		exec.State == wavefront.WfReady && wf.NextInst() != nil
 }

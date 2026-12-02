@@ -15,7 +15,7 @@ The base kernel executes eight dependent WMMA instructions per repeat group and 
 
 The hardware and simulator harnesses verify every output lane. The WMMA probe calls `EnableVerification()` itself. The sample `-verify` flag only updates the wrapper experiment. Emulation and timing launches both pass the output check. `-report-wavefront-state`, `-report-frontend-state`, and `-report-all` collect `WavefrontState`, `FrontendState`, `SchedulerPopulation`, and CPI metrics. The reporter injects CU trackers from an after-initialization hook, so it no longer asks for a CU middleware before the CU exists.
 
-## Hardware Baseline at a Fixed Clock
+## Hardware baseline at a fixed clock
 
 The APU does not jump to the requested SCLK immediately. These measurements used a fixed 1500 MHz clock, enough per-case warmup to reach steady state, and a recorded SCLK of 1494-1500 MHz. The benchmark used `repeat-groups=65536`, one workgroup, and reports the median of 20 timed launches. It also prints warm and timed SCLK and per-launch min/median/p90/max.
 
@@ -34,9 +34,9 @@ The aggregate WMMA cost is about 32.8-33.6 cycles per WMMA per SIMD across one t
 
 A wave32 FP16/BF16 `16x16x16` WMMA performs 32 dot2 passes on the SIMD32 dot hardware (`Write8PassWMMA = 32` cycles). At one wave/SIMD, the wave's branch redirect and `s_delay_alu` boundaries can leave the FIFO partly empty (`268.8 / 8 = 33.60` cycles/WMMA). At two, four, and eight waves/SIMD, co-resident waves keep the four-entry FIFO populated across one wave's redirect, so the interval falls to `33.33`, `32.96`, and `32.81` cycles/WMMA, approaching the 32-cycle dot-pipe service time without a wave-count-dependent hardware mode switch.
 
-## ATT Evidence
+## ATT evidence
 
-Thread trace is available on gfx1151 through `rocprofv3 --att`. Because the target ID on gfx10+ selects a WGP, a one-workgroup launch can miss it. Launching `--grid-x 20` with `--att-target-cu 0 --att-simd-select 0` reliably captures steady-state wave32 instruction timelines. Use a warm dispatch (`--kernel-iteration-range` or a warm dispatch index). ATT otherwise traces the cold first dispatch.
+Thread trace is available on gfx1151 through `rocprofv3 --att`. Because the target ID on gfx10+ selects a WGP, a one-workgroup launch can miss it. Launching `--grid-x 20` with `--att-target-cu 0 --att-simd-select 0` (or `--att-target-cu -1` to auto-select an active non-harvested WGP) reliably captures steady-state wave32 instruction timelines. Use a warm dispatch (`--kernel-iteration-range` or a warm dispatch index). ATT otherwise traces the cold first dispatch.
 
 On gfx10+, `time + stall` is issue time, `duration - stall` is execution occupancy, `idle` is pre-issue sequencer wait, and `stall` is post-selection execution-unit admission backpressure:
 - Every `v_wmma_f32_16x16x16_f16` has `duration - stall = 1` cycle. The ~32-33 cycles per WMMA is pipeline latency and FIFO drain interval, not occupancy of the SIMD issue slot.
@@ -64,7 +64,7 @@ Each WGP contains 2 CUs and 4 independent SIMD32 engines, with 16 resident wave3
 
 The mechanism sources are the RDNA 3.5 ISA (§1.2, §2.1, §5.7, §7.6, §7.9.1, §16), AMD LLVM (`SISchedule.td`, `GCNHazardRecognizer.cpp`, `AMDGPUInsertDelayAlu.cpp`), AMD dual-VALU/scheduler patents (US20240168719A1 / US12299413B2, EP3803583B1), and the ATT/PMC traces above.
 
-## Study Results
+## Study results
 
 ### Study 1: Independent accumulators, C-reuse, and D-to-A/B
 
@@ -155,7 +155,9 @@ At one wave/SIMD (`wg-x=128`), cycles per WMMA are:
 | 24 | 69.63 | 68.83 | 57.53 | 56.83 |
 | 32 | 77.63 | 76.83 | 61.49 | 60.83 |
 
-All 14 single-wave ratio cells are within 2.02% of hardware (`SQ_WAIT_INST_VALU = 64.7` vs `66.0` cycles/iteration at `N_valu >= 8`). When `N_valu <= 7` instructions follow each WMMA (`K <= 4` in VOP2, `K <= 8` in VOPD), all VALUs after the second WMMA fit into the eight-entry per-SIMD post-issue credit window (`1` executing WMMA + `7` queued VALUs), so the ~18-cycle scalar/SCC/redirect loop tail (`s_add_i32`, `s_cmp_eq_u32`, 8-cycle SCC wait, `s_cbranch_scc0`, and 5-cycle redirect) overlaps the second WMMA's 33-cycle drain. When `N_valu >= 8` (`K >= 8` in VOP2, `K >= 16` in VOPD), the eighth VALU instruction blocks at Stage-2 admission (`stall = 33.00` cycles in ATT on both bank-clean VOPD and VOP2-only kernels) until the second WMMA returns its credit, exposing the scalar/redirect tail after the matrix pipe drains (`~45.5 + N_valu` cycles/WMMA). At four waves/SIMD, co-resident waves hide each wave's scalar/redirect tail and recover the linear `33.33 + N_valu` slope without any wave-count mode switch.
+All 14 single-wave ratio cells are within 2.02% of hardware (`SQ_WAIT_INST_VALU = 64.7` vs `66.0` cycles/iteration at `N_valu >= 8`). When `N_valu <= 7` instructions follow each WMMA (`K <= 4` in VOP2, `K <= 8` in VOPD), all VALUs after the second WMMA fit into the eight-entry per-SIMD post-issue credit window (`1` executing WMMA + `7` queued VALUs), so the ~18-cycle scalar/SCC/redirect loop tail (`s_add_i32`, `s_cmp_eq_u32`, 8-cycle SCC wait, `s_cbranch_scc0`, and 5-cycle redirect) overlaps the second WMMA's 33-cycle drain.
+
+When `N_valu >= 8` (`K >= 8` in VOP2, `K >= 16` in VOPD), the eighth VALU instruction blocks at Stage-2 admission (`stall = 33.00` cycles in ATT on both bank-clean VOPD and VOP2-only kernels) until the second WMMA returns its credit, exposing the scalar/redirect tail after the matrix pipe drains (`~45.5 + N_valu` cycles/WMMA). At four waves/SIMD, co-resident waves hide each wave's scalar/redirect tail and recover the linear `33.33 + N_valu` slope without any wave-count mode switch.
 
 ### Study 3: Full-occupancy 16-cell baseline
 
@@ -181,9 +183,11 @@ Wait attribution:
 
 Deterministic instruction and wave counters are exact across repeated fixed-clock collections on the base kernels: `SQ_INSTS_ALL`, VALU, `SQ_INSTS_WAVE32_VALU`, `SQ_INSTS_DUAL_VALU_WAVE32`, SALU, branch, and `SQ_WAVES`. `SQC_ICACHE_HITS` is only `12-23` total per kernel with `SQC_ICACHE_MISSES = 1`. Steady-state loop iterations do not touch the L0I tag arrays despite the approximately 5.4-cycle fetch/redirect bubble.
 
-A single-dispatch `repeat-groups=1024` PMC still includes prologue `s_load` latency (`SQ_WAIT_CNT_LGKM` is `3,989-6,548` wave-cycles on hardware at `wg-x=128`) and epilogue `global_store_b32` drain. Those make `SQ_BUSY_CYCLES`/group 5-22 cycles above the `repeat-groups=65536` steady-state value. The `M(1024)-M(256)` slope cancels both. On RDNA 3.5, `SQ_WAVE_CYCLES = ActiveInstCycles + SQ_WAIT_ANY + SQ_WAIT_INST_ANY`: `SQ_WAIT_ANY` aggregates pre-issue holds (`ATT Idle`) and `SQ_WAIT_INST_ANY` aggregates post-selection admission stalls (`ATT Stall`, including `SQ_WAIT_INST_VALU` and scalar `SQ_WAIT_INST_SCA`). In `novopd-128`, `SQ_WAIT_ANY = 305,256` and `SQ_WAIT_INST_ANY = 769,480`, which with `82,084` active cycles sum to `SQ_WAVE_CYCLES = 1,156,820`. Dividing `SQ_WAIT_INST_VALU` by `waves * repeat_groups` matches summed per-instruction ATT `stall` to `<0.5` cycles/iteration: `base-128` `123.88` versus `123.51`, `valu-128` `17.00` versus `17.01`, `chain-128` `0.00` versus `0.00`, and `novopd-128` `187.85` versus `187.38`. Because Stage-1 `SQ_WAIT_DELAY_ALU` and Stage-2 `SQ_WAIT_INST_ANY` drain the same downstream SIMD pipe sequentially, their sum is invariant across queue-handoff depth and is gated tightly across all 54 cells.
+A single-dispatch `repeat-groups=1024` PMC still includes prologue `s_load` latency (`SQ_WAIT_CNT_LGKM` is `3,989-6,548` wave-cycles on hardware at `wg-x=128`) and epilogue `global_store_b32` drain. Those make `SQ_BUSY_CYCLES`/group 5-22 cycles above the `repeat-groups=65536` steady-state value. The `M(1024)-M(256)` slope cancels both. On RDNA 3.5, `SQ_WAVE_CYCLES = ActiveInstCycles + SQ_WAIT_ANY + SQ_WAIT_INST_ANY`: `SQ_WAIT_ANY` aggregates pre-issue holds (`ATT Idle`) and `SQ_WAIT_INST_ANY` aggregates post-selection admission stalls (`ATT Stall`, including `SQ_WAIT_INST_VALU` and scalar `SQ_WAIT_INST_SCA`).
 
-## Timing Model
+In `novopd-128`, `SQ_WAIT_ANY = 305,256` and `SQ_WAIT_INST_ANY = 769,480`, which with `82,084` active cycles sum to `SQ_WAVE_CYCLES = 1,156,820`. Dividing `SQ_WAIT_INST_VALU` by `waves * repeat_groups` matches summed per-instruction ATT `stall` to `<0.5` cycles/iteration: `base-128` `123.88` versus `123.51`, `valu-128` `17.00` versus `17.01`, `chain-128` `0.00` versus `0.00`, and `novopd-128` `187.85` versus `187.38`. Because Stage-1 `SQ_WAIT_DELAY_ALU` and Stage-2 `SQ_WAIT_INST_ANY` drain the same downstream SIMD pipe sequentially, their sum is invariant across queue-handoff depth and is gated tightly across all 54 cells.
+
+## Timing model
 
 The validated WMMA path uses one integer-cycle mechanism set:
 - Issue. RDNA3.5 decoders pass through in the issue cycle. Every VALU/VOPD occupies one SIMD issue slot. `s_delay_alu` is zero-cycle, preserves `LastScalarIssueCycle` (only `ExeUnitScalar` updates SALU history), and resolves its dependency code against the target instruction's current VALU/scalar history.
@@ -194,7 +198,7 @@ The validated WMMA path uses one integer-cycle mechanism set:
 - Fetch. 128-byte lines from the 32 KiB L0I into a per-wave buffer, retaining up to three dropped lines (`PrevInstBuffer` up to 384 B, giving a 512 B backward-branch window) and charging a five-cycle redirect bubble (`rdna35BranchRedirectCycles = 6`). Demand fetch records a fetch request. The no-progress cutoff keeps ticking while a fetch, memory return, branch bubble, or WMMA FIFO slot is outstanding.
 - Special instructions. `v_nop` decodes as a one-cycle VALU no-op. `s_waitcnt`, `s_waitcnt_depctr`, `s_clause`, `s_setprio`, `s_barrier`, and `s_endpgm` execute in the scheduler.
 
-## Validation Gates
+## Validation gates
 
 The gate targets steady-state slopes and marginal derivatives, not prologue/epilogue parity. Upstream `gfx942` calibration gates microbenchmarks at `<= 5%` steady-state slope error with CPI-stack sanity checks (`docs/mi300x-v1.1-benchmark-parity.md`). This probe gates all 54 cells (16 base, 10 Study 1, and 28 Study 2 ratio cells) at `<= 2.5%` / `<= 3.5%` on `dSQ_BUSY_CYCLES/dR` (`<= 2.0%` MAPE) and `<= 3.5%` (1-wave/SIMD) / `<= 5.0%` (multi-wave) on `dSQ_WAVE_CYCLES/dR` (`<= 2.5%` MAPE).
 
@@ -215,9 +219,11 @@ The fixed-clock PMC, ATT, and model artifacts live under `~/tmp/mgpusim/wmma-dua
 - combined Stage-1 + Stage-2 wait share (`SQ_WAIT_DELAY_ALU + SQ_WAIT_INST_ANY`) within 5.0% of hardware (10% of `SQ_WAVE_CYCLES`),
 - fetch wait within 1.5 cycles per wave per iteration across all 54 cells (including three-line `K=24, 32` loops).
 
-Cross-probe non-regression rule: on hardware, multi-wave cells exhibit a ~2-2.5% gap between `SQ_BUSY_CYCLES` and `SQ_WAVE_CYCLES` (`337.5` vs `329.6` on `ratio-k16-vopd-512`) from natural wave-exit drain skew across 4 waves/SIMD, whereas deterministic simulation keeps co-resident waves phase-locked to a periodic orbit sensitive to prologue timing. When later microkernels replace front-end or scalar placeholders with true RDNA 3.5 mechanisms (such as keeping `InstBuffer` across not-taken branches or partitioning `ScalarUnit`/`BranchUnit` per CU), a ~1-1.5% multi-wave `SQ_WAVE_CYCLES` phase-orbit shift (`3.1% -> 4.2%-4.9%`) while `SQ_BUSY_CYCLES` stays within `<= 3.5%` is expected. Never fit unphysical constants (such as lowering `SCCToBranchCycles` or shrinking `InstBufByteSize` below 512 B) to force multi-wave `SQ_WAVE_CYCLES` under an artificial 3.5% cliff.
+Cross-probe non-regression rule: on hardware, multi-wave cells exhibit a ~2-2.5% gap between `SQ_BUSY_CYCLES` and `SQ_WAVE_CYCLES` (`337.5` vs `329.6` on `ratio-k16-vopd-512`) from natural wave-exit drain skew across 4 waves/SIMD, whereas deterministic simulation keeps co-resident waves phase-locked to a periodic orbit sensitive to prologue timing. When later microkernels replace front-end or scalar placeholders with true RDNA 3.5 mechanisms (such as keeping `InstBuffer` across not-taken branches or partitioning `ScalarUnit`/`BranchUnit` per CU), a ~1-1.5% multi-wave `SQ_WAVE_CYCLES` phase-orbit shift (`3.1% -> 4.2%-4.9%`) while `SQ_BUSY_CYCLES` stays within `<= 3.5%` is expected.
 
-Current result: all 54 gated cells pass. Across all 54 cells, worst `SQ_BUSY_CYCLES` slope error is 2.02% (1.83% on Suite 1, 1.06% on Study 1, 2.02% on Study 2), worst `SQ_WAVE_CYCLES` error is 3.17% (53/54 cells within 2.59%), worst wait-sum error is 3.06%, and fetch wait is 5.0 versus 4.9-5.4.
+Never fit unphysical constants (such as lowering `SCCToBranchCycles` or shrinking `InstBufByteSize` below 512 B) to force multi-wave `SQ_WAVE_CYCLES` under an artificial 3.5% cliff.
+
+Current result: all 54 gated cells pass the documented thresholds under the unified `-gpu gfx1151` model (`ratio-k8-vop2-512` `dSQ_WAVE_CYCLES/dR` is `+4.55%`, inside the `<= 5.0%` multi-wave limit, while its `dSQ_BUSY_CYCLES/dR` is within `3.5%`. the validation `compare_pmc.py` now uses the multi-wave `SQ_WAVE_CYCLES` limit of `0.050` and the documented 54-cell MAPE limits). In the pre-VMEM register-only baseline (`SCCToBranchCycles = 9`), worst `SQ_BUSY_CYCLES` slope error was 2.02%, worst `SQ_WAVE_CYCLES` error was 3.17%, worst wait-sum error was 3.06%, and fetch wait was 5.0 versus 4.9-5.4.
 
 Each hardware point uses a fixed 1500 MHz clock. The timing command below runs 10 timed launches. When profiling with rocprofv3, profile one timed dispatch:
 
@@ -227,9 +233,9 @@ Each hardware point uses a fixed 1500 MHz clock. The timing command below runs 1
   --repeat-groups 65536 --wg-x 512 --grid-x 1 --warmup 100 --iters 10
 ```
 
-Use `--warmup 400` at `wg-x=128`, `--warmup 200` at `wg-x=256`, and `--warmup 100` at `wg-x=512, 1024`, and verify the reported SCLK is 1494-1500 MHz. Under `rocprofv3`, profile only the single timed dispatch, not warmup or verification rows. If several dispatches land in one CSV, take the timed-dispatch row explicitly. Split PMC collection into three groups (instruction/wave counts, busy/wave/wait-inst cycles, pre-issue waits and L0I cache) so rocprofv3 does not hit `Error 38`.
+Use `--warmup 400` at `wg-x=128`, `--warmup 200` at `wg-x=256`, and `--warmup 100` at `wg-x=512, 1024`, and verify the reported SCLK is 1494-1500 MHz. Under `rocprofv3`, profile only the single timed dispatch, not warmup or verification rows. If several dispatches land in one CSV, take the timed-dispatch row explicitly. Split PMC collection into three groups (instruction/wave counts, busy/wave/wait-inst cycles, pre-issue waits and L0I cache) so rocprofv3 does not hit `Error 38`. All three groups can be passed in a single `rocprofv3` invocation using repeated `--pmc "..."` flags (`--replay-mode application` for cold-cache passes, or `--replay-mode kernel --kernel-replay-beta-enabled` for in-process replay when warmed L0I/SQC caches are acceptable).
 
-## Implementation Status
+## Implementation status
 
 Implemented and covered by tests:
 - `s_delay_alu` resolves each dependency against the wave's VALU/scalar history at target time, decodes `offset = min(instskip, 5)`, and preserves `LastScalarIssueCycle` and WMMA C-reuse across zero-cycle specials.
@@ -248,7 +254,7 @@ Known boundaries:
 - Multi-WMMA Stage-1 `s_delay_alu` vs Stage-2 `SQ_WAIT_INST_ANY` handoff depth (hardware transfers part of multi-WMMA queue tails from Stage 1 to Stage 2 after ~1 WMMA interval while conserving their sum within 3.06%), cold 128 B L0I miss latency (about 475 cycles) and cross-line prefetch (`wmma_fetch`/frontend probe), VOPD same-bank VGPR conflicts (`valu_bank`), `s_clause`/`s_setprio`/`s_sleep`/`s_wakeup`, `s_waitcnt_depctr` forwarding (`va_sdst`/`va_vcc`/`sa_sdst`), barrier/de-phasing, and prologue `s_load`/kernel-launch dispatch latency (`wmma_launch`/SMEM probes) remain for their own probes.
 - Do not carry these WMMA constants into LDS-fed or VMEM-staged kernels until the `load-use-delay-probe` and `load-wmma-dualwave-scheduler` gates also pass.
 
-## Correctness and Benchmark Commands
+## Correctness and benchmark commands
 
 Build and run the hardware probe:
 
