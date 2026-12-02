@@ -271,7 +271,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 4 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -282,6 +281,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_4
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -289,7 +289,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 4 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -300,6 +299,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_4
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -307,7 +307,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 8 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -318,6 +317,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_8
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -325,7 +325,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 8 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -336,6 +335,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_8
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -343,7 +343,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 12 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -354,6 +353,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_12
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -361,7 +361,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 12 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -372,6 +371,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_12
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -379,7 +379,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 16 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -390,6 +389,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_16
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -397,7 +397,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 16 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -408,6 +407,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_16
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -415,7 +415,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 24 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -426,6 +425,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_24
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -433,7 +433,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 24 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -444,6 +443,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_24
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -451,7 +451,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 32 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -462,6 +461,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_32
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -469,7 +469,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 32 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -480,6 +479,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_32
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -487,7 +487,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 48 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -498,6 +497,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_48
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -505,7 +505,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 48 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -516,6 +515,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_48
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -523,7 +523,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 64 && postUseFillerOps == 0) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -534,6 +533,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_64
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", "")
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -541,7 +541,6 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
         } else if constexpr (preUseFillerOps == 64 && postUseFillerOps == 64) {
             asm volatile(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
-                AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_waitcnt vmcnt(0)\n\t"
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -552,6 +551,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %3, s30, %3\n\t"
                 "s_and_b32 %3, 0xfffff, %3\n\t"
+                AMDGPU_FILL_OP_64
                 AMDGPU_DEPENDENT_LOAD_USE_ASM("", AMDGPU_FILL_OP_64)
                          : "+v"(checksum), "+v"(scratch), "=&s"(vmcntWaitCycles), "=&s"(vdstWaitCycles)
                          : "{v[24:25]}"(addr)
@@ -597,8 +597,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -615,8 +614,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -633,8 +631,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -651,8 +648,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -669,8 +665,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -687,8 +682,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -705,8 +699,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -723,8 +716,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -741,8 +733,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -759,8 +750,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -777,8 +767,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -795,8 +784,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -813,8 +801,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -831,8 +818,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -849,8 +835,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -867,8 +852,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                "s_waitcnt vmcnt(0)\n\t"
-                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -898,7 +882,7 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
 #undef AMDGPU_FILL_OP_1
 
 template <bool dependentFirstUse, uint32_t preUseFillerOps,
-          uint32_t postUseFillerOps>
+          uint32_t postUseFillerOps, uint32_t Ring = 0>
 __device__ __forceinline__ void runLoadUseDelayProbe(
     uint64_t* waveCycles,
     uint32_t* waveVMCntWaitCycles,
@@ -927,18 +911,21 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
 
         #pragma unroll 1
         for (uint32_t group = 0; group < repeatGroups; ++group) {
-            // Read the cycle counter once per group and accumulate the modular
-            // delta. A single start/end pair around the whole loop wraps the
-            // 20-bit shader counter on long, multi-load runs.
+            // Time the load/use body. The 20-bit shader counter wraps on long
+            // runs, so accumulate modular per-group deltas.
             asm volatile("" ::: "memory");
             const uint64_t start = clock64();
 
-            const size_t groupBase =
+            const size_t streamBase =
                 (static_cast<size_t>(rank) * repeatGroups + group) * loadsPerGroup * kWaveSize;
+            const size_t ringBase = static_cast<size_t>(rank) * Ring * kWaveSize;
 
             #pragma unroll 1
             for (uint32_t loadIdx = 0; loadIdx < loadsPerGroup; ++loadIdx) {
-                const size_t vecIndex = groupBase + loadIdx * kWaveSize + lane;
+                const size_t vecIndex = Ring != 0
+                    ? ringBase + ((group * loadsPerGroup + loadIdx) % Ring) *
+                        kWaveSize + lane
+                    : streamBase + loadIdx * kWaveSize + lane;
                 const uint64_t addr = reinterpret_cast<uint64_t>(&loadVecs[vecIndex]);
                 uint32_t vmcntWaitDelta = 0;
                 uint32_t vdstWaitDelta = 0;
@@ -981,9 +968,9 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     }
 }
 
-#define DEFINE_LOAD_USE_KERNEL(dependent, modeName, pre, post)                 \
+#define DEFINE_LOAD_USE_KERNEL_VARIANT(dependent, modeName, pre, post, suffix, ring) \
     extern "C" __global__ void                                                 \
-        load_use_delay_probe_##modeName##_p##pre##_q##post##_kernel(           \
+        load_use_delay_probe_##modeName##_p##pre##_q##post##suffix##_kernel(   \
             uint64_t* waveCycles,                                              \
             uint32_t* waveVMCntWaitCycles,                                     \
             uint32_t* waveVDSTWaitCycles,                                      \
@@ -1000,11 +987,20 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     {                                                                          \
         (void)preUseFillerOps;                                                 \
         (void)postUseFillerOps;                                                \
-        runLoadUseDelayProbe<dependent, pre, post>(                            \
+        runLoadUseDelayProbe<dependent, pre, post, ring>(                      \
             waveCycles, waveVMCntWaitCycles, waveVDSTWaitCycles,               \
             waveChecksums, waveSinks, loadIn, repeatGroups, loadsPerGroup,     \
             loadMask, valuMask, loadRanks);                                    \
     }
+
+#define DEFINE_LOAD_USE_KERNEL(dependent, modeName, pre, post)                 \
+    DEFINE_LOAD_USE_KERNEL_VARIANT(dependent, modeName, pre, post, , 0)
+
+#define DEFINE_LOAD_USE_KERNEL_RING16(dependent, modeName, pre, post)          \
+    DEFINE_LOAD_USE_KERNEL_VARIANT(dependent, modeName, pre, post, _ring16, 16)
+
+#define DEFINE_LOAD_USE_KERNEL_RING64(dependent, modeName, pre, post)          \
+    DEFINE_LOAD_USE_KERNEL_VARIANT(dependent, modeName, pre, post, _ring64, 64)
 
 #define DEFINE_LOAD_USE_MODE(mode, modeName)                                   \
     DEFINE_LOAD_USE_KERNEL(mode, modeName, 0, 0)                               \
@@ -1026,8 +1022,34 @@ __device__ __forceinline__ void runLoadUseDelayProbe(
     DEFINE_LOAD_USE_KERNEL(mode, modeName, 64, 0)                              \
     DEFINE_LOAD_USE_KERNEL(mode, modeName, 64, 64)
 
+#define DEFINE_LOAD_USE_MODE_RING16(mode, modeName)                            \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 0, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 4, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 8, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 12, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 16, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 24, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 32, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 48, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING16(mode, modeName, 64, 64)
+
+#define DEFINE_LOAD_USE_MODE_RING64(mode, modeName)                            \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 0, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 4, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 8, 64)                       \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 12, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 16, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 24, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 32, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 48, 64)                      \
+    DEFINE_LOAD_USE_KERNEL_RING64(mode, modeName, 64, 64)
+
 DEFINE_LOAD_USE_MODE(true, dependent)
 DEFINE_LOAD_USE_MODE(false, independent)
+DEFINE_LOAD_USE_MODE_RING16(true, dependent)
+DEFINE_LOAD_USE_MODE_RING16(false, independent)
+DEFINE_LOAD_USE_MODE_RING64(true, dependent)
+DEFINE_LOAD_USE_MODE_RING64(false, independent)
 
 
 template <uint32_t Keep>
@@ -1181,7 +1203,8 @@ __device__ __forceinline__ void runBurstProbe(
     const uint32_t* loadIn,
     const uint32_t repeatGroups,
     const uint32_t loadMask,
-    const uint32_t loadRanks)
+    const uint32_t loadRanks,
+    const uint32_t ringWaveMask = 0)
 {
     const uint32_t lane = threadIdx.x & (kWaveSize - 1);
     const uint32_t waveInWG = threadIdx.x / kWaveSize;
@@ -1199,6 +1222,8 @@ __device__ __forceinline__ void runBurstProbe(
     }
 
     const uint32_t rank = (loadRanks >> (waveInWG * 4u)) & 0xfu;
+    const bool ringWave = Ring != 0 &&
+        (ringWaveMask == 0 || (ringWaveMask & (1u << waveInWG)) != 0);
     uint64_t elapsed = 0;
     uint32_t vmcntWait = 0;
     uint32_t checksum = 0;
@@ -1209,7 +1234,7 @@ __device__ __forceinline__ void runBurstProbe(
         // state survives across repeat groups without an AQL launch flush.
         const size_t ringBase =
             static_cast<size_t>(rank) * Ring * kWaveSize;
-        const size_t groupBase = Ring != 0
+        const size_t groupBase = ringWave
             ? ringBase
             : (static_cast<size_t>(rank) * repeatGroups + group) *
                 N * kWaveSize;
@@ -1217,12 +1242,18 @@ __device__ __forceinline__ void runBurstProbe(
 
         asm volatile("" ::: "memory");
         const uint64_t start = clock64();
-        #pragma unroll
-        for (uint32_t i = 0; i < N; ++i) {
-            const size_t vecIndex = Ring != 0
-                ? ringBase + ((group * N + i) % Ring) * kWaveSize + lane
-                : groupBase + i * kWaveSize + lane;
-            values[i] = loadVecs[vecIndex];
+        if (ringWave) {
+            #pragma unroll
+            for (uint32_t i = 0; i < N; ++i) {
+                const size_t vecIndex = ringBase +
+                    ((group * N + i) % Ring) * kWaveSize + lane;
+                values[i] = loadVecs[vecIndex];
+            }
+        } else {
+            #pragma unroll
+            for (uint32_t i = 0; i < N; ++i) {
+                values[i] = loadVecs[groupBase + i * kWaveSize + lane];
+            }
         }
         __builtin_amdgcn_sched_barrier(0);
 
@@ -1234,7 +1265,11 @@ __device__ __forceinline__ void runBurstProbe(
         // is the measured event; the final wait keeps the checksum valid. Use
         // the compiler intrinsic: an opaque inline-asm wait makes LLVM's
         // waitcnt pass insert one vmcnt wait before each values[i] read.
-        finalBurstWait<N, Keep>(values, partialWait);
+        if (ringWaveMask != 0) {
+            finalBurstWait<N, 1>(values, partialWait);
+        } else {
+            finalBurstWait<N, Keep>(values, partialWait);
+        }
 
         if constexpr (Consume == 1) {
             // Keep every load live without a VALU checksum. This isolates
@@ -1345,6 +1380,37 @@ DEFINE_BURST_RING_KERNEL(16)
 DEFINE_BURST_RING_KERNEL(32)
 DEFINE_BURST_RING_KERNEL(64)
 DEFINE_BURST_RING_KERNEL(128)
+
+#define DEFINE_BURST_MASK_KERNEL(n, ring)                                    \
+    extern "C" __global__ void                                               \
+        load_use_delay_probe_burst##n##_ring##ring##_mask_kernel(            \
+            uint64_t* waveCycles,                                            \
+            uint32_t* waveVMCntWaitCycles,                                   \
+            uint32_t* waveVDSTWaitCycles,                                    \
+            uint32_t* waveChecksums,                                         \
+            uint32_t* waveSinks,                                             \
+            const uint32_t* loadIn,                                          \
+            uint32_t repeatGroups,                                           \
+            uint32_t loadsPerGroup,                                          \
+            uint32_t preUseFillerOps,                                        \
+            uint32_t postUseFillerOps,                                       \
+            uint32_t loadMask,                                               \
+            uint32_t ringWaveMask,                                           \
+            uint32_t loadRanks)                                              \
+    {                                                                        \
+        (void)loadsPerGroup;                                                 \
+        (void)preUseFillerOps;                                               \
+        (void)postUseFillerOps;                                              \
+        runBurstProbe<n, 0, 0, ring>(waveCycles, waveVMCntWaitCycles,        \
+                                     waveVDSTWaitCycles, waveChecksums,      \
+                                     waveSinks, loadIn, repeatGroups,        \
+                                     loadMask, loadRanks, ringWaveMask);     \
+    }
+
+DEFINE_BURST_MASK_KERNEL(1, 16)
+DEFINE_BURST_MASK_KERNEL(4, 16)
+DEFINE_BURST_MASK_KERNEL(1, 64)
+DEFINE_BURST_MASK_KERNEL(4, 64)
 #define DEFINE_BURST_KEEP_KERNEL(n, k)                                        \
     extern "C" __global__ void                                                \
         load_use_delay_probe_burst##n##_keep##k##_kernel(                     \
@@ -1417,6 +1483,7 @@ int main(int argc, char** argv)
     uint32_t burstKeep = 0;
     uint32_t burstConsume = 0;
     uint32_t ringLoads = 0;
+    uint32_t ringWaveMask = 0;
     uint32_t preUseFillerOps = 0;
     uint32_t postUseFillerOps = kDefaultPostUseFillerOps;
     uint32_t warmup = 10;
@@ -1438,6 +1505,8 @@ int main(int argc, char** argv)
             burstConsume = parseUintArg(argv, i, argc, "--burst-consume");
         } else if (std::strcmp(argv[i], "--ring-loads") == 0) {
             ringLoads = parseUintArg(argv, i, argc, "--ring-loads");
+        } else if (std::strcmp(argv[i], "--ring-wave-mask") == 0) {
+            ringWaveMask = parseMaskArg(argv, i, argc, "--ring-wave-mask");
         } else if (std::strcmp(argv[i], "--pre-use-filler-ops") == 0) {
             preUseFillerOps = parseUintArg(argv, i, argc, "--pre-use-filler-ops");
         } else if (std::strcmp(argv[i], "--post-use-filler-ops") == 0) {
@@ -1478,12 +1547,28 @@ int main(int argc, char** argv)
     if (burstConsume != 0 && burstLoads != 16) {
         fail("--burst-consume currently supports 16 loads");
     }
-    if (ringLoads != 0 && burstLoads != 1) {
-        fail("--ring-loads currently requires --burst-loads 1");
+    if (ringLoads != 0 && burstLoads != 0 && burstLoads != 1 &&
+        !(burstLoads == 4 && ringWaveMask != 0)) {
+        fail("--ring-loads requires the latency kernel, burst 1, or burst 4 with --ring-wave-mask");
     }
     if (ringLoads != 0 && ringLoads != 16 && ringLoads != 32 &&
         ringLoads != 64 && ringLoads != 128) {
         fail("--ring-loads must be 16, 32, 64, or 128");
+    }
+    if (ringLoads != 0 && burstLoads == 0 &&
+        (postUseFillerOps != 64 || (ringLoads != 16 && ringLoads != 64))) {
+        fail("latency-kernel ring loads currently require post=64 and ring=16 or 64");
+    }
+    if (ringWaveMask != 0) {
+        if (burstLoads != 1 && burstLoads != 4) {
+            fail("--ring-wave-mask requires --burst-loads 1 or 4");
+        }
+        if (ringLoads != 16 && ringLoads != 64) {
+            fail("--ring-wave-mask requires --ring-loads 16 or 64");
+        }
+        if ((ringWaveMask & ~loadMask) != 0) {
+            fail("--ring-wave-mask must select only load waves");
+        }
     }
 
     const bool supportedKeep =
@@ -1566,7 +1651,7 @@ int main(int argc, char** argv)
                 deviceIn, repeatGroups, loadsPerGroup, preUseFillerOps,     \
                 postUseFillerOps, loadMask, burstConsume, loadRanks);       \
             return
-            if (ringLoads != 0) {
+            if (ringLoads != 0 && ringWaveMask == 0) {
                 if (ringLoads == 16) {
                     LAUNCH_BURST_RING(16);
                 } else if (ringLoads == 32) {
@@ -1577,6 +1662,29 @@ int main(int argc, char** argv)
                 LAUNCH_BURST_RING(128);
             }
 #undef LAUNCH_BURST_RING
+            if (ringWaveMask != 0) {
+#define LAUNCH_BURST_MASK(n, ring)                                            \
+                hipLaunchKernelGGL(                                           \
+                    load_use_delay_probe_burst##n##_ring##ring##_mask_kernel, \
+                    dim3(1, 1, 1), dim3(kWGX, 1, 1), 0, nullptr,              \
+                    deviceCycles, deviceVMCntWaitCycles,                      \
+                    deviceVDSTWaitCycles, deviceChecksums, deviceSinks,       \
+                    deviceIn, repeatGroups, loadsPerGroup,                    \
+                    preUseFillerOps, postUseFillerOps, loadMask,              \
+                    ringWaveMask, loadRanks);                                 \
+                return
+                if (ringLoads == 16) {
+                    if (burstLoads == 1) {
+                        LAUNCH_BURST_MASK(1, 16);
+                    }
+                    LAUNCH_BURST_MASK(4, 16);
+                }
+                if (burstLoads == 1) {
+                    LAUNCH_BURST_MASK(1, 64);
+                }
+                LAUNCH_BURST_MASK(4, 64);
+#undef LAUNCH_BURST_MASK
+            }
 #define LAUNCH_BURST_KEEP(n, k)                                               \
             hipLaunchKernelGGL(                                               \
                 load_use_delay_probe_burst##n##_keep##k##_kernel,             \
@@ -1640,63 +1748,101 @@ int main(int argc, char** argv)
 
         const uint64_t packedFillerOps =
             (static_cast<uint64_t>(preUseFillerOps) << 32) | postUseFillerOps;
-#define LAUNCH_LOAD_USE(modeName, preOps, postOps)                                 \
+#define LAUNCH_LOAD_USE_VARIANT(modeName, preOps, postOps, suffix)                 \
             hipLaunchKernelGGL(                                                    \
-                load_use_delay_probe_##modeName##_p##preOps##_q##postOps##_kernel, \
+                load_use_delay_probe_##modeName##_p##preOps##_q##postOps##suffix##_kernel, \
                 dim3(1, 1, 1), dim3(kWGX, 1, 1), 0, nullptr,                       \
                 deviceCycles, deviceVMCntWaitCycles, deviceVDSTWaitCycles,         \
                 deviceChecksums, deviceSinks, deviceIn, repeatGroups,              \
                 loadsPerGroup, preUseFillerOps, postUseFillerOps, loadMask,        \
                 valuMask, loadRanks);                                              \
             return
-        if (consumerMode == ConsumerMode::kDependent) {
-            switch (packedFillerOps) {
-            case (static_cast<uint64_t>(0) << 32) | 0: LAUNCH_LOAD_USE(dependent, 0, 0);
-            case (static_cast<uint64_t>(0) << 32) | 64: LAUNCH_LOAD_USE(dependent, 0, 64);
-            case (static_cast<uint64_t>(4) << 32) | 0: LAUNCH_LOAD_USE(dependent, 4, 0);
-            case (static_cast<uint64_t>(4) << 32) | 64: LAUNCH_LOAD_USE(dependent, 4, 64);
-            case (static_cast<uint64_t>(8) << 32) | 0: LAUNCH_LOAD_USE(dependent, 8, 0);
-            case (static_cast<uint64_t>(8) << 32) | 64: LAUNCH_LOAD_USE(dependent, 8, 64);
-            case (static_cast<uint64_t>(12) << 32) | 0: LAUNCH_LOAD_USE(dependent, 12, 0);
-            case (static_cast<uint64_t>(12) << 32) | 64: LAUNCH_LOAD_USE(dependent, 12, 64);
-            case (static_cast<uint64_t>(16) << 32) | 0: LAUNCH_LOAD_USE(dependent, 16, 0);
-            case (static_cast<uint64_t>(16) << 32) | 64: LAUNCH_LOAD_USE(dependent, 16, 64);
-            case (static_cast<uint64_t>(24) << 32) | 0: LAUNCH_LOAD_USE(dependent, 24, 0);
-            case (static_cast<uint64_t>(24) << 32) | 64: LAUNCH_LOAD_USE(dependent, 24, 64);
-            case (static_cast<uint64_t>(32) << 32) | 0: LAUNCH_LOAD_USE(dependent, 32, 0);
-            case (static_cast<uint64_t>(32) << 32) | 64: LAUNCH_LOAD_USE(dependent, 32, 64);
-            case (static_cast<uint64_t>(48) << 32) | 0: LAUNCH_LOAD_USE(dependent, 48, 0);
-            case (static_cast<uint64_t>(48) << 32) | 64: LAUNCH_LOAD_USE(dependent, 48, 64);
-            case (static_cast<uint64_t>(64) << 32) | 0: LAUNCH_LOAD_USE(dependent, 64, 0);
-            case (static_cast<uint64_t>(64) << 32) | 64: LAUNCH_LOAD_USE(dependent, 64, 64);
-            default:
-                fail("unsupported dependent filler combination");
-            }
+#define DISPATCH_LOAD_USE(modeName, suffix)                                        \
+        switch (packedFillerOps) {                                                 \
+        case (static_cast<uint64_t>(0) << 32) | 0:                                 \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 0, 0, suffix);                       \
+        case (static_cast<uint64_t>(0) << 32) | 64:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 0, 64, suffix);                      \
+        case (static_cast<uint64_t>(4) << 32) | 0:                                 \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 4, 0, suffix);                       \
+        case (static_cast<uint64_t>(4) << 32) | 64:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 4, 64, suffix);                      \
+        case (static_cast<uint64_t>(8) << 32) | 0:                                 \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 8, 0, suffix);                       \
+        case (static_cast<uint64_t>(8) << 32) | 64:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 8, 64, suffix);                      \
+        case (static_cast<uint64_t>(12) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 12, 0, suffix);                      \
+        case (static_cast<uint64_t>(12) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 12, 64, suffix);                     \
+        case (static_cast<uint64_t>(16) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 16, 0, suffix);                      \
+        case (static_cast<uint64_t>(16) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 16, 64, suffix);                     \
+        case (static_cast<uint64_t>(24) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 24, 0, suffix);                      \
+        case (static_cast<uint64_t>(24) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 24, 64, suffix);                     \
+        case (static_cast<uint64_t>(32) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 32, 0, suffix);                      \
+        case (static_cast<uint64_t>(32) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 32, 64, suffix);                     \
+        case (static_cast<uint64_t>(48) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 48, 0, suffix);                      \
+        case (static_cast<uint64_t>(48) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 48, 64, suffix);                     \
+        case (static_cast<uint64_t>(64) << 32) | 0:                                \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 64, 0, suffix);                      \
+        case (static_cast<uint64_t>(64) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 64, 64, suffix);                     \
+        default:                                                                   \
+            fail("unsupported filler combination");                                \
         }
 
-        switch (packedFillerOps) {
-            case (static_cast<uint64_t>(0) << 32) | 0: LAUNCH_LOAD_USE(independent, 0, 0);
-            case (static_cast<uint64_t>(0) << 32) | 64: LAUNCH_LOAD_USE(independent, 0, 64);
-            case (static_cast<uint64_t>(4) << 32) | 0: LAUNCH_LOAD_USE(independent, 4, 0);
-            case (static_cast<uint64_t>(4) << 32) | 64: LAUNCH_LOAD_USE(independent, 4, 64);
-            case (static_cast<uint64_t>(8) << 32) | 0: LAUNCH_LOAD_USE(independent, 8, 0);
-            case (static_cast<uint64_t>(8) << 32) | 64: LAUNCH_LOAD_USE(independent, 8, 64);
-            case (static_cast<uint64_t>(12) << 32) | 0: LAUNCH_LOAD_USE(independent, 12, 0);
-            case (static_cast<uint64_t>(12) << 32) | 64: LAUNCH_LOAD_USE(independent, 12, 64);
-            case (static_cast<uint64_t>(16) << 32) | 0: LAUNCH_LOAD_USE(independent, 16, 0);
-            case (static_cast<uint64_t>(16) << 32) | 64: LAUNCH_LOAD_USE(independent, 16, 64);
-            case (static_cast<uint64_t>(24) << 32) | 0: LAUNCH_LOAD_USE(independent, 24, 0);
-            case (static_cast<uint64_t>(24) << 32) | 64: LAUNCH_LOAD_USE(independent, 24, 64);
-            case (static_cast<uint64_t>(32) << 32) | 0: LAUNCH_LOAD_USE(independent, 32, 0);
-            case (static_cast<uint64_t>(32) << 32) | 64: LAUNCH_LOAD_USE(independent, 32, 64);
-            case (static_cast<uint64_t>(48) << 32) | 0: LAUNCH_LOAD_USE(independent, 48, 0);
-            case (static_cast<uint64_t>(48) << 32) | 64: LAUNCH_LOAD_USE(independent, 48, 64);
-            case (static_cast<uint64_t>(64) << 32) | 0: LAUNCH_LOAD_USE(independent, 64, 0);
-            case (static_cast<uint64_t>(64) << 32) | 64: LAUNCH_LOAD_USE(independent, 64, 64);
-        default:
-            fail("unsupported independent filler combination");
+#define DISPATCH_LOAD_USE_RING(modeName, suffix)                                  \
+        switch (packedFillerOps) {                                                \
+        case (static_cast<uint64_t>(0) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 0, 64, suffix);                     \
+        case (static_cast<uint64_t>(4) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 4, 64, suffix);                     \
+        case (static_cast<uint64_t>(8) << 32) | 64:                               \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 8, 64, suffix);                     \
+        case (static_cast<uint64_t>(12) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 12, 64, suffix);                    \
+        case (static_cast<uint64_t>(16) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 16, 64, suffix);                    \
+        case (static_cast<uint64_t>(24) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 24, 64, suffix);                    \
+        case (static_cast<uint64_t>(32) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 32, 64, suffix);                    \
+        case (static_cast<uint64_t>(48) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 48, 64, suffix);                    \
+        case (static_cast<uint64_t>(64) << 32) | 64:                              \
+            LAUNCH_LOAD_USE_VARIANT(modeName, 64, 64, suffix);                    \
+        default:                                                                  \
+            fail("unsupported ring filler combination");                          \
         }
-#undef LAUNCH_LOAD_USE
+
+        if (ringLoads != 0) {
+            if (ringLoads == 16) {
+                if (consumerMode == ConsumerMode::kDependent) {
+                    DISPATCH_LOAD_USE_RING(dependent, _ring16);
+                }
+                DISPATCH_LOAD_USE_RING(independent, _ring16);
+            }
+            if (consumerMode == ConsumerMode::kDependent) {
+                DISPATCH_LOAD_USE_RING(dependent, _ring64);
+            }
+            DISPATCH_LOAD_USE_RING(independent, _ring64);
+        }
+#undef DISPATCH_LOAD_USE_RING
+
+        if (consumerMode == ConsumerMode::kDependent) {
+            DISPATCH_LOAD_USE(dependent, );
+        }
+        DISPATCH_LOAD_USE(independent, );
+#undef DISPATCH_LOAD_USE
+#undef LAUNCH_LOAD_USE_VARIANT
     };
 
     for (uint32_t i = 0; i < warmup; ++i) {

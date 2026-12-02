@@ -6,7 +6,7 @@ Planned after `load-wmma-dualwave-scheduler.md`, before multi-WGP persistent GEM
 
 ## Purpose
 
-`load-use-delay-probe.md` now models the two per-CU VMEM ports, two 32 KiB per-CU L0V caches, and a flat post-L2 warm-MALL miss baseline (`~367` cycles on `idealmemcontroller`). Ring=64 residency and high-depth 8-wave bandwidth still expose the missing tier behavior. All off-WGP cache tiers, capacity cliffs, cache-control policies, stores, coalescing, and multi-workgroup memory bandwidth belong to this microkernel:
+`load-use-delay-probe.md` owns single-WGP VMEM ports, the two 32 KiB per-CU L0V caches (including 32 KiB L0V retention, `71.0`-cycle L0V hit wait, directional `0x03` same-CU spill, and single-WGP `1..8`-wave warm-MALL burst scaling once `log2PageSize = 21` removes cold 4 KiB page walks), and the flat post-L2 warm-MALL miss baseline (`~367` cycles on `idealmemcontroller`). Exact GL1/GL2 spill hit latency (such as `0x03` `ring=64`'s `199` body cycles/load / `133` `vmcnt` wait/load) and all off-WGP cache tiers, capacity cliffs, cache-control policies, stores, coalescing, and multi-WGP (`grid-x = 1..20`) memory bandwidth belong to this microkernel:
 - 256 KiB GL1 per shader array shared across 10 WGPs (`2` shader arrays x `10` WGPs = `20` WGPs)
 - 2 MiB GL2 hit latency/capacity and 32 MiB memory-side MALL capacity eviction to LPDDR5X, plus cache-control modifiers (`GLC`, `SLC`, `DLC`, non-temporal/no-allocate hints)
 - 256-bit LPDDR5X-8000 (`~221-234 GB/s` measured) DRAM latency (`~532` `vmcnt` wait cycles unloaded) and multi-WGP bandwidth saturation (`GCEA_SARB_*`)

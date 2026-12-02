@@ -8,6 +8,11 @@ import (
 )
 
 func (u *ALU) runSOPK(state emu.InstEmuState) {
+	if state.Inst().Opcode == 15 {
+		u.runSMULKI32(state)
+		return
+	}
+
 	switch sopkInstName(state.Inst()) {
 	case "s_movk_i32":
 		u.runSMOVKI32(state)

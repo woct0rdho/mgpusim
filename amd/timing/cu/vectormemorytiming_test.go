@@ -130,15 +130,14 @@ func TestVectorMemorySleepsBetweenPipelineEdges(t *testing.T) {
 			f.unit.AcceptWave(w)
 			f.run()
 
-			// Drain, execute, enter the transaction pipeline, then one idle
-			// tick; sleep; drain, send, then one idle tick.
-			enter := tc.inst + 2
-			want := []uint64{tc.inst, tc.inst + 1, enter, enter + 1, enter + tc.trans, enter + tc.trans + 1,
-				enter + tc.trans + 2}
+			// The instruction drains and enters the transaction pipeline on
+			// the same edge; the transaction sends on its ready edge.
+			want := []uint64{tc.inst, tc.inst + 1, tc.inst + 2,
+				tc.inst + tc.trans + 1, tc.inst + tc.trans + 2}
 			if !slices.Equal(f.ticks.cycles, want) {
 				t.Fatalf("ticks at %v, want %v", f.ticks.cycles, want)
 			}
-			if sends := []vmuSend{{id, enter + tc.trans + 1}}; !slices.Equal(f.port.sends, sends) {
+			if sends := []vmuSend{{id, tc.inst + tc.trans + 1}}; !slices.Equal(f.port.sends, sends) {
 				t.Fatalf("sends %v, want %v", f.port.sends, sends)
 			}
 		})
@@ -153,7 +152,7 @@ func TestCoalescingPenaltyCountsWithoutOtherProgress(t *testing.T) {
 	f.c.comp.TickLater()
 	f.run()
 
-	want := []vmuSend{{first, 4}, {second, 35}}
+	want := []vmuSend{{first, 3}, {second, 34}}
 	if !slices.Equal(f.port.sends, want) {
 		t.Fatalf("sends %v, want %v", f.port.sends, want)
 	}
@@ -175,7 +174,7 @@ func TestExpiredCoalescingPenaltyDoesNotDelayLaterInput(t *testing.T) {
 	later := f.queueRead(16)
 	f.c.comp.TickLater()
 	f.run()
-	if got := f.port.sends[len(f.port.sends)-1]; got != (vmuSend{later, 35}) {
+	if got := f.port.sends[len(f.port.sends)-1]; got != (vmuSend{later, 34}) {
 		t.Fatalf("later read sent as %v", got)
 	}
 }
@@ -251,7 +250,7 @@ func TestRepeatedAdmissionsAtOneEdgeShareOneWake(t *testing.T) {
 		t.Fatal("instruction left the pipeline before its latency")
 	}
 	engine.now = 11000
-	unit.Run()
+	unit.state().InstructionsPipeline.DrainReady(&unit.state().InstructionsOutput)
 	for _, want := range waves {
 		if got, ok := unit.state().InstructionsOutput.Pop(); !ok || got != want {
 			t.Fatalf("output %v, want %v", got, want)

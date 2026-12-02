@@ -172,11 +172,10 @@ func SpecForArchitecture(archType arch.Type) Spec {
 		// tracks ordinary VALU results with a register scoreboard. The SIMD
 		// issue slot itself is one cycle wide; the scoreboard and WMMA pipe
 		// model the result latencies. ATT shows an ~8-cycle idle wait between
-		// s_cmp and an immediately following s_cbranch_scc0/1; seven cycles
-		// keeps the line-fetch and three-block fetch paths within both the
-		// WMMA and load-use gates.
+		// s_cmp and an immediately following s_cbranch_scc0/1. Keep the value
+		// under direct gate measurement in issue-scale-probe.md.
 		spec.RegisterScoreboard = true
-		spec.SCCToBranchCycles = 7
+		spec.SCCToBranchCycles = 9
 	}
 	return spec
 }

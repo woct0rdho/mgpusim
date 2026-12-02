@@ -16,7 +16,7 @@ The long-term purpose is not only to predict total runtime. The emulator should 
 
 Once calibrated, the emulator should be usable to guide real GPU kernel optimization when small changes in scheduling, resource allocation, instruction ordering, or memory overlap materially affect performance.
 
-## Development Strategy
+## Development strategy
 
 The work proceeds in increasing levels of complexity.
 
@@ -27,7 +27,7 @@ Use small kernels that isolate one hardware property at a time. Each probe must 
 Current microkernel plans, ordered from the fewest timing-model assumptions to the most dependent combined behavior:
 - `placement-probe.md`: Complete 4/8-wave and CU/WGP placement matrix. Serves as the placement regression baseline.
 - `wmma-dualwave-scheduler.md`: Complete 54-cell register-only WMMA/VALU/VOPD steady-state baseline across `1` and `4` waves/SIMD. Serves as the compute regression gate under a single unified `-gpu gfx1151` model (`dSQ_BUSY_CYCLES <= 3.5%` and `2.0%` MAPE. Multi-wave `dSQ_WAVE_CYCLES <= 5.0%` and `2.5%` MAPE so genuine front-end/scalar fixes do not trigger compensating constant fitting).
-- `load-use-delay-probe.md`: Single-WGP global load request/return, `SEG=GLOBAL` wait-counter rules, two per-CU VMEM ports and two 32 KiB/CU L0V caches (`VMemResultLatency = 0` with post-L2 warm-MALL latency on `idealmemcontroller`), `dependent`/`independent` VALU hiding, `1..8`-wave burst/partial `vmcnt(K)` scaling, and Wave-X/Wave-Y return queue scope. The two-CU model and unified default fetch path are implemented. The 9-cell slope gate passes at worst 2.33% and WMMA passes 54/54 under the updated multi-wave gate. Ring=64 L0V residency (`0x03`/`0x05`), high-depth 8-wave bandwidth, Studies 1-4, and a hardware-measured `SCCToBranchCycles` calibration remain before exit.
+- `load-use-delay-probe.md`: Single-WGP global load request/return, `SEG=GLOBAL` wait-counter rules, two per-CU VMEM ports and two 32 KiB/CU L0V caches (`VMemResultLatency = 0` with post-L2 warm-MALL latency on `idealmemcontroller`), `dependent`/`independent` VALU hiding, `1..8`-wave burst/partial `vmcnt(K)` scaling, and Wave-X/Wave-Y return-ordering scope. 2 MiB pages, the 1-cycle VMEM drain order, fully associative L0V (`NumWays=256`, bank latency 39, controller 274), the 9-cell warm-MALL gate (worst 1.84%), WMMA 54/54, and Study 3 (`<=7.5%`) now pass under one default model. Remaining: full-cycle Study 1 accounting (L0V wait and residency already match. `0x03` spill uses L2), Study 2's independent `depctr` filler cliff, and Study 4 cache-bypass/replacement-policy isolation.
 - `issue-scale-probe.md`: Register-and-front-end-only scheduler probe isolating two-CU-per-WGP SALU/Branch/SMEM scaling (`0x03` same-CU vs `0x05` opposite-CU, CU vs WGP mode) and direct PMC `s_cmp -> s_cbranch_scc` latency, `s_clause` / `s_setprio` / `s_sleep` / `s_wakeup` arbitration, `s_waitcnt_depctr` (`va_sdst`, `va_vcc`, `sa_sdst`) forwarding latencies, and L0I sequential prefetch (`1-3` lines, `s_set_inst_prefetch_distance`) on `>512 B` loops.
 - `lds-fragment-probe.md`: Single-WGP register+LDS probe isolating the 128 KiB two-partition 64-bank LDS (`0x03` same-CU vs `0x05` opposite-CU, CU vs WGP mode), `ds_load`/`ds_store` `lgkmcnt` latency and bank conflicts, wave32 WMMA 16x16 fragment lane duplication (`0..15` == `16..31`) and row-pitch cliffs (`234 GB/s` vs `46 GB/s`), and `s_barrier` latency/skew.
 - `load-wmma-dualwave-scheduler.md`: Combined VMEM + LDS + WMMA overlap probe exercising active-load-wave scaling, global-to-VGPR-to-LDS-to-WMMA staging loops, and clause/priority/barrier/sleep-wakeup de-phasing once the isolated VMEM, scheduler, and LDS probes pass their gates.
@@ -56,7 +56,7 @@ New instructions and timing mechanisms should be added from evidence supplied by
 
 The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It is not a larger GEMM: it runs two WMMA streams with an online softmax, reads fragments from LDS, stages K/V through VMEM, and is limited by LDS fragment bandwidth and non-WMMA issue slots, not arithmetic. It must wait for the Phase 2 gates: LDS-fed WMMA throughput, per-CU VMEM issue port and per-wave tracker, WMMA/VALU issue scaling, barrier/de-phasing, and L2/MALL/LLC behavior. The emulator should reproduce the direction and magnitude of those mechanisms, not just total runtime.
 
-## Target Platform
+## Target platform
 
 - GPU: Radeon 8060S, gfx1151 / RDNA 3.5
 - Wave size: 32 lanes
@@ -77,7 +77,7 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
 
 Hardware behavior measured on this machine is the source of truth when documentation, compiler descriptions, profiler output, and observed execution disagree.
 
-## Timing-Model Strategy
+## Timing model strategy
 
 The purpose of the timing model is to expose mechanisms that rocprof, RGP, and ATT cannot fully observe: per-cycle scheduler arbitration, operand-bank and VGPR-port conflicts, MSHR and queue occupancy, MALL and coherent-station state, GCEA/SARB arbitration, hidden structural stalls, and counterfactuals that hardware cannot run. rocprof already has good gfx1151 coverage. ATT is trace-only on gfx1151 but explicitly validated there. Use those tools as constraints and validation, not as the model.
 
@@ -91,7 +91,7 @@ Build the model in this order:
 
 Attention-shaped evidence prioritizes separating the two CUs inside each logical WGP (per-CU VMEM ports and 32 KiB L0V caches, two-CU SALU/Branch/SMEM units, and two 32-bank LDS partitions) before interpreting multi-wave overlap, while keeping `IssueRotation` off for gfx1151. These mechanisms are gated in the Phase 1 probe order above before advancing to the matmul and attention milestones.
 
-## Overall Progress
+## Overall progress
 
 ### Architecture and functional emulation
 
@@ -128,7 +128,7 @@ Functional correctness is now the regression baseline. Timing changes must not w
 - Modeled the single-wave barrier bypass and the 64 KiB per-workgroup LDS limit.
 - Exposed architecture and allocation properties through dispatcher/resource views.
 
-### Timing-model foundation
+### Timing model foundation
 
 - Added a flat, serializable `cu.Spec` extension for architecture type, wave size, allocation granularities, and the RDNA 3.5 LDS and barrier limits.
 - Selected CU geometry per architecture with `cu.SpecForArchitecture`.
@@ -143,9 +143,10 @@ Functional correctness is now the regression baseline. Timing changes must not w
 ### Hardware observability on gfx1151
 
 - rocprofv3 exposes gfx1151 counters for stall reasons, instruction mix, occupancy, TCP/GL1/GL2/GCEA traffic, and LDS bank conflicts. Some are nondeterministic or emulated, and some use quad-cycle units. Use them as relative evidence and cross-check with traces.
-- ATT/SQTT and stochastic PC sampling on gfx1151 are under active development in `~/rocm-systems/` (see `~/rocm-systems/thread_tracing_gfx1151_plan.md` and `profiler-tooling-issues.md`): ATT has 4-shader-cycle packet timestamp quantization, omits `s_delay_alu`, and hits 790 KiB / ~250 us buffer-full gaps on 1 MiB captures unless `--att-buffer-size` is raised. Use ATT qualitatively to confirm structural mechanics, never to fit 1-cycle constants. Drive cycle calibration from fixed-clock dispatch-windowed `rocprofv3` PMCs and `HW_REG_SHADER_CYCLES` repeat slopes. RGP supports RDNA3.5 counter collection on recent drivers, UMR can dump active wave state, and Infinity Fabric `DATA_BW` counters can expose MALL/CS traffic once mapped.
+- ATT/SQTT and PC sampling (both `host_trap` and `stochastic`) are working on gfx1151 on the local `~/rocm-systems/` stack (see `~/rocm-systems/thread_tracing_gfx1151_plan.md`, `~/rocm-systems/pc_sampling_gfx1151_plan_*.md`, and `profiler-tooling-issues.md`): ATT has 4-shader-cycle packet timestamp quantization and omits `s_delay_alu` (1 MiB captures no longer hit the earlier `790 KiB / ~250 us` buffer-full gap). Use ATT qualitatively to confirm structural mechanics, never to fit 1-cycle constants. Drive cycle calibration from fixed-clock dispatch-windowed `rocprofv3` PMCs and `HW_REG_SHADER_CYCLES` repeat slopes. RGP supports RDNA3.5 counter collection on recent drivers, UMR can dump active wave state, and Infinity Fabric `DATA_BW` counters can expose MALL/CS traffic once mapped.
 - These tools validate the model. They do not replace it. The model must represent the internal state that the counters only aggregate, and it must reproduce intermediate counters and traces, not just total runtime.
-- Measurement hygiene on this APU: rocprofv3 warns that `power_dpm_force_performance_level` is `auto` and asks for `profile_standard` (`amd-smi set --perf-level STABLE_STD`) for stable counters. For repeatable benchmark runs, prefer the fixed-clock wrapper `amd/tests/deterministic/gfx1151/gpu_clock.sh run -- <benchmark>`: it fixes SCLK at 1500 MHz, rejects targets above 1600 MHz, and restores automatic mode on exit. ATT traces the first dispatch of a kernel, which is cold, so trace a warm dispatch with `--kernel-iteration-range`. Long traces can contain context-switch save/restore packets (`SQ_WAVES_SAVED`/`SQ_WAVES_RESTORED`), and the Infinity Fabric clock drops when few requests are outstanding, so unloaded latency measurements do not represent loaded kernels. Prefer GPU cycle counters over wall time for short kernels.
+- Measurement hygiene on this APU: before running any GPU benchmark or profiler capture, verify that the GPU is completely idle (`/sys/class/drm/card0/device/gpu_busy_percent` `<= 2`, idle `/sys/class/drm/card0/device/pp_dpm_sclk` around `600 MHz` before locking clocks, and no concurrent ROCm/compute jobs on `/dev/kfd`). If any external workload is using the GPU, stop immediately and ask the user to confirm, because shared WGPs, 2 MiB GL2, 32 MiB MALL, and LPDDR5X bandwidth severely distort cycle slopes. rocprofv3 warns that `power_dpm_force_performance_level` is `auto` and asks for `profile_standard` (`amd-smi set --perf-level STABLE_STD`) for stable counters.
+- For repeatable benchmark runs, prefer the fixed-clock wrapper `amd/tests/deterministic/gfx1151/gpu_clock.sh run -- <benchmark>`: it fixes SCLK at 1500 MHz, rejects targets above 1600 MHz, and restores automatic mode on exit. ATT traces the first dispatch of a kernel, which is cold, so trace a warm dispatch with `--kernel-iteration-range`. Long traces can contain context-switch save/restore packets (`SQ_WAVES_SAVED`/`SQ_WAVES_RESTORED`), and the Infinity Fabric clock drops when few requests are outstanding, so unloaded latency measurements do not represent loaded kernels. Prefer GPU cycle counters over wall time for short kernels.
 
 ### Known functional limitations
 

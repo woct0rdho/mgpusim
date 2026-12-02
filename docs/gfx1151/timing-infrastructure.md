@@ -10,7 +10,7 @@ The current platform is a scaffold outside the validated WMMA path: its caches, 
 
 This document replaces an earlier design that wrapped every timing knob in a nested `cu.TimingSpec` profile. That refactor was dropped in favor of the upstream Akita v5 layout: one flat, serializable `cu.Spec` per compute unit and per-architecture geometry in `amd/arch`.
 
-## Calibration Boundary
+## Calibration boundary
 
 The implemented mechanisms are causal and documented by the ISA:
 - wave32 launch and EXEC masking
@@ -33,13 +33,13 @@ The current MI300X preset is calibrated to CDNA3, not to RDNA 3.5. Do not port i
 - Its MALL size and bank latency, per-XCD L2 model, HBM3 timings, and fixed clock are CDNA3/MI300X values. gfx1151 has a 32 MB MALL at the coherent stations, a 2 MB L2, a 256-bit LPDDR5X-8000 memory system, and workload-dependent APU clocks.
 - Its MFMA/AGPR matrix pipeline, wave64 LDS phase groups, per-XCD dispatch throughput, and discrete-VRAM page-migration model have no direct gfx1151 equivalent.
 
-## Observability and Profiler Boundary
+## Observability and profiler boundary
 
 On the development machine, rocprofv3 exposes gfx1151 counters for stall reasons, instruction mix, occupancy, TCP/GL1/GL2/GCEA traffic, LDS conflicts, and coherence probes. ATT is trace-only on gfx1151 (no perfcounter streaming on Navi), but AMD documents it as strongest validated on gfx1151/1153 and it provides near-cycle-accurate instruction tracing, exact wave paths, and scheduling/stall timing. RGP supports counter collection on RDNA3.5 APUs on recent drivers. UMR can dump active wave state and registers. Infinity Fabric `DATA_BW` counters can expose MALL/coherent-station traffic, although their gfx1151 instance IDs are undocumented.
 
-These tools still do not expose the per-cycle scheduler candidate set, operand-collector and VGPR-bank conflicts, MSHR and queue occupancy, MALL set/way state, GCEA/SARB per-client arbitration, hidden structural hazards, or the full per-wave critical path. That is the part the model must supply. Counter descriptions also warn that several SQ stall counters are nondeterministic or emulated, some use quad-cycle units, `TCP_REQ_sum` is reported as zero in single-pass gfx1151 collection in ROCm Compute Profiler, and `max_mclk` may need an `amd-smi` correction. Counter parity therefore requires semantic care, not just matching names.
+These tools still do not expose the per-cycle scheduler candidate set, operand-collector and VGPR-bank conflicts, MSHR and queue occupancy, MALL set/way state, GCEA/SARB per-client arbitration, hidden structural hazards, or the full per-wave critical path. That is the part the model must supply. Counter descriptions also warn that several SQ stall counters are nondeterministic or emulated, some use quad-cycle units, `TCP_REQ_sum` was reported as zero in single-pass gfx1151 collection in ROCm Compute Profiler (it now reports accurately across both CUs in the local `rocprofv3` stack), and `max_mclk` may need an `amd-smi` correction. Counter parity therefore requires semantic care, not just matching names.
 
-## Configuration Model
+## Configuration model
 
 ### Flat CU specification
 
@@ -73,11 +73,13 @@ These tools still do not expose the per-cycle scheduler candidate set, operand-c
 
 The command processor observes the same geometry through the CU dispatcher view, so work-group residency uses the RDNA 3.5 rules instead of GCN3 defaults.
 
-The hardware target that the platform should converge to has, per AMD's GPU specifications and the RDNA 3.5 ISA: 32 KiB L0 vector per CU (two per WGP), 16 KiB L0 scalar per WGP, 32 KiB L0 instruction per WGP, 256 KiB GL1 per shader array (shared by 10 WGPs), 2 MiB GL2, and a 32 MiB MALL at the coherent stations, fed by a 256-bit LPDDR5X-8000 memory system. The current platform is not there yet: the register scoreboard, asynchronous WMMA/VALU pipe, `ScalarUnitCount = 1`, SOPK wait decoding, and provisional two-partition VMEM return queues are wired, while two-CU Branch/SMEM/VMEM ports, two 32 KiB per-CU L0V caches (currently a single 32 KiB/20-cycle WGP L1V placeholder), the two-partition 64-bank LDS, L0I prefetch, the 256 KiB GL1, the 32 MiB MALL, and LPDDR5X (currently an ideal 100-cycle DRAM) remain structural placeholders queued across the Phase 1 probes in `plan.md`.
+The hardware target that the platform should converge to has, per AMD's GPU specifications and the RDNA 3.5 ISA: 32 KiB L0 vector per CU (two per WGP), 16 KiB L0 scalar per WGP, 32 KiB L0 instruction per WGP, 256 KiB GL1 per shader array (shared by 10 WGPs), 2 MiB GL2, and a 32 MiB MALL at the coherent stations, fed by a 256-bit LPDDR5X-8000 memory system.
+
+The current platform is partway through Phase 1: the register scoreboard, asynchronous WMMA/VALU pipe, `ScalarUnitCount = 1`, SOPK wait decoding, not-taken branch fallthrough, a 512 B (`4 x 128 B`) demand-fetch window, two per-CU VMEM ports (`WithL1VPartitions(2)`), and two 32 KiB per-CU L0V caches (`VMemResultLatency = 0` with post-L2 warm-MALL latency on `idealmemcontroller`) are wired, while `log2PageSize = 21` hugepages, L0V non-colliding `NumWays = 256` retention and `WithL1VBankLatency` calibration, cross-wave VMEM return-ordering scope, two-CU Branch/SALU/SMEM ports, the two-partition 64-bank LDS, L0I prefetch, the 256 KiB GL1, the 32 MiB MALL, and LPDDR5X remain queued across the Phase 1 probes in `plan.md`.
 
 The LDS bank layout needs particular care. The ISA describes 128 KiB per WGP as 64 banks of 512x32-bit two-port RAMs, split into two 32-bank sets that each serve a pair of SIMD32s. ROCm Compute Profiler's gfx1151 SoC file reports 32 banks per CU, which matches one partition. A model that flattens this to a single 32-bank array will mispredict conflict and capacity behavior.
 
-## Implemented Mechanisms
+## Implemented mechanisms
 
 ### Wave32 execution
 
@@ -109,7 +111,7 @@ WMMA issues in one cycle into a four-entry per-SIMD FIFO ahead of a ~33-cycle ma
 
 The earlier 54%/114% high-wave error came from a shared four-entry vector-decoder FIFO that let one SIMD's WMMAs starve the other SIMDs' prologue instructions. Limiting the queue to one instruction per SIMD and issuing the wavefront that has waited longest fixed that structural error.
 
-VMEM staging is calibrated in `load-use-delay-probe.md`. SOPK `s_waitcnt_vmcnt`/`vscnt`/`lgkmcnt` waits, `s_waitcnt_depctr va_vdst(0)` (8-cycle drain), `SEG=GLOBAL` `LGKMCNT` exclusion, two per-CU VMEM ports, two 32 KiB `512`-MSHR L0V caches, 1-cycle VMEM instruction staging, a 512 B wave instruction window, and `VMemResultLatency = 0` with post-L2 memory latency are wired under the unified default `-gpu gfx1151` model. Load-use 9-cell and WMMA 54-cell gates pass. Ring=64 L0V residency, high-depth 8-wave MALL/DRAM bandwidth, and Studies 1-4 remain. Off-WGP calibration lives in `cache-hierarchy-bw-probe.md`.
+VMEM staging is calibrated in `load-use-delay-probe.md`. SOPK `s_waitcnt_vmcnt`/`vscnt`/`lgkmcnt` waits, `s_waitcnt_depctr va_vdst(0)` (8-cycle drain), `SEG=GLOBAL` `LGKMCNT` exclusion, two per-CU VMEM ports, two 32 KiB `512`-MSHR L0V caches, `log2PageSize = 21`, 1-cycle VMEM stage drain, a 512 B wave instruction window, not-taken branch fallthrough, and `VMemResultLatency = 0` with post-L2 memory latency are wired under the unified default `-gpu gfx1151` model. The 9-cell load-use, WMMA 54-cell, and Study 3 burst gates pass. Study 1 full-cycle accounting/GL1 spill, Study 2 independent `depctr` hiding, and Study 4 cache-policy isolation remain. Off-WGP GL1/GL2/MALL/DRAM calibration lives in `cache-hierarchy-bw-probe.md`.
 
 LDS fragment access is calibrated in `lds-fragment-probe.md`: the model must represent the two 32-bank 1R/1W partitions, CU versus WGP mode, wave32 16x16 fragment lane duplication (`0..15` == `16..31`), and row-pitch cliffs (`234 GB/s` versus `46 GB/s`), not bank conflicts alone.
 
@@ -143,7 +145,7 @@ golangci-lint run ./... --timeout=10m
 
 The full hardware-oracle matrices and the Phase 1 microkernel matrices are indexed in `plan.md`. Functional correctness and previously passed microkernel gates are strict regression gates: timing work must neither change bit-for-bit hardware comparisons nor regress an earlier calibrated probe. Timing changes also need counter-level validation: compare simulator issue counts, wait reasons, cache hit/miss, LDS conflicts, and queue stalls against rocprof/RGP/ATT measurements, not only kernel time. Keep clock/power state separate from the microarchitecture model.
 
-## Calibration Order
+## Calibration order
 
 Resume calibration only after the structural skeleton and counter parity are in place, one mechanism at a time:
 - Build the observability harness and counter-parity layer: rocprof PMCs, ATT traces, RGP captures, UMR wave dumps, clock/power telemetry, and fabric `DATA_BW` counters on the hardware side. Matching issue, wait, cache, LDS, and queue counters on the simulator side.

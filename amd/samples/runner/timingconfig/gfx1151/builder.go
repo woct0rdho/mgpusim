@@ -100,7 +100,7 @@ func MakeBuilder() Builder {
 		l2CacheSize:                    2 * mem.MB,
 		numMemoryBank:                  16,
 		log2CacheLineSize:              7,
-		log2PageSize:                   12,
+		log2PageSize:                   21,
 		log2MemoryBankInterleavingSize: 7,
 		memAddrOffset:                  0,
 		dramSize:                       4 * mem.GB,
@@ -467,6 +467,8 @@ func (b *Builder) buildSAs() {
 		WithL1VMSHREntries(512).
 		WithL1VMaxInFlight(512).
 		WithL1VROBBufferSize(1024).
+		WithL1VNumWays(256).
+		WithL1VBankLatency(39).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
@@ -533,7 +535,7 @@ func (b *Builder) buildDRAMControllers() {
 
 	spec := idealmemcontroller.DefaultSpec()
 	spec.Freq = b.freq
-	spec.Latency = 289
+	spec.Latency = 274
 	spec.NumReqPerCycle = 16
 
 	for i := 0; i < b.numMemoryBank; i++ {

@@ -38,7 +38,7 @@ The computational workload uses the same controls as the load/WMMA probe:
 - `launches`: repeated launches recorded in one snapshot buffer
 - `summary-only`: suppress per-wave rows and print only occupancy, drift, and aggregate summaries
 
-## Current Progress
+## Current progress
 
 - Hardware and the functional emulator verify computational output, snapshot metadata, wave roles, and entry/mid/exit placement stability.
 - The hardware matrix covers workgroup sizes 256, 512, and 1024 in both WGP and CU mode, with count-based and sparse-mask load waves.
@@ -104,7 +104,7 @@ The simulated IDs are deterministic model values, not physical hardware placemen
 - `HW_ID2` reports queue/pipeline identity. No queue model exists, so it stays zero.
 - Functional runs validate output, metadata, roles, and ID stability, not equality with hardware IDs.
 
-## Correctness Test
+## Correctness test
 
 Build both hardware probes:
 
@@ -145,7 +145,7 @@ go run ./amd/tests/deterministic/gfx1151/placement_probe \
 
 Use `--summary-only` or `-dump-placement` for occupancy and drift comparisons without thousands of per-wave rows. At minimum, placement-related changes should rerun all three modes, count-based and sparse-mask cases, and the 256/512/1024-thread matrix in both execution modes.
 
-## Timing Questions
+## Timing questions
 
 The measured placement answers the original questions:
 - Workgroup waves map to SIMDs in the order `0, 2, 1, 3` in WGP mode. CU mode uses the SIMD 0/2 half of that order for one workgroup.
@@ -153,7 +153,7 @@ The measured placement answers the original questions:
 - Low-occupancy launches rotate placement. High-occupancy launches are stable.
 - The synthetic `>4` active-load-wave threshold is not explained by same-SIMD pairing alone. Placement changes with waves per SIMD, but the load-only transition remains a separate VMEM mechanism.
 
-## Next Steps
+## Next steps
 
 - Use the completed 256/512/1024 and CU/WGP matrix as the placement regression for every dispatcher or allocation change.
 - Add queue/pipeline identity to the model before interpreting `HW_ID2`.

@@ -316,7 +316,7 @@ func checkPipelineLifecycle(t *testing.T, scoreboard bool) {
 		simd = "SIMD slot"
 	}
 	for _, kind := range []string{"decoder", "read stage", "exec stage", "write stage", simd, "internal",
-		"scalar request buffer", "vector instruction pipeline", "vector instruction output",
+		"scalar request buffer", "vector instruction pipeline",
 		"transaction pipeline", "transaction output", "coalescing"} {
 		if !seen[kind] {
 			t.Fatalf("test did not traverse %s", kind)

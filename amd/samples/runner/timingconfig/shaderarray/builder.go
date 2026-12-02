@@ -82,6 +82,7 @@ type Builder struct {
 	l1vMSHREntries            int
 	l1vMaxInFlight            int
 	l1vROBBufferSize          int
+	l1vNumWays                int
 	memPipelineBufferSize     int
 	maxCoalescingPenalty      int
 	registerScoreboard        bool
@@ -261,6 +262,14 @@ func (b Builder) WithL1VBankLatency(latency int) Builder {
 // CU partitions. gfx1151 uses two (SIMD 0/2 and SIMD 1/3).
 func (b Builder) WithL1VPartitions(n int) Builder {
 	b.l1vPartitions = n
+	return b
+}
+
+// WithL1VNumWays sets the L1V associativity per partition. A fully
+// associative L0V avoids the Akita directory's hashed set index, which
+// otherwise causes conflict misses on contiguous device buffers.
+func (b Builder) WithL1VNumWays(n int) Builder {
+	b.l1vNumWays = n
 	return b
 }
 
@@ -784,6 +793,9 @@ func (b *Builder) buildL1VCaches() {
 	spec.NumBanks = 4
 	spec.Log2BlockSize = b.log2CacheLineSize
 	spec.NumWays = 4
+	if b.l1vNumWays > 0 {
+		spec.NumWays = b.l1vNumWays
+	}
 	spec.NumMSHREntries = 128
 	if b.l1vMSHREntries > 0 {
 		spec.NumMSHREntries = b.l1vMSHREntries

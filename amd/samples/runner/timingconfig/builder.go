@@ -255,6 +255,9 @@ func (b *Builder) adjustConfigForGPUType() {
 	case "gfx1151":
 		b.numCUPerSA = gfx1151.NumCUPerShaderArray
 		b.numSAPerGPU = gfx1151.NumShaderArray
+		// ROCm/HIP backs device allocations with 2 MB pages; 4 KB pages
+		// inject cold page walks that the hardware does not pay.
+		b.log2PageSize = 21
 	case "mi300x":
 		b.numCUPerSA = mi300x.NumCUPerShaderArray
 		b.numSAPerGPU = mi300x.NumShaderArray

@@ -256,8 +256,12 @@ func (t *WavefrontStateTracker) waveBlockedByOtherClause(
 			continue
 		}
 
-		if exec.ActiveClauseLength > 0 &&
-			exec.ActiveClauseExeUnit == next.ExeUnit {
+		if exec.ActiveClauseLength > 0 {
+			return true
+		}
+
+		if exec.PendingClauseLength > 0 &&
+			exec.State == wavefront.WfReady && other.NextInst() != nil {
 			return true
 		}
 	}

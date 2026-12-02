@@ -208,7 +208,14 @@ func (a *IssueArbiter) findClauseWavefront(
 
 func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
 	exec := wf.execution()
-	return exec.PendingClauseLength > 0 || exec.ActiveClauseLength > 0
+	if exec.ActiveClauseLength > 0 {
+		return true
+	}
+
+	// A pending clause only locks issue once its owner can actually enter the
+	// clause. A wave waiting in s_waitcnt must not starve the other waves.
+	return exec.PendingClauseLength > 0 &&
+		exec.State == wavefront.WfReady && wf.NextInst() != nil
 }
 
 func (a *IssueArbiter) waveBlockedByDelayALU(wf *Wavefront) bool {
