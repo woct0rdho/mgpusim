@@ -103,7 +103,20 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 				state.OutstandingScalarMemAccess > 0 ||
 				state.OutstandingVectorMemAccess > 0 ||
 				state.WaitCntDepCtrDelay > 0 ||
+				wf.state().SleepUntil > now ||
+				state.GetregNotBefore > now ||
+				state.BlockFetchNotBefore > now ||
+				state.DepCtrVaSdstReady > now ||
+				state.DepCtrVaVccReady > now ||
+				state.DepCtrSaSdstReady > now ||
+				state.DepCtrVaSsrcReady > now ||
+				(s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+					state.SCCBranchNotBefore > now) ||
 				state.BranchRedirectNotBefore > now {
+				return true
+			}
+			if simd := state.SIMDID; simd >= 0 && simd < len(s.state().ScalarSwitchNotBefore) &&
+				s.state().ScalarSwitchNotBefore[simd] > now {
 				return true
 			}
 		}
@@ -158,7 +171,7 @@ func (s *SchedulerImpl) hasIssuableInst(wfPool *WavefrontPool) bool {
 		}
 
 		if inst.ExeUnit == insts.ExeUnitSpecial ||
-			s.getUnitToIssueTo(inst.ExeUnit).CanAcceptWave() {
+			s.getUnitToIssueTo(inst.ExeUnit, wf).CanAcceptWave() {
 			return true
 		}
 	}
@@ -344,7 +357,7 @@ func (s *SchedulerImpl) DoIssue() bool {
 			continue
 		}
 
-		unit := s.getUnitToIssueTo(inst.ExeUnit)
+		unit := s.getUnitToIssueTo(inst.ExeUnit, wf)
 		if decoder, ok := unit.(*DecodeUnit); ok {
 			if !decoder.CanAcceptWaveFor(wf) {
 				continue
@@ -377,14 +390,7 @@ func (s *SchedulerImpl) DoIssue() bool {
 			}
 		}
 
-		if s.sccToBranchCycles > 0 && isScalarALU(inst) {
-			wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
-				s.sccToBranchCycles, s.cu.CurrentTime())
-		}
-
-		if inst.ExeUnit == insts.ExeUnitVMem {
-			wf.state().VectorIssuedAt = s.cu.CurrentTime()
-		}
+		s.recordIssueBookkeeping(wf, inst)
 
 		s.cu.noteIssue(wf, inst)
 		unit.AcceptWave(wf)
@@ -393,6 +399,26 @@ func (s *SchedulerImpl) DoIssue() bool {
 		madeProgress = true
 	}
 	return madeProgress
+}
+
+func (s *SchedulerImpl) recordIssueBookkeeping(wf *Wavefront, inst *insts.Inst) {
+	if s.sccToBranchCycles > 0 && isScalarALU(inst) {
+		wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
+			s.sccToBranchCycles, s.cu.CurrentTime())
+	}
+	if inst.ExeUnit == insts.ExeUnitScalar {
+		simd := wf.execution().SIMDID
+		s.state().LastScalarWave[simd] = wf.handle
+		s.state().PendingScalarWave[simd] = 0
+	}
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		inst.InstName == "s_getreg_b32" {
+		wf.execution().GetregNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
+			getregDrainCycles, s.cu.CurrentTime())
+	}
+	if inst.ExeUnit == insts.ExeUnitVMem {
+		wf.state().VectorIssuedAt = s.cu.CurrentTime()
+	}
 }
 
 // reserveReadyCycle returns the scoreboard ready cycle and the s_delay_alu
@@ -435,10 +461,20 @@ func (s *SchedulerImpl) reserveReadyCycle(
 func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {
 	wf.issueNext()
 	s.state().Internal = append(s.state().Internal, s.cu.useWave(wf))
-	if inst := wf.Inst(); (s.cu.comp.Spec.IsCDNA3 || s.cu.comp.Spec.IsCDNA4) && inst.Opcode == 14 {
-		// CDNA3 S_SLEEP durations are approximate. Use the upper end of
-		// the specified 64-clock interval, starting at issue.
-		cycles := 64 * int(inst.SImm16.IntValue&127)
+	if inst := wf.Inst(); inst != nil && specialInstName(inst) == "s_sleep" {
+		units := int(inst.SImm16.IntValue & 127)
+		cycles := 0
+		if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+			if units > 0 {
+				// Study 1c/Study 2c: RDNA 3.5 s_sleep N wakes on the
+				// deterministic point 42 + 64*(N-1) cycles after issue.
+				cycles = 64*(units-1) + 42
+			}
+		} else if s.cu.comp.Spec.IsCDNA3 || s.cu.comp.Spec.IsCDNA4 {
+			// CDNA3/4 S_SLEEP durations are approximate. Use the upper end
+			// of the specified 64-clock interval, starting at issue.
+			cycles = 64 * units
+		}
 		if cycles != 0 {
 			wf.state().SleepUntil = s.cu.comp.Spec.Freq.NCyclesLater(cycles, s.cu.CurrentTime())
 			s.cu.comp.TickAt(wf.state().SleepUntil)
@@ -468,10 +504,12 @@ func (s *SchedulerImpl) resultLatency(inst *insts.Inst) uint64 {
 	return uint64(scoreboardLatency(inst, s.uniformVALUCycles))
 }
 
-func (s *SchedulerImpl) getUnitToIssueTo(u insts.ExeUnit) SubComponent {
+func (s *SchedulerImpl) getUnitToIssueTo(
+	u insts.ExeUnit, wf *Wavefront,
+) SubComponent {
 	switch u {
 	case insts.ExeUnitBranch:
-		return s.cu.BranchUnit
+		return s.cu.branchUnitForWave(wf)
 	case insts.ExeUnitLDS:
 		return s.cu.LDSDecoder
 	case insts.ExeUnitVALU:
@@ -526,6 +564,10 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 				s.cu.UpdatePCAndSetReady(executing)
 				instProgress, instCompleted = true, true
 			}
+		case "s_wakeup":
+			s.evalSWakeup(executing)
+			s.cu.UpdatePCAndSetReady(executing)
+			instProgress, instCompleted = true, true
 		case "s_waitcnt_depctr":
 			instProgress, instCompleted = s.evalSWaitCntDepCtr(executing)
 		case "s_clause":
@@ -534,6 +576,8 @@ func (s *SchedulerImpl) EvaluateInternalInst() bool {
 			instProgress, instCompleted = s.evalSDelayALU(executing)
 		case "s_setprio":
 			instProgress, instCompleted = s.evalSSetPrio(executing)
+		case "s_set_inst_prefetch_distance":
+			instProgress, instCompleted = s.evalSPrefetchDistance(executing)
 		case "buffer_gl0_inv":
 			instProgress, instCompleted = s.evalBufferGL0Inv(executing)
 		default:
@@ -655,6 +699,18 @@ func (s *SchedulerImpl) resetRegisterValue(wf *Wavefront) {
 		data := make([]byte, co.WFSgprCount*4)
 		offset := uint64(wf.execution().SRegOffset)
 		copy(sRegStorage[offset:], data)
+	}
+}
+
+// evalSWakeup wakes every sleeping wave in the issuing wave's work-group.
+func (s *SchedulerImpl) evalSWakeup(wf *Wavefront) {
+	now := s.cu.CurrentTime()
+	for _, w := range wf.group().waves() {
+		if w.state().SleepUntil == 0 {
+			continue
+		}
+		w.state().SleepUntil = 0
+		s.cu.comp.TickAt(s.cu.comp.Spec.Freq.NCyclesLater(1, now))
 	}
 }
 

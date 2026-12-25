@@ -289,6 +289,12 @@ type Spec struct {
 	// bound (InstPrefetchPortName) exactly when this is positive. Zero
 	// prefetches nothing.
 	InstPrefetchLines int `json:"inst_prefetch_lines"`
+	// InstCacheMissCycles is the per-line refill spacing of the per-CU L0I tag
+	// check on instruction fetches. Zero uses immediate demand fetches.
+	InstCacheMissCycles int `json:"inst_cache_miss_cycles"`
+	// PrevInstLines is how many dropped instruction-buffer lines stay
+	// available for a backward branch target. Zero keeps the 3-line default.
+	PrevInstLines int `json:"prev_inst_lines"`
 }
 
 // SampledCompletion is a pending wave completion, ordered by At in State.
@@ -321,6 +327,12 @@ type State struct {
 	Scheduler                 SchedulerState
 	Decoders                  []DecoderState
 	Branch, LDS               StageState
+	// BranchUnits holds per-SIMD branch pipelines beyond the legacy Branch
+	// slot (index 0 uses Branch).
+	BranchUnits []StageState
+	// InstCacheTags is the per-wave L0I tag lookup state (direct-mapped
+	// 256 sets per wave, keyed by slot and set).
+	InstCacheTags map[uint64]uint64
 	// BranchTaken records whether the branch in the write stage changed the PC.
 	BranchTaken bool
 	BankedLDS   BankedLDSState

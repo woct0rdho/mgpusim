@@ -208,7 +208,8 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 			u.runSCBRANCHEXECNZ(state)
 			return
 		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu",
-			"s_set_inst_prefetch_distance":
+			"s_set_inst_prefetch_distance", "s_sleep", "s_wakeup", "s_code_end",
+			"s_waitcnt_depctr":
 			return
 		}
 	}
@@ -230,9 +231,15 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 		u.runSCBRANCHEXECZ(state)
 	case 9: // S_CBRANCH_EXECNZ
 		u.runSCBRANCHEXECNZ(state)
+	case 3: // S_SLEEP
+	// Do nothing; timing handles the sleep duration.
 	case 12: // S_WAITCNT
 	// Do nothing
 	case 15: // S_SETPRIO
+	// Do nothing for functional emulation.
+	case 31: // S_CODE_END
+	// Do nothing for functional emulation.
+	case 52: // S_WAKEUP
 	// Do nothing for functional emulation.
 	case 54: // S_SENDMSG on RDNA3.5
 	// Do nothing for functional emulation.

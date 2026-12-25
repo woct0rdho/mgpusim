@@ -177,7 +177,7 @@ All hardware numbers below use an idle GPU, a fixed 1500 MHz SCLK, and one proce
 
 The hardware cycles/load column is the `rocprofv3` `SQ_WAVE_CYCLES` slope (`M(1024)-M(256)` per 768 loads), matching the model's full loop period. The earlier in-body `clock64` timer omitted the `~52`-cycle/group timer/loop overhead. The model reproduces the 32 KiB per-CU residency boundary with `0` steady-state L0V misses on `0x01`/`0x05` (`ring=16/64`), matches the `71`-cycle wait slope within `0.5%`, and spills on `0x03 ring=64` (`6144` misses, slope `176` vs `161` on `0x05`).
 
-The remaining full-loop difference in Study 1 (`161` model vs `183` HW `SQ_WAVE_CYCLES`, `-12%` - model *faster* than hardware) is primarily unmodeled `s_getreg_b32 SHADER_CYCLES` latency (`4` reads/iter, ~`8` cycles each, which also produces the `8.0`-cycle hardware timer floor vs `0.0` model floor in Study 2) plus outer-loop branch redirect overhead. By contrast, Study 2 `ring=64`'s `+8.5%` excess (`546` model slower than `503` HW) comes from the legacy 3-cycle GCN3 `ScalarUnit` wave occupancy (`75` cycles for `25` scalar ops/iter) and `s_delay_alu` counted as 1 cycle (`6`/iter). Pipelining the RDNA 3.5 scalar/branch units, zero-cycle `s_delay_alu`, and measured `s_getreg_b32` latency is deferred to `issue-scale-probe.md`, and exact GL1/GL2 spill latency to `cache-hierarchy-bw-probe.md`.
+The remaining full-loop difference in Study 1 (`161` model vs `183` HW `SQ_WAVE_CYCLES`, `-12%` - model faster than hardware) is primarily unmodeled `s_getreg_b32 SHADER_CYCLES` latency (`4` reads/iter, ~`8` cycles each, which also produces the `8.0`-cycle hardware timer floor vs `0.0` model floor in Study 2) plus outer-loop branch redirect overhead. By contrast, Study 2 `ring=64`'s `+8.5%` excess (`546` model slower than `503` HW) comes from the legacy 3-cycle GCN3 `ScalarUnit` wave occupancy (`75` cycles for `25` scalar ops/iter) and `s_delay_alu` counted as 1 cycle (`6`/iter). Pipelining the RDNA 3.5 scalar/branch units, zero-cycle `s_delay_alu`, and measured `s_getreg_b32` latency is deferred to `issue-scale-probe.md`, and exact GL1/GL2 spill latency to `cache-hierarchy-bw-probe.md`.
 
 ### Study 2: dependent/independent filler hiding
 
@@ -234,9 +234,9 @@ Using `Cycles(f_sclk) = C_sclk + T_ns * f_sclk`, steady-state L0V hits are 100% 
 
 ## Remaining Limits
 
-- `ScalarUnit` remains the legacy 3-cycle wave occupancy, `s_delay_alu` costs one cycle, and `s_getreg_b32` does not yet carry its hardware read latency. Study 1 full-loop total (`161` model vs `183` HW PMC, `-12%`) and Study 2 `ring=64` total (`546` vs `503`, `+8.5%`) retain these scalar/front-end residuals. Pipelining SALU/branch, zero-cycle `s_delay_alu`, and `s_getreg_b32` latency belong in `issue-scale-probe.md` Study 1, revalidated against both the 54-cell WMMA gate and `load-use-delay-probe`.
+- The original load-use calibration used the legacy 3-cycle `ScalarUnit` and one-cycle `s_delay_alu`. `issue-scale-probe.md` replaced them with one-cycle scalar/branch issue (`SCCToBranchCycles = 12`, `saluResultLatency = 2`, non-stalling one-cycle `s_delay_alu`) and preserved the WMMA 54-cell gate, but the unified model now under-predicts this probe's baseline (`0x01 loads=1` model `485` vs hardware `533`) and Study 2 `ring=64` (`432` vs `503`) because the legacy scalar unit had compensated for unmodeled cross-unit SALU/VALU/branch occupancy and timer-read cost. This is tracked as proposal A in `issue-scale-probe.md` and needs an explicit mixed-unit dependency probe before retuning `compare_load_use.py`.
 - Exact `0x03 ring=64` GL1/GL2 spill latency and multi-clock-domain (`SCLK`/`FCLK`/`UCLK`) modeling remain in `cache-hierarchy-bw-probe.md`.
-- `compare_load_use.py` and `compare_pmc.py` live in `~/tmp/mgpusim` and both exit 0 on the current artifacts. `compare_load_use.py` prints the documented ring=64 Study 2 scalar residual rather than hiding it.
+- `compare_pmc.py` exits 0 on the 54-cell WMMA artifacts. `compare_load_use.py` currently reports the unified-model regression described above (`issue-scale-probe.md` proposal A).
 
 ## Correctness test
 

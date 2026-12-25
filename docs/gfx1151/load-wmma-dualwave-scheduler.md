@@ -12,7 +12,7 @@ It isolates:
 - workgroup and WGP residency effects
 - `s_waitcnt`, clauses, instruction prefetch directives, and priority behavior emitted around the loop
 
-## Scope and Prerequisites
+## Scope and prerequisites
 
 Isolated building blocks are calibrated before entering this probe (see `plan.md`): register-only WMMA/VALU/VOPD in `wmma-dualwave-scheduler.md`, single-WGP VMEM request/return and shared completion queues in `load-use-delay-probe.md`, two-CU scalar/branch/clause/priority/sleep-wakeup/L0I behavior in `issue-scale-probe.md`, and two-partition LDS bank conflicts, WMMA fragment lane duplication/pitch, and `s_barrier` cost in `lds-fragment-probe.md`.
 
@@ -42,7 +42,7 @@ With those components fixed, this probe owns combined VMEM + LDS + WMMA overlap 
 
 Explicit masks also encode each load wave's compact input rank so arbitrary wave selections read disjoint input regions.
 
-## Current Progress
+## Current progress
 
 - Hardware and simulator harnesses verify deterministic output for load and WMMA roles.
 - `s_set_inst_prefetch_distance` is decoded and treated as a functional no-op rather than a conditional branch.
@@ -56,7 +56,7 @@ Explicit masks also encode each load wave's compact input rank so arbitrary wave
 
 Hardware profiling has also identified a workload regime where increasing active load waves beyond four extends wave lifetime disproportionately to the increase in instruction and memory traffic. Keep the detailed counter and ATT caveats in the profiler note rather than treating every profiler field as ground truth.
 
-## Correctness Test
+## Correctness test
 
 Build the hardware probe:
 
@@ -87,7 +87,7 @@ At minimum, changes to scheduling, VMEM, WMMA, launch handling, or wait instruct
 - `load-wave-count` values `0`, `1`, `7`, and `8`
 - sparse masks such as `0x55` and `0xaa`
 
-## Timing Questions
+## Timing questions
 
 Once its four prerequisite probes pass their gates, this probe must answer:
 - How many load waves overlap WMMA effectively within one WGP in both register-WMMA and LDS-staged-WMMA loops?
@@ -96,7 +96,7 @@ Once its four prerequisite probes pass their gates, this probe must answer:
 - How much of the register-WMMA (`~54 TFLOPS`) to LDS-staged (`~40 TFLOPS`) gap comes from VMEM-to-VGPR-to-LDS staging instructions, `s_barrier` skew, and LDS fragment port contention?
 - Do static wave de-phasing, `s_clause` lengths, `s_setprio` brackets, and `s_sleep`/`s_wakeup` shift simulator throughput and wait counters (`SQ_WAIT_CNT_VMVS`, `SQ_WAIT_CNT_LGKM`, `SQ_WAIT_BARRIER`, `SQ_WAIT_INST_ANY`) in the same direction and magnitude as hardware?
 
-## Next Steps
+## Next steps
 
 - Re-verify zero regressions on `placement_probe`, `wmma_dualwave_scheduler`, `load_use_delay_probe`, `issue_scale_probe`, and `lds_fragment_probe` before and after any overlap fix.
 - Run PMC and throughput sweeps sequentially on a verified-idle GPU at `--target 2500` (matching the real sustained `SCLK : FCLK : UCLK` compute-to-memory overlap balance. Record `amd-smi metric --clock`), and use `--target 1500` for ATT captures to avoid SQTT token-FIFO stalls. Model explicit `SCLK` (`2.5 GHz`) vs off-SCLK (`MALL`/`LPDDR5X` real `ns`) domains in `gfx1151/builder.go` using the two-point 1500/2500 MHz decomposition recorded in `load-use-delay-probe.md` so `1500 MHz` and `2500 MHz` predictions come from the same physical latencies without refitting.

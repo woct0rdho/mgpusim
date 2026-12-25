@@ -18,6 +18,12 @@ type HWIDState interface {
 	HardwareID2() uint32
 }
 
+// ShaderCycleState is implemented by execution state that can report the
+// free-running 20-bit SHADER_CYCLES counter.
+type ShaderCycleState interface {
+	ShaderCycles() uint32
+}
+
 // InstEmuState is the interface used by the emulator to track the instruction
 // execution status.
 //

@@ -21,6 +21,8 @@ const rdna35BranchRedirectCycles = 6
 type BranchUnit struct {
 	cu *ComputeUnit
 
+	index int
+
 	alu emu.ALU
 }
 
@@ -54,13 +56,38 @@ func (u *BranchUnit) AcceptWave(
 	u.state().Read = u.cu.useWave(wave)
 }
 
-// Run executes three pipeline stages that are controlled by the BranchUnit
+// Run executes three pipeline stages that are controlled by the BranchUnit.
+// RDNA 3.5 branches retire in one cycle, so a wave can issue its next
+// instruction on the following cycle, subject to the branch redirect bubble.
 func (u *BranchUnit) Run() bool {
+	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		return u.runFastRDNA35()
+	}
 	madeProgress := false
 	madeProgress = u.runWriteStage() || madeProgress
 	madeProgress = u.runExecStage() || madeProgress
 	madeProgress = u.runReadStage() || madeProgress
 	return madeProgress
+}
+
+func (u *BranchUnit) runFastRDNA35() bool {
+	if u.state().Read == 0 {
+		return false
+	}
+	wf := u.cu.wave(u.state().Read)
+	u.state().Read = 0
+	u.executeBranch(wf)
+	u.completeBranch(wf)
+	return true
+}
+
+func (u *BranchUnit) executeBranch(wf *Wavefront) {
+	operation := wf.emulation()
+	if inst := operation.Inst(); inst != nil && inst.InstName == "s_swappc_b64" {
+		operation.SetPC(operation.PC() + uint64(operation.Inst().ByteSize))
+	}
+	u.alu.Run(operation)
+	u.cu.comp.State.BranchTaken = operation.pcWritten
 }
 
 func (u *BranchUnit) runReadStage() bool {
@@ -83,16 +110,7 @@ func (u *BranchUnit) runExecStage() bool {
 	}
 
 	if u.state().Write == 0 {
-		// The ALU writes the PC only when the branch is taken, even if the
-		// target is the next instruction.
-		operation := u.cu.wave(u.state().Exec).emulation()
-		// S_SWAPPC saves the next PC before replacing it with the target.
-		if inst := operation.Inst(); inst != nil && inst.InstName == "s_swappc_b64" {
-			operation.SetPC(operation.PC() + uint64(operation.Inst().ByteSize))
-		}
-		u.alu.Run(operation)
-		u.cu.comp.State.BranchTaken = operation.pcWritten
-
+		u.executeBranch(u.cu.wave(u.state().Exec))
 		u.state().Write = u.state().Exec
 		u.state().Exec = 0
 		return true
@@ -106,6 +124,13 @@ func (u *BranchUnit) runWriteStage() bool {
 	}
 
 	wave := u.cu.wave(u.state().Write)
+	u.completeBranch(wave)
+	u.state().Write = 0
+	u.state().Idle = false
+	return true
+}
+
+func (u *BranchUnit) completeBranch(wave *Wavefront) {
 	u.cu.completeInstruction(wave, wave.InstID())
 
 	if !u.cu.comp.State.BranchTaken {
@@ -131,10 +156,6 @@ func (u *BranchUnit) runWriteStage() bool {
 		u.cu.redirectFetch(wave)
 		u.delayIndirectTarget(wave)
 	}
-
-	u.state().Write = 0
-	u.state().Idle = false
-	return true
 }
 
 // delayIndirectTarget holds the first block request of the fetch stream that
@@ -228,4 +249,12 @@ func (u *BranchUnit) setReadyAtNextPC(wave *Wavefront) {
 	u.cu.UpdatePCAndSetReady(wave)
 }
 
-func (u *BranchUnit) state() *StageState { return &u.cu.comp.State.Branch }
+func (u *BranchUnit) state() *StageState {
+	if u.index == 0 {
+		return &u.cu.comp.State.Branch
+	}
+	for len(u.cu.comp.State.BranchUnits) <= u.index {
+		u.cu.comp.State.BranchUnits = append(u.cu.comp.State.BranchUnits, StageState{})
+	}
+	return &u.cu.comp.State.BranchUnits[u.index]
+}

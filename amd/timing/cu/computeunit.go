@@ -41,6 +41,7 @@ type ComputeUnit struct {
 
 	Scheduler        Scheduler
 	BranchUnit       SubComponent
+	BranchUnits      []SubComponent
 	VectorMemDecoder SubComponent
 	VectorMemUnit    SubComponent
 	ScalarDecoder    SubComponent
@@ -80,6 +81,17 @@ func (cu *ComputeUnit) acePort() messaging.Port {
 	}
 
 	return cu.ToACE
+}
+
+func (cu *ComputeUnit) branchUnitForWave(wf *Wavefront) SubComponent {
+	if len(cu.BranchUnits) == 0 {
+		return cu.BranchUnit
+	}
+	simd := wf.execution().SIMDID
+	if simd < 0 || simd >= len(cu.BranchUnits) {
+		return cu.BranchUnits[0]
+	}
+	return cu.BranchUnits[simd]
 }
 
 func (cu *ComputeUnit) instMemPort() messaging.Port {
@@ -170,7 +182,12 @@ func (cu *ComputeUnit) Tick() bool {
 func (cu *ComputeUnit) runPipeline() bool {
 	madeProgress := false
 
-	madeProgress = cu.BranchUnit.Run() || madeProgress
+	for _, branchUnit := range cu.BranchUnits {
+		madeProgress = branchUnit.Run() || madeProgress
+	}
+	if len(cu.BranchUnits) == 0 {
+		madeProgress = cu.BranchUnit.Run() || madeProgress
+	}
 	for _, scalarUnit := range cu.ScalarUnits {
 		madeProgress = scalarUnit.Run() || madeProgress
 	}
@@ -935,9 +952,12 @@ func (cu *ComputeUnit) removeStaleInstBuffer(wf *Wavefront) {
 		return
 	}
 
-	const maxPrevInstLines = 3
+	maxPrevInstLines := 3
+	if cu.comp.Spec.PrevInstLines > 0 {
+		maxPrevInstLines = cu.comp.Spec.PrevInstLines
+	}
 	unit := cu.fetchUnitByteSize()
-	maxPrevBytes := maxPrevInstLines * unit
+	maxPrevBytes := uint64(maxPrevInstLines) * unit
 	for wf.PC() >= state.InstBufferStartPC+unit && uint64(len(state.InstBuffer)) >= unit {
 		if len(state.PrevInstBuffer) == 0 ||
 			state.PrevInstBufferStartPC+uint64(len(state.PrevInstBuffer)) != state.InstBufferStartPC {

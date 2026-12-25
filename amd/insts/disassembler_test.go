@@ -494,6 +494,22 @@ var _ = Describe("RDNA35 Disassembler", func() {
 		Expect(printer.Print(inst)).To(Equal("s_clause 1"))
 	})
 
+	It("should decode RDNA35 s_sleep, s_wakeup, and s_code_end", func() {
+		cases := []struct {
+			buf  []byte
+			name string
+		}{
+			{[]byte{0x01, 0x00, 0x83, 0xbf}, "s_sleep"},
+			{[]byte{0x00, 0x00, 0xb4, 0xbf}, "s_wakeup"},
+			{[]byte{0x00, 0x00, 0x9f, 0xbf}, "s_code_end"},
+		}
+		for _, tc := range cases {
+			inst, err := disassembler.Decode(tc.buf)
+			Expect(err).To(BeNil())
+			Expect(inst.InstName).To(Equal(tc.name))
+		}
+	})
+
 	It("should decode RDNA35 s_set_inst_prefetch_distance", func() {
 		buf := []byte{0x01, 0x00, 0x84, 0xbf}
 

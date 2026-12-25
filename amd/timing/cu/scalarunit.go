@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/scalaratomic"
@@ -86,14 +87,69 @@ func (u *ScalarUnit) endIssueSubtask(inst uint64) {
 	delete(u.state().Tasks, inst)
 }
 
-// Run executes three pipeline stages that are controlled by the ScalarUnit
+// Run executes three pipeline stages that are controlled by the ScalarUnit.
+// RDNA 3.5 scalar ALU instructions retire in one cycle, so a wave can issue its
+// next scalar instruction on the following cycle. Scalar memory instructions
+// keep the read-buffer admission path and release the wave when the memory
+// response returns.
 func (u *ScalarUnit) Run() bool {
 	madeProgress := false
 	madeProgress = u.sendRequest() || madeProgress
+	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		madeProgress = u.runFastRDNA35() || madeProgress
+		return madeProgress
+	}
 	madeProgress = u.runWriteStage() || madeProgress
 	madeProgress = u.runExecStage() || madeProgress
 	madeProgress = u.runReadStage() || madeProgress
 	return madeProgress
+}
+
+func (u *ScalarUnit) runFastRDNA35() bool {
+	state := &u.state().Stages
+	if state.Exec != 0 {
+		wf := u.cu.wave(state.Exec)
+		if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
+			return u.executeSMEMInst()
+		}
+		// A non-SMEM instruction cannot remain in Exec on this path.
+		u.finishScalarALU(wf)
+		state.Exec = 0
+		return true
+	}
+	if state.Read == 0 {
+		return false
+	}
+
+	wf := u.cu.wave(state.Read)
+	if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
+		// Scalar memory instructions take one issue cycle before their
+		// address translation and cache pipeline starts.
+		state.Exec = state.Read
+		state.Read = 0
+		return true
+	}
+
+	u.finishScalarALU(wf)
+	state.Read = 0
+	return true
+}
+
+func (u *ScalarUnit) finishScalarALU(wf *Wavefront) {
+	operation := wf.emulation()
+	inst := operation.Inst()
+	if inst.FormatType == insts.SOP1 && inst.Opcode == 28 && isCDNAALU(u.alu.ArchName()) {
+		// The CDNA3 ALU expects the next PC for S_GETPC_B64, as in
+		// functional execution. Timing retires the current PC later.
+		pc := operation.PC()
+		operation.SetPC(pc + uint64(inst.ByteSize))
+		u.alu.Run(operation)
+		operation.SetPC(pc)
+	} else {
+		u.alu.Run(operation)
+	}
+	u.cu.completeInstruction(wf, wf.InstID())
+	u.cu.UpdatePCAndSetReady(wf)
 }
 
 func (u *ScalarUnit) runReadStage() bool {

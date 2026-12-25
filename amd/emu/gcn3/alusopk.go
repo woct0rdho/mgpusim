@@ -71,6 +71,11 @@ func (u *ALU) runSGETREGB32(state emu.InstEmuState) {
 			value = hw.HardwareID2()
 		}
 	}
+	if regID == 29 {
+		if sc, ok := state.(emu.ShaderCycleState); ok {
+			value = sc.ShaderCycles()
+		}
+	}
 
 	value >>= offset
 	if size < 32 {

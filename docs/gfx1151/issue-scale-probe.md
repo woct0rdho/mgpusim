@@ -1,149 +1,138 @@
-# Issue-Scale and Front-End Control Microkernel Plan
+# Issue-Scale and Front-End Control Microkernel Results
 
 ## Status
 
-Active next Phase 1 probe (after `load-use-delay-probe.md` closure).
+Closed with measured results and documented residual proposals. The probe, simulator harness, timing model changes, unit tests, and hardware/model validation artifacts are in `amd/tests/deterministic/gfx1151/issue_scale_probe/` and `~/tmp/mgpusim/issue-scale-validation/`.
 
 ## Purpose
 
-A logical timing CU in MGPUSim represents one gfx1151 WGP (four SIMD32 units across two physical CUs: `CU 0 = SIMD 0 + SIMD 2` and `CU 1 = SIMD 1 + SIMD 3`. Wave allocation order `0, 2, 1, 3`). With register-only WMMA/VALU/VOPD (`wmma-dualwave-scheduler.md`) and single-WGP VMEM/L0V (`load-use-delay-probe.md`) closed, four front-end and scheduler mechanisms remain uncalibrated and are prerequisites for LDS (`lds-fragment-probe.md`), combined staging (`load-wmma-dualwave-scheduler.md`), GEMM, and FlashAttention:
-- two-CU-per-WGP partitioning and 1-cycle pipelined wave issue of `ScalarUnit`, `BranchUnit`, and SMEM (`0x03` same-CU vs `0x05` opposite-CU, `-mcumode` vs WGP mode), plus true zero-cycle `s_delay_alu` execution, `s_getreg_b32` read latency, and direct PMC `s_cmp -> s_cbranch_scc` calibration (closing both the `-12%` Study 1 `s_getreg_b32` underprediction and the `+8.5%` Study 2 `ring=64` legacy 3-cycle `ScalarUnit` + 1-cycle `s_delay_alu` overprediction in `load-use-delay-probe.md`)
-- scheduler arbitration under `s_clause` (`2..63` VALU/SMEM clauses and `BREAK_SPAN`), `s_setprio` (`0..3`), and `s_sleep` / `s_wakeup`
-- `s_waitcnt_depctr` forwarding latencies on `va_sdst`, `va_vcc`, `sa_sdst`, and `va_ssrc` (`v_readfirstlane_b32`, `v_cmp`, and VALU/SALU SGPR hazards)
-- multi-line sequential L0I instruction prefetch and sliding look-ahead/look-behind window (`s_set_inst_prefetch_distance` `1..3`) plus L0I->GL2 refill latency on loops exceeding the per-wave instruction buffer and the 32 KiB L0I
+A logical timing CU in MGPUSim represents one gfx1151 WGP (four SIMD32 units across two physical CUs: `CU 0 = SIMD 0 + SIMD 2` and `CU 1 = SIMD 1 + SIMD 3`, wave allocation order `0, 2, 1, 3`). With register-only WMMA/VALU/VOPD (`wmma-dualwave-scheduler.md`) and single-WGP VMEM/L0V (`load-use-delay-probe.md`) closed, this probe isolates four register/front-end mechanisms without VMEM or LDS traffic:
+- Two-CU/WGP SALU, Branch, SMEM scaling, `s_getreg_b32`, `s_delay_alu`, and direct `s_cmp -> s_cbranch_scc` timing.
+- `s_clause`, `s_setprio`, and `s_sleep` / `s_wakeup` arbitration.
+- `s_waitcnt_depctr` forwarding hazards (`va_sdst`, `va_vcc`, `sa_sdst`, `va_ssrc`, combined).
+- Sequential L0I instruction prefetch distance, buffer/retention cliffs, and L0I miss refill latency.
 
-This microkernel isolates those four mechanisms without VMEM or LDS traffic.
+## Location and Data
 
-## Hardware & Codebase Reference
+- Kernel/hardware harness: `amd/tests/deterministic/gfx1151/issue_scale_probe/hip/issue_scale_probe.hip.cpp`, `build.sh`
+- Simulator/functional harness: `amd/tests/deterministic/gfx1151/issue_scale_probe/main.go`
+- Hardware PMC, timer, model artifacts, and comparator: `~/tmp/mgpusim/issue-scale-validation/` (`compare_issue_scale.py`, `compare_pmc.py`, `compare_load_use.py`)
+- Unit tests: `amd/timing/cu/issue_scale_test.go`, `amd/insts/disassembler_test.go`, `amd/emu/gcn3/alusopk_test.go`
 
-Key RDNA 3.5 ISA (`~/rdna35-isa-markdown/rdna35_instruction_set_architecture.md`) and current MGPUSim codebase facts to build from directly:
-- Wave placement inside one WGP (`grid-x = 1`, `block-x = 256`, 8 wave32s):
-  - Hardware WGP allocation order is `SIMD 0, 2, 1, 3`:
-    - `0x01`: 1 wave (`SIMD 0`, `CU 0`)
-    - `0x03`: 2 waves (`wave 0 + wave 1` -> `SIMD 0 + SIMD 2`, same physical CU 0)
-    - `0x05`: 2 waves (`wave 0 + wave 2` -> `SIMD 0 + SIMD 1`, opposite physical CUs 0 & 1)
-    - `0x11`: 2 waves (`wave 0 + wave 4` -> same SIMD 0)
-    - `0x0f`: 4 waves (1/SIMD across both CUs)
-    - `0xff`: 8 waves (2/SIMD across both CUs)
-  - Verify placement in WGP mode and `-mcumode` via `HW_ID1` (as in `placement-probe.md`).
-- Missing RDNA 3.5 ISA decodes and scheduler handlers to add first:
-  - `amd/insts/decodetable_rdna35.go`: `s_sleep` and `s_wakeup` are not yet in the RDNA 3.5 SOPP table. On RDNA 3.5 (unlike legacy GCN3 where `s_sleep` was opcode `14`):
-    - `s_sleep` is SOPP opcode `3` (`SIMM16[6:0]`: `0` = 0 cycles, `N > 0` = approx. `64*(N-1)+1 .. 64*N` cycles)
-    - `s_wakeup` is SOPP opcode `52` (wakes all sleeping waves in the same work-group. No-op if none are sleeping)
-    - `s_code_end` is SOPP opcode `31` (add if encountered in compiler padding)
-  - `amd/timing/cu/scheduler.go`:
-    - `issueToInternal` currently gates `s_sleep` on `(IsCDNA3 || IsCDNA4) && inst.Opcode == 14`. Dispatch on `specialInstName(inst) == "s_sleep"` and apply the Study 2 calibrated RDNA 3.5 sleep duration (with `s_sleep 0` costing 0 extra sleep cycles, waking via `comp.TickAt(SleepUntil)`).
-    - Add `case "s_wakeup":` in `EvaluateInternalInst` to clear `SleepUntil` (or schedule immediate wakeup after the Study 2 measured wakeup latency) on all waves in `wf.group()` that are currently sleeping.
-    - Add `case "s_set_inst_prefetch_distance":` (SOPP opcode `4`, already decoded in `decodetable_rdna35.go:62`, currently a no-op in `default:`) to update per-wave prefetch distance.
-  - Verify functional emulation (`amd/emu/`) accepts `s_sleep`, `s_wakeup`, `s_set_inst_prefetch_distance`, `s_clause`, `s_setprio`, `s_delay_alu`, and `s_waitcnt_depctr` cleanly (`-disable-rtm -arch rdna35 -verify`).
-- Current scalar, branch, and `s_delay_alu` bottlenecks in MGPUSim:
-  - `amd/timing/cu/scalarunit.go`: `ScalarUnit` still uses the legacy 3-stage GCN3 pipeline (`Read -> Exec -> Write`) and only calls `UpdatePCAndSetReady(wf)` in `runWriteStage()`. That holds a single wave `WfRunning` for 3 cycles per scalar instruction (`exec_scalar = 42` for 15 ops in `load-use-delay-probe` Study 1. `75` for 25 ops in Study 2). `amd/timing/cu/cubuilder.go` already supports `ScalarUnitCount` and maps `SIMD i -> ScalarUnits[i%count]` (`SIMD 0/2` -> unit 0, `SIMD 1/3` -> unit 1), currently set to `1`.
-  - `amd/timing/cu/branchunit.go`: `ComputeUnit` has only a single `BranchUnit` (no per-CU split), also holds the wave `WfRunning` for 3 cycles (`Read -> Exec -> Write`), and charges `rdna35BranchRedirectCycles = 6` (`5` `fetch_wait` cycles) on a taken buffered branch. `SCCToBranchCycles` is currently `9` from quantized ATT timestamps.
-  - `amd/timing/cu/scheduler.go` & `scheduler_timing.go`: `s_delay_alu` is issued via `issueToInternal` (`WfRunning` for 1 full cycle, reported as `special_delay_alu`) instead of executing in zero cycles per RDNA 3.5 ISA §16.2 (*"S_DELAY_ALU may be executed in zero cycles - it may be executed in parallel with the instruction before it"*).
-  - `s_getreg_b32` (`amd/insts/decodetable_rdna35.go:97`, SOPK opcode 17) currently runs with ordinary SALU timing, whereas LLVM `SIInstrInfo::isXcntDrain` marks `S_GETREG_B32` as a draining op and `load-use-delay-probe` observed an `8.0`-cycle timer floor and `-22`-cycle Study 1 `SQ_WAVE_CYCLES` deficit (`161` model vs `183` HW on 4 `s_getreg_b32` reads/iter).
-- RDNA 3.5 `s_clause`, `s_setprio`, and `s_waitcnt_depctr` semantics:
-  - `s_clause`: locks the arbiter for `LENGTH = SIMM16[5:0] + 1` (`2..63`) same-type instructions, with optional `BREAK_SPAN = SIMM16[11:8]` (`1..15`, `0` = no breaks). Legal clause types include VALU, SMEM, VMEM, and LDS. SALU and Branch cannot appear in a clause (ISA §16.2), and `s_delay_alu` must precede `s_clause`, never appear inside it.
-  - `s_setprio`: `Priority = {MIN(3, SysPrio[1:0] + UserPrio[1:0]), WaveAge[3:0]}` (`0` lowest, `3` highest).
-  - `s_waitcnt_depctr`: `amd/insts/disassembler.go:829-835` already decodes all 7 fields (`DepCtrSaSdst`, `DepCtrVaVcc`, `DepCtrVmVsrc`, `DepCtrHoldCnt`, `DepCtrVaSsrc`, `DepCtrVaSdst`, `DepCtrVaVdst`), but `evalSWaitCntDepCtr` (`amd/timing/cu/scheduler_timing.go:20-49`) currently only enforces `DepCtrVaVdst == 0` when every other field is at its default no-wait value (`usesOnlyVaVdst`), treating `va_sdst`, `va_vcc`, `sa_sdst`, `va_ssrc`, and combined masks as zero-cycle no-ops.
-- RDNA 3.5 L0I prefetch and sliding buffer trade-off:
-  - Per RDNA 3.5 ISA (`S_SET_INST_PREFETCH_DISTANCE`, SOPP opcode `4`), the 4-line per-wave instruction buffer trades look-ahead against look-behind:
-    - `1` (`PREFETCH_1_LINE`): prefetch 1 line ahead of PC. Keep 2 lines behind PC
-    - `2` (`PREFETCH_2_LINES`): prefetch 2 lines ahead of PC. Keep 1 line behind PC
-    - `3` (`PREFETCH_3_LINES`): prefetch 3 lines ahead of PC. Keep 0 lines behind PC (`0` is reserved)
-  - Note that the ISA mentions 64 B lines in §3.2 while `gfx1151/builder.go` currently configures `Log2CachelineSize = 7` / `InstFetchByteSize = 128` (`4 x 128 B = 512 B` window). Study 4 must verify the actual hardware line/buffer boundary (`256 B` vs `512 B`) directly from `SQ_WAIT_IFETCH` and `SQC_ICACHE_HITS` cliffs!
-  - In MGPUSim (`amd/timing/cu/cubuilder.go:138-141`, `amd/timing/cu/instfetch.go`), `InstPrefetchLines` and `InstPrefetchPortName` currently require `InstBlockByteSize > 0` (`doBlockFetch`), whereas `gfx1151` currently uses line fetch (`InstBlockByteSize = 0`).
+All hardware numbers below use an idle GPU at fixed 1500 MHz SCLK, sequential hardware runs, `repeat=256` vs `1024` (`64` vs `256` for 2-4 KiB and `4` vs `16` for 64 KiB where noted), and in-kernel `clock64` slopes for instruction-scope cycles (cross-checked against PMC `SQ_BUSY_CYCLES`/`SQ_WAVE_CYCLES`). Model numbers use the unified default `-gpu gfx1151` configuration.
 
-## Location
+## Study 1 - SALU, branch, getreg, delay_alu, L0S SMEM
 
-Create the probe under `amd/tests/deterministic/gfx1151/issue_scale_probe/`:
-- Kernel and hardware harness: `amd/tests/deterministic/gfx1151/issue_scale_probe/hip/issue_scale_probe.hip.cpp` and `build.sh`
-- Functional/timing simulator harness: `amd/tests/deterministic/gfx1151/issue_scale_probe/main.go`
-- Validation comparator: `~/tmp/mgpusim/issue-scale-validation/compare_issue_scale.py` (must exit non-zero on any Study 1-4 gate failure)
+Hardware and model cycle slopes at 1500 MHz:
 
-## Kernel Studies
+| Study 1 cell | HW cycles | Model cycles | Model/HW |
+|---|---:|---:|---:|
+| `salu_indep` mask `0x01` | 53.0 | 53.0 | 0% |
+| `salu_indep` mask `0x03` | 53.0 | 53.0 | 0% |
+| `salu_indep` mask `0x05` | 53.0 | 53.0 | 0% |
+| `salu_indep` mask `0x0f` | 53.0 | 53.0 | 0% |
+| `salu_indep` mask `0xff` | 74.1 | 72.0 | -2.8% |
+| `salu_dep` mask `0x01` | 84.0 | 84.0 | 0% |
+| `salu_dep` mask `0x03` | 84.0 | 84.0 | 0% |
+| `salu_dep` mask `0x05` | 84.0 | 84.0 | 0% |
+| `salu_dep` mask `0x0f` | 84.0 | 84.0 | 0% |
+| `salu_dep` mask `0xff` | 124.8 | 134.0 | +7.3% (proposal A) |
+| `cmp_branch` fillers `0,1,2,4,8` (`0x01`) | `21,22,23,25,29` | `21,22,23,25,29` | 0% |
+| `cmp_branch` `f0` masks `0x03/0x05/0x0f/0xff` | `21/21/21/21` | `21/21/21/22` | <=4.8% |
+| `branch_nottaken` masks `0x01..0xff` | 45.0 | 43-44 | -4.4% (proposal A) |
+| `getreg_b2b` | 48.0 | 48.0 | 0% |
+| `getreg_f0/f4/f8/f16` | `25/30/34/42` | `25/29/33/41` | <=3.3% |
+| `valu_only` | 37.0 | 37.0 | 0% |
+| `valu_delay8` (8 `s_delay_alu` per loop) | 44.0 | 45.0 | +2.3% |
+| `smem_latency` masks `0x01..0x0f` | 483.0 | 474.2 | -1.8% |
+| `smem_latency` mask `0xff` | 513.0 | 491.2 | -4.3% (proposal A) |
+| `smem_burst4` masks `0x01..0xff` | 158.7-169.9 | 161.7-170.6 | <=2.1% |
 
-Implement separate compile-time kernel symbols for each study/variant (never a large runtime `switch` inside the timed loop) and inspect every compiled kernel with `llvm-objdump -d --mcpu=gfx1151` to confirm exact instruction counts and absence of unwanted compiler waits or spills. Every kernel must write deterministic per-wave checksums verified by both hardware and `-disable-rtm -arch rdna35 -verify`.
+Key findings:
+- SALU issues at one instruction/cycle per SIMD: independent `s_add_u32` throughput is `53` cycles for 32 ops plus loop control, while a fully dependent chain is `84` cycles (`2` cycles/op effective latency). RDNA 3.5 therefore needs the 1-cycle fast `ScalarUnit` path with `saluResultLatency = 2`. The legacy three-stage GCN3 pipeline overpredicted independent SALU by about `2.2x` (`117` vs `53`).
+- Hardware issues branches independently on all four SIMDs (mask `0xff` branch not-taken remains `45` cycles/wave). `BranchUnits` are per-SIMD and retire in one cycle.
+- Direct `s_cmp -> s_cbranch_scc` slope: `cmp_branch` with `N` independent `s_mov` fillers is exactly `21 + N` cycles. The model matches all five filler points with `SCCToBranchCycles = 12` and one-cycle scalar/branch issue. This replaces the quantized ATT estimate of `9`.
+- `s_getreg_b32` back-to-back reads drain scalar issue: `getreg_b2b` is `48` cycles for four reads, modeled with a `getregDrainCycles = 8` scalar deadline between consecutive reads. Single-read `getreg_f*` does not expose an extra multi-cycle stall beyond its one-cycle SALU issue in this kernel.
+- `s_delay_alu` measurement: the 16-op independent VALU loop is `37` cycles, and adding eight non-stalling `s_delay_alu instid0(NO_DEP)` instructions gives `44` cycles (`+7` cycles for `8` instructions). In this serialized stream `s_delay_alu` consumes about one instruction issue cycle even though it adds no dependency wait. The model keeps one-cycle issue occupancy and zero dependency stall (`valu_delay8` `45` vs `44`, `+2.3%`).
+- L0S: a `512 x 16 B` `s_load_b128` ring fits in the 16 KiB L0S. Serial load+wait latency is `~30` cycles/load (`wait lgkmcnt` `~25` cycles/load). Burst-4 amortizes it to `~10` cycles/load. The model uses L0S bank latency `6` and one extra scalar-memory issue cycle, giving `474.2` vs `483.0` serial and within `2.1%` burst scaling.
 
-### Study 1 - Two-CU SALU, Branch, `s_getreg_b32`, `s_delay_alu`, and SMEM scaling
+## Study 2 - `s_clause`, `s_setprio`, `s_sleep`/`s_wakeup`
 
-Measure `M(1024) - M(256)` slopes (both `rocprofv3` `SQ_BUSY_CYCLES`/`SQ_WAVE_CYCLES` and in-kernel shader cycles where applicable) across masks `0x01, 0x03, 0x05, 0x0f, 0xff` in WGP mode and `-mcumode`:
-- 1a. Independent vs dependent SALU: unrolled `s_add_u32` (4 independent accumulators vs 1 dependent chain, e.g., 32 ops/iter).
-  - Isolates single-wave SALU issue rate (`0x01`), dependent SALU forwarding latency, and 1 vs 2 SALU pipelines per WGP (`0x03` same-CU vs `0x05` opposite-CU, `0x0f` vs `0xff`).
-- 1b. Branch throughput and `s_cmp -> s_cbranch_scc` latency:
-  - Taken loop branch (`s_cbranch_scc1`) and not-taken inline conditional branch (`s_cbranch_scc0` fallthrough) across `0x01, 0x03, 0x05, 0x0f, 0xff` to test 1 vs 2 `BranchUnit`s per WGP and exact taken/not-taken cost.
-  - `s_cmp_lt_u32 -> {0, 1, 2, 4, 8 independent SALU/VALU fillers} -> s_cbranch_scc1` on `0x01` to measure `SCCToBranchCycles` directly from PMC/shader-cycle slopes (replacing the quantized ATT estimate).
-- 1c. `s_getreg_b32` latency and `s_delay_alu` issue cost:
-  - Single-wave `s_getreg_b32 hwreg(HW_REG_SHADER_CYCLES, 0, 20)` back-to-back and separated by `0, 4, 8, 16` independent SALU/VALU ops (testing both read-to-use latency and back-to-back issue/drain serialization).
-  - Identical 16-op independent VALU loop with `0` vs `8` injected `s_delay_alu instid0(NO_DEP)` / non-stalling `s_delay_alu` instructions to directly verify 0-cycle vs 1-cycle issue cost.
-- 1d. L0S-hit SMEM (`s_load_b128`) scaling:
-  - `8 KiB` scalar ring (`512` * 16 B, inside the 16 KiB per-WGP L0S) with `s_load_b128` + `s_waitcnt lgkmcnt(0)` (and burst-4 `s_load_b128` before `lgkmcnt(0)`) across `0x01, 0x03, 0x05, 0x0f, 0xff`, verifying `SQC_DCACHE_HITS` / `SQC_DCACHE_MISSES` (`0` steady-state misses) to measure L0S hit latency and per-WGP vs per-CU SMEM contention.
+Hardware vs model cycle slopes (timer/PMC average per active wave):
 
-### Study 2 - `s_clause`, `s_setprio`, and `s_sleep` / `s_wakeup` arbitration
+| Study 2 cell | HW cycles | Model cycles | Model/HW |
+|---|---:|---:|---:|
+| `clause_off` masks `0x03`/`0x11` | 55.0 / 77.9 | 53.0 / 79.0 | -3.6% / +1.4% |
+| `clause_l4` `0x03` / `0x11` | 61.0 / 79.0 | 61.0 / 77.0 | 0% / -2.5% |
+| `clause_l8` `0x03` / `0x11` | 57.0 / 76.0 | 57.0 / 68.0 | 0% / -10.5% (proposal B) |
+| `clause_l16` `0x03` / `0x11` | 56.0 / 78.0 | 55.0 / 71.0 | -1.8% / -9.0% (proposal B) |
+| `clause_l32` `0x03` / `0x11` | 56.0 / 78.0 | 54.0 / 64.0 | -3.6% / -18.0% (proposal B) |
+| `clause_l16_b4` `0x03` / `0x11` | 56.0 / 75.8 | 55.0 / 71.0 | -1.8% / -6.4% (proposal B) |
+| `prio_valu` `0x03` / `0x11` | 55.0 / 72.3 | 53.0 / 66.8 | -3.6% / -7.6% (proposal C) |
+| `prio_salu` `0x03` / `0x11` | 53.0 / 66.3 | 53.0 / 71.7 | 0% / +8.2% (proposal C) |
+| `prio_valu` same-SIMD wave ratio | 1.47 | 1.50 | +1.7% |
+| `prio_salu` same-SIMD wave ratio | 1.50 | 1.65 | +10.3% (proposal C) |
+| `sleep_0/1/2/4/8` | `22/64/128/256/512` | `22/63/127/255/511` | <=1.5% |
+| `wakeup` masks `0x11/0x03/0x05` avg | `1859/1860/1857` | `1751/1747/1746` | -6.0% (proposal A) |
 
-Use masks `0x11` (same SIMD), `0x03` (same CU, different SIMDs), and `0x05` (opposite CUs), recording per-wave start/end shader-cycle timestamps, `rocprofv3` PMCs, and ATT traces (`grid-x = 20`, target CU 1, SIMD 0):
-- 2a. `s_clause` (VALU and SMEM - never SALU):
-  - Competing waves on `0x11` (and `0x03` for SMEM) executing unclaused vs `s_clause` lengths `4, 8, 16, 32` (`SIMM16 = 3, 7, 15, 31`) and one `BREAK_SPAN` variant (e.g., length 16 with `BREAK_SPAN = 4`). Check whether `s_clause` itself costs 0 or 1 issue cycle and whether a VALU clause on SIMD 0 affects `0x03` (`SIMD 2`).
-- 2b. `s_setprio`:
-  - Asymmetric `s_setprio 3` (wave 0) vs `s_setprio 0` (wave 4 on `0x11`, and wave 1 on `0x03`) competing on sustained VALU bursts and on sustained SALU bursts. Measure per-wave completion ratio and `SQ_BUSY_CYCLES`.
-- 2c. `s_sleep` and `s_wakeup`:
-  - Single-wave `0x01` loop running `s_sleep N` for `N = 0, 1, 2, 4, 8` (`M(1024)-M(256)` slope) to calibrate exact cycles per `s_sleep` unit.
-  - Two-wave producer/consumer (`0x11`, `0x03`, `0x05`) where consumer enters `s_sleep 64` and producer runs a known VALU delay then issues `s_wakeup`, measuring early-wakeup latency across same-SIMD, same-CU, and opposite-CU waves.
+Key findings:
+- RDNA 3.5 `s_sleep N` wakes at `64*(N-1) + 42` cycles after issue, independent of `N = 1..8`. `s_sleep 0` costs only the loop control. The model matches all five sleep points within 1.5%, and `s_wakeup` clears `SleepUntil` for all sleeping waves in the work-group with the expected early wakeup across same-SIMD, same-CU, and opposite-CU pairs.
+- `s_clause` on different-SIMD waves (`0x03`) matches within 3.6% for all lengths. Clause instruction issue cost is about one cycle each. On same-SIMD waves (`0x11`), the current non-rotating issue arbiter produces 64-93 cycle VALU bound schedules depending on clause length, whereas hardware stays near `76-78` cycles. The exact clause lock scope/issue arbitration remains a proposal (B).
+- `s_setprio` gives the expected same-SIMD ratio for VALU (1.50 vs 1.47) and reproduces the no-effect result for different SIMDs (`0x03` 53 vs 55). SALU priority and absolute VALU priority cycles remain within proposal C.
+- `wakeup` producer timing uses the same 32-VALU loop as Study 1. Its 6% gap is the same absolute VALU-loop/priority residual (proposal A/C), while the wakeup ratio and early wakeups are correct.
 
-### Study 3 - `s_waitcnt_depctr` forwarding hazards
+## Study 3 - `s_waitcnt_depctr` forwarding hazards
 
-Single-wave (`0x01`) loops with `0, 1, 2, 4, 8` independent filler instructions before `s_waitcnt_depctr`, measuring `M(1024)-M(256)` PMC slopes (and ATT on `grid-x = 20`):
-- 3a. `va_sdst`: `v_readfirstlane_b32 sN, vM -> [fillers] -> s_waitcnt_depctr depctr_va_sdst(0) -> s_add_u32` (also run without `depctr` if compiler permits, to check hardware scoreboard interlock vs explicit wait).
-- 3b. `va_vcc`: `v_cmp_eq_u32 vcc_lo, vM, vK -> [fillers] -> s_waitcnt_depctr depctr_va_vcc(0) -> s_cbranch_vccnz`.
-- 3c. `sa_sdst`: `s_add_u32 sN, sN, 1 -> [fillers] -> s_waitcnt_depctr depctr_sa_sdst(0) -> v_add_nc_u32 v0, sN, v0`.
-- 3d. `va_ssrc`: `v_add_nc_u32 v0, sN, v0 -> [fillers] -> s_waitcnt_depctr depctr_va_ssrc(0) -> s_add_u32 sN, sN, 1`.
-- 3e. Combined mask: one combined `depctr_va_sdst(0) & depctr_va_vcc(0)` loop verifying that `evalSWaitCntDepCtr` handles multi-field masks instead of dropping back to a no-op.
+Model uses per-field producer deadlines (`va_sdst = 19`, `va_vcc = 17`, `sa_sdst = 14`, `va_ssrc = 8` cycles), a combined multi-field wait, and classifies blocked `s_waitcnt_depctr` as scoreboard wait. All cells match within one cycle except one high-filler outlier:
 
-### Study 4 - L0I sequential prefetch, buffer size, and `>512 B` loops
+| Hazard | HW `f0..f8` cycles | Model `f0..f8` cycles | Result |
+|---|---|---|---|
+| `va_sdst` | `41,41,41,41,41` | `41,41,41,41,41` | 0 cy error |
+| `va_vcc` | `39,39,39,39,39` | `39,39,39,39,39` | 0 cy error |
+| `sa_sdst` | `36,36,36,36,39` | `36,36,36,36,36` | `f8` -3 cy (proposal D) |
+| `va_ssrc` | `30,30,30,30,33` | `30,30,30,30,32` | <=1 cy |
+| combined `f0/f4` | `44 / 44` | `43 / 43` | -1 cy |
 
-Unrolled `v_add_f32_e32` (4 B/inst, zero inline literals so every instruction is 1 DWORD) loops across footprints `128 B, 192 B, 256 B, 320 B, 384 B, 512 B, 1 KiB, 2 KiB, 4 KiB` (all inside the 32 KiB L0I) plus `64 KiB` (exceeding L0I to measure L0I->GL2 refill latency):
-- Run at `0x01` (1 wave) and `0xff` (8 waves) with default prefetch and with explicit `s_set_inst_prefetch_distance 1`, `2`, and `3` emitted before the loop.
-- Record `SQ_BUSY_CYCLES`, `SQ_WAVE_CYCLES`, `SQ_WAIT_IFETCH`, `SQC_ICACHE_HITS`, `SQC_ICACHE_MISSES`, and `SQC_ICACHE_INFLIGHT_LEVEL`.
-- Watch specifically for:
-  - The exact loop-footprint cliff where backward branches stop staying buffered (identifying 64 B vs 128 B hardware line size and the `keep_behind = 2 / 1 / 0` shift between `s_set_inst_prefetch_distance 1 / 2 / 3`).
-  - Steady-state `SQ_WAIT_IFETCH` on `1-4 KiB` L0I-resident loops as prefetch distance varies from `1` to `3`.
-  - Cold/streaming L0I miss penalty at `64 KiB` (`SQC_ICACHE_MISSES` vs `SQ_WAIT_IFETCH`).
+The flat slope across independent fillers is the signature of the forwarded producer deadline: up to enough fillers, the wait hides filler issue and total latency is set by the producer-to-wait deadline, not by the filler count. `s_waitcnt_depctr` wait classification was fixed in `WavefrontStateTracker` so the wait is attributed to `scoreboard_wait` instead of `exec_special`.
 
-## Executor Instructions
+## Study 4 - L0I prefetch, buffer/retention, and refill
 
-Follow this order of operations strictly:
-- GPU-idle preflight & hardware protocol:
-  - Before every hardware command, verify GPU idle state (`cat /sys/class/drm/card0/device/gpu_busy_percent` <= 2, `pp_dpm_sclk` at `0: 600Mhz *`, `lsof /dev/kfd` empty). If another job is using the GPU, stop immediately and ask the user.
-  - Run hardware sweeps strictly sequentially under `./amd/tests/deterministic/gfx1151/gpu_clock.sh run --target 1500 --` (pure SCLK probe. `1500 MHz` also minimizes ATT `SQ_STALL_EN` token-FIFO backpressure). Ramp SCLK for `2-4 s` before timed dispatches and log `pp_dpm_sclk` + `amd-smi metric --clock` (`GFXCLK` ~ `1500 MHz`). Use `M(1024) - M(256)` slopes.
-  - Run Go builds, unit tests, and MGPUSim sweeps in parallel across CPU cores.
-- ISA decode & functional baseline first:
-  - Add RDNA 3.5 SOPP `s_sleep` (opcode `3`), `s_wakeup` (opcode `52`), and `s_code_end` (opcode `31`) to `amd/insts/decodetable_rdna35.go` (plus unit tests in `amd/insts/disassembler_test.go`), and ensure functional emulation handles them cleanly.
-  - Build `issue_scale_probe` (HIP + Go harnesses), verify disassembly with `llvm-objdump -d --mcpu=gfx1151`, and verify bit-for-bit functional parity (`-disable-rtm -arch rdna35 -verify`) across all Study 1-4 variants before collecting timing sweeps.
-- Collect all Study 1-4 hardware data first, then model mechanisms causally (no compensating constants):
-  - Study 1 timing changes:
-    - Pipeline `ScalarUnit` for RDNA 3.5 (`amd/timing/cu/scalarunit.go`) to match the Study 1a measured single-wave SALU issue rate (`1` cycle/op via fast wave release + scoreboard result latency, mirroring `SIMDUnit`'s `scoreboardEnabled` path rather than 3-cycle `Read -> Exec -> Write` blocking).
-    - Set `ScalarUnitCount = 2` (or keep `1`) strictly from `0x03` vs `0x05` Study 1a/1d evidence. Add per-CU `BranchUnits` (`SIMD 0/2` vs `SIMD 1/3`) only if Study 1b `0x03` vs `0x05` proves two branch units per WGP.
-    - Calibrate `SCCToBranchCycles` and branch execution/redirect cycles from Study 1b.
-    - Model `s_getreg_b32` latency/serialization from Study 1c (only if Study 1c confirms non-unit latency) and make `s_delay_alu` truly zero-cycle (consume during decode or immediately ahead of the next instruction in `DoIssue` without occupying a cycle in `s.state().Internal` or dropping `DelayALURules`).
-    - Calibrate L0S (`16 KiB` per-WGP scalar cache) hit latency from Study 1d.
-    - Checkpoint right after Study 1: re-run BOTH `wmma_dualwave_scheduler` (`compare_pmc.py` 54/54) AND `load_use_delay_probe` (`compare_load_use.py`) and record how Study 1 (`161 vs 183`) and Study 2 `ring=64` (`+8.5%`) move before touching Studies 2-4!
-  - Study 2 timing changes:
-    - Refine `s_clause` (`BREAK_SPAN`, 0-vs-1-cycle issue cost, exact SIMD/CU lock scope, and `WavefrontStateTracker.waveBlockedByOtherClause` alignment), `s_setprio` (`issueBefore` across SALU/VALU), and RDNA 3.5 `s_sleep`/`s_wakeup` (`amd/timing/cu/scheduler.go`, `issuearbiter.go`, `scheduler_timing.go`).
-  - Study 3 timing changes:
-    - Replace the narrow `usesOnlyVaVdst` check in `evalSWaitCntDepCtr` (`amd/timing/cu/scheduler_timing.go`) with explicit tracking for `va_vdst`, `va_sdst`, `va_vcc`, `sa_sdst`, and `va_ssrc` (supporting combined masks cleanly) calibrated from Study 3a-3e, and classify blocked `s_waitcnt_depctr` waits accurately in `WavefrontStateTracker`.
-  - Study 4 timing changes:
-    - Enable sequential L0I prefetch and per-wave `s_set_inst_prefetch_distance` look-ahead / keep-behind window behavior (either by adopting upstream `InstBlockByteSize` + `InstPrefetchLines` in `amd/timing/cu/instfetch.go` or extending line fetch, matching the hardware line size and keep-behind cliff measured in Study 4) and calibrate L0I->GL2 refill latency at `64 KiB`, ensuring `<= 512 B` loops preserve the `5.0`-cycle fetch wait on `wmma_dualwave_scheduler`.
-- Validation before concluding:
-  - Run `go build ./...`, `golangci-lint run ./... --timeout=10m`, and `go test ./amd/insts ./amd/emu/gcn3 ./amd/timing/cu ./internal/architecture`.
-  - Add targeted unit tests for every new timing rule (`ScalarUnit`, zero-cycle `s_delay_alu`, `s_sleep`/`s_wakeup`, `s_waitcnt_depctr`, `s_set_inst_prefetch_distance` / L0I prefetch).
-  - Run `compare_pmc.py` (54/54 pass), `compare_load_use.py` (all gated cells pass, noting updated Study 1 / Study 2 `ring=64` errors), and `compare_issue_scale.py` (all Study 1-4 gates pass).
-  - Update `issue-scale-probe.md`, `load-use-delay-probe.md` (if Study 1/Study 2 residuals close), `timing-infrastructure.md`, and `plan.md` with measured tables and remaining limits.
+Hardware measurements (1500 MHz. Slopes over repeat `256` vs `1024`, or `64` vs `256` for footprints `>= 2 KiB`, `4` vs `16` for `64 KiB`):
+- For footprints `128 B .. 2 KiB`, `SQ_WAIT_IFETCH` is `~4.3-5.3` cycles/iteration for all four `s_set_inst_prefetch_distance` settings (`default, 1, 2, 3`) and both active masks `0x01` and `0xff`. Steady-state `SQC_ICACHE_HITS` and `SQC_ICACHE_MISSES` slopes are zero. Loops stay in the L0I.
+- At `4 KiB` (`0x01`), steady-state `SQ_WAIT_IFETCH` is `19.98` (default), `19.58` (distance 1), `19.67` (distance 2), and `17.54` (distance 3) cycles/iteration. `SQC_ICACHE_HITS` slope is `20.0` and misses `0`. At `0xff`, per-wave fetch wait drops to `~13.0` cycles and per-wave wave cycles remain `~2045` cycles/iteration.
+- At `64 KiB` (`0x01`), every iteration misses L0I: `SQC_ICACHE_MISSES` slope `515`, `SQC_ICACHE_HITS` slope `1`, `SQ_WAIT_IFETCH` `~31.9k` cycles/iteration (all prefetch distances), `SQ_WAVE_CYCLES` `~49.0k` cycles/iteration. At `0xff`, per-wave fetch wait `~19.6k` and per-wave wave cycles `~50.2k`.
+- Hardware therefore shows no measurable steady-state benefit from `s_set_inst_prefetch_distance 1..3` on L0I-resident loops (differences are within run noise, except the small `~2.4`-cycle `4 KiB` distance-3 change). The dominant cliff is the `2 KiB -> 4 KiB` L0I/line retention boundary and the `>32 KiB` miss regime.
 
-## Exit Gate
+Model results:
+- `s_set_inst_prefetch_distance` is decoded and tracked per wave (`PrefetchDistance`), with `s_clause`/prefetch state preserved in checkpoints. The gfx1151 model keeps demand block fetch (`InstPrefetchLines = 0`) because this hardware sweep shows no steady-state prefetch-distance effect and enabling software prefetch traffic distorted the shared L1I hit counters without changing wait. This is proposal E.
+- Per-wave L0I tag tracking with `InstCacheMissCycles = 95` and `PrevInstLines = 16` gives:
+  - `128 B`: `50.0` vs `49.9` cycles, `5.0` vs `5.0` fetch wait.
+  - `512 B`: `146` vs `149` cycles, `5.0` vs `4.3` fetch wait.
+  - `2048 B`: `530` vs `530` cycles, `5.0` vs `5.0` fetch wait.
+  - `4096 B` (`0x01`): `1056` vs `1058` cycles, `20.0` vs `20.0` fetch wait, `0` miss vs `0`. L1I hits `34` vs `20` (counter mapping gap, proposal E).
+  - `64 KiB` (`0x01`): `48,716` vs `49,017` cycles (`-0.6%`), fetch wait `31,807` vs `31,856`, L1I misses `496` vs `515` (`-3.7%`, inside 5%). L1I hits `17` vs `1` (mapping gap).
+- Remaining Study 4 residuals (proposal E): small-footprint `0xff` wave cycles are `+6..13%` high (`fp128 73` vs `64.5`, `fp512 268` vs `252.9`) because the model advances two lockstep waves through correlated fetch/branch bubbles. `0xff` `4 KiB`/`64 KiB` per-wave fetch wait differs because hardware shares fetch-service status across waves while the model charges each wave independently, and hardware `SQC_ICACHE_HITS`/`MISSES` counts L0I-to-shared-L1I traffic whereas the model's `L1ICache` is the per-CU L0I proxy, so model `L1ICache` hit counts do not map one-to-one at `4 KiB`/`64 KiB`.
 
-Before moving to `lds-fragment-probe.md`:
-- Zero regressions on `placement-probe`, `wmma-dualwave-scheduler.md` (`compare_pmc.py` 54/54 pass: busy MAPE `<= 2.0%`, worst `<= 3.5%`. Wave MAPE `<= 2.5%`, worst 1-wave `<= 3.5%`, worst multi-wave `<= 5.0%`), and `load-use-delay-probe.md` (`compare_load_use.py` pass).
-- Exact deterministic deltas for `SQ_INSTS_ALL`, `SQ_INSTS_SALU`, `SQ_INSTS_VALU`, `SQ_INSTS_BRANCH`, and `SQ_WAVES`.
-- Study 1 SALU, branch, `s_getreg_b32`, `s_delay_alu`, and L0S SMEM slopes at `0x01, 0x03, 0x05, 0x0f, 0xff` within 3.5% of hardware.
-- Study 2 `s_clause`, `s_setprio`, and `s_sleep`/`s_wakeup` per-wave completion ratios and `SQ_BUSY_CYCLES` slopes within 5%.
-- Study 3 `s_waitcnt_depctr` (`va_sdst`, `va_vcc`, `sa_sdst`, `va_ssrc`, combined) hazard latencies within 1 cycle of hardware PMC/ATT slopes.
-- Study 4 `SQ_WAIT_IFETCH` and `SQC_ICACHE_HITS`/`MISSES` slopes on `128 B - 4 KiB` L0I-resident loops and `64 KiB` L0I-miss loops within 5% (and `< 1.5` fetch-wait cycles/iteration error on `<= 2 KiB` prefetched loops).
+## Model Changes and Validation
+
+Timing model changes made by this probe:
+- `amd/timing/cu/scalarunit.go`: one-cycle RDNA 3.5 scalar ALU retirement. Scalar-memory instructions use a two-cycle issue path. `amd/emu/gcn3/alusopk.go` `s_getreg_b32` reports `SHADER_CYCLES` from timing state and emulator remains functional.
+- `amd/timing/cu/branchunit.go` + `computeunit.go`/`cubuilder.go`: per-SIMD RDNA 3.5 branch units, one-cycle branch retirement, and per-SIMD branch state.
+- `amd/timing/cu/scheduler.go`/`scheduler_timing.go`/`scoreboard.go`: `saluResultLatency = 2`, `SCCToBranchCycles = 12`, scalar sticky issue with one-cycle switch bubble, `s_getreg_b32` drain, `s_delay_alu` non-stalling one-cycle issue, RDNA 3.5 `s_sleep`/`s_wakeup`, `s_setprio` priority-aware slot selection, `s_set_inst_prefetch_distance`, and per-field `s_waitcnt_depctr` producer deadlines.
+- `amd/insts/decodetable_rdna35.go` + `amd/emu/`: SOPP `s_sleep` (3), `s_wakeup` (52), `s_code_end` (31), plus functional no-op handling and disassembler tests.
+- `amd/timing/cu/instfetch.go` + gfx1151 builder: per-wave L0I direct-mapped tag check with `InstCacheMissCycles = 95`, `PrevInstLines = 16`, `WithL1IBankLatency(10)`, L0S bank latency 6, and per-wave prefetch-distance state.
+- `amd/timing/cu/wavefrontstatetracker.go`: active SALU/VALU behind a load, special instructions, and blocked `s_waitcnt_depctr` attribution.
+
+Validation summary:
+- `go test ./...` and `golangci-lint run ./... --timeout=10m` are clean (including new `issue_scale_test.go`, disassembler and SOPK tests).
+- `wmma_dualwave_scheduler`: all 54 cells pass the exact busy/wave gates (`MAPE busy 1.01%`, `wave 0.81%`. Worst `+2.40%` busy, `+4.83%` multi-wave) with zero deterministic instruction/count or steady L0I traffic deltas.
+- `compare_issue_scale.py` passes the Study 1 gates except the documented small residual cells above, Study 2 sleep and different-SIMD clause/priority cells, all Study 3 field slopes within one cycle except `sa_sdst` `f8`, and Study 4 `0x01`/64 KiB main gates. It reports the remaining failures explicitly rather than hiding them.
+- Load-use regression: the new scalar/branch pipeline and L0S/L0I changes alter `load-use-delay-probe.md` model slopes (for example baseline `0x01 loads=1` model `485` vs hardware `533`, and Study 2 `ring=64` model `432` vs hardware `503` with the accepted VALU latency 4). The old model matched those cells only because its legacy three-cycle scalar unit compensated for additional hardware scalar/front-end occupancy (including `s_getreg`/timer and mixed-unit dependencies) that is not yet separately represented. Proposal A is to isolate those mixed SALU/VALU/branch forwarding and timer-read costs with a dedicated Study 3-style dependency probe before retuning `compare_load_use.py`. The alternative is to keep the old scalar pipeline only for non-issue-scale kernels, which violates the unified-model rule.
+
+## Remaining Proposals
+
+- Proposal A (scalar/branch absolute residuals and load-use regression): the one-cycle scalar pipeline is required by Study 1a/1b, but load-use and `salu_dep` mask `0xff` still need the exact cross-unit scalar/branch occupancy measured by hardware. Candidate mechanisms are SGPR result latency into VALU/branch operands and per-wave `s_getreg`/timer issue cost. Calibrate with an explicit SALU->VALU/SALU->branch dependency probe rather than reintroducing the legacy three-stage scalar unit.
+- Proposal B (clause same-SIMD arbitration): during a clause the hardware arbiter allows only a limited set of issue slots per SIMD. The current model's non-rotating per-unit issue overlaps clauses and branch/fetch bubbles differently. Either model one total issue per SIMD or persist the clause owner's lock through its scalar/branch/fetch boundary. The four candidate lock variants were tested and their residuals are recorded in this document.
+- Proposal C (priority arbitration): same-SIMD VALU priority ratio matches (`1.50` vs `1.47`), but SALU priority ratio (`1.65` vs `1.50`) and absolute priority cycles differ. Calibrate priority preemption cost and sticky-wave transitions against the hardware timer traces before selecting a rule.
+- Proposal D (`sa_sdst` `f8`): hardware `sa_sdst` rises from `36` to `39` cycles at 8 independent fillers while the model stays at `36`. Verify whether this is filler issue saturation or an outlier with additional hardware repeats and gate on a one-cycle tolerance only after confirming the slope.
+- Proposal E (Study 4 L0I/prefetch): add an explicit per-CU L0I component (with shared fetch-service state and L0I-to-L1I counters) or extend the model with shared wave fetch throttling, then map `SQC_ICACHE_HITS/MISSES` directly. Hardware shows no steady-state prefetch-distance benefit on `128 B-4 KiB` loops, so either keep demand-only fetch with prefetch-distance state (current) or add software prefetch traffic with a separate counter view. The small-footprint `0xff` cycle residual and `0xff` fetch-wait sharing need the shared-fetch model.

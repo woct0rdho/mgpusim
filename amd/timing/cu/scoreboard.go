@@ -78,8 +78,8 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	s.markOperandBusy(destination(inst), latency)
 	s.markOperandBusy(inst.SDst, latency)
 
-	// Scalar ALU instructions implicitly write SCC.
-	if inst.ExeUnit == insts.ExeUnitScalar {
+	// Scalar ALU instructions that set flags implicitly write SCC.
+	if inst.ExeUnit == insts.ExeUnitScalar && writesSCC(inst) {
 		s.raise(&s.SCCBusyUntil, latency)
 	}
 
@@ -305,6 +305,28 @@ func readsScalarALUResult(inst *insts.Inst) bool {
 	return isSCCBranch(inst) || isIndirectJump(inst)
 }
 
+// writesSCC reports whether a scalar ALU instruction updates SCC. Plain
+// scientific moves and getreg do not, so they do not arm the SCC->branch wait.
+func writesSCC(inst *insts.Inst) bool {
+	if inst == nil || inst.ExeUnit != insts.ExeUnitScalar || inst.ExeUnit == insts.ExeUnitSpecial {
+		return false
+	}
+	switch inst.FormatType {
+	case insts.SOPC:
+		return true
+	case insts.SOP2:
+		return true
+	case insts.SOPK:
+		name := inst.InstName
+		return strings.HasPrefix(name, "s_cmpk_") || name == "s_addk_i32"
+	case insts.SOP1:
+		name := inst.InstName
+		return name != "s_mov_b32" && name != "s_mov_b64" && name != "s_getreg_b32"
+	default:
+		return false
+	}
+}
+
 // isScalarALU reports whether the instruction runs on the scalar ALU, which
 // covers every instruction that writes SCC. Scalar memory instructions do not.
 func isScalarALU(inst *insts.Inst) bool {
@@ -356,6 +378,9 @@ func rdna35ScoreboardLatency(inst *insts.Inst) int {
 	}
 	if isVOPDInst(inst) {
 		return valuResultLatency
+	}
+	if inst.InstName == "s_getreg_b32" {
+		return 1
 	}
 
 	switch inst.ExeUnit {

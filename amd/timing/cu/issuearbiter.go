@@ -62,16 +62,22 @@ const simdTurnVALUSlots = 2
 // ready one issues. With rotation, the VALU instructions share the VALU slots
 // of the SIMD's turn.
 //
-//nolint:gocognit,funlen
+//nolint:gocognit,gocyclo,funlen
 func (a *IssueArbiter) arbitratePool(
 	wfPools []*WavefrontPool,
 	simdID int,
 	wfToIssue []*Wavefront,
 ) []*Wavefront {
 	wfPool := wfPools[simdID]
-	if clauseWave := a.findClauseWavefront(wfPool); clauseWave != nil &&
-		a.canIssueWave(clauseWave) {
-		return append(wfToIssue, clauseWave)
+	clauseWave := a.findClauseWavefront(wfPool)
+	var clauseExe insts.ExeUnit
+	if clauseWave != nil {
+		exec := clauseWave.execution()
+		if exec.ActiveClauseLength > 0 {
+			clauseExe = exec.ActiveClauseExeUnit
+		} else if next := clauseWave.NextInst(); next != nil {
+			clauseExe = next.ExeUnit
+		}
 	}
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
@@ -92,6 +98,10 @@ func (a *IssueArbiter) arbitratePool(
 			continue
 		}
 		if a.issueBlocked(wf, next) {
+			continue
+		}
+		if clauseWave != nil && wf.handle != clauseWave.handle &&
+			next.ExeUnit == clauseExe {
 			continue
 		}
 
@@ -125,6 +135,22 @@ func (a *IssueArbiter) arbitratePool(
 			}
 
 			candidate := selectedByType[next.ExeUnit]
+			if next.ExeUnit == insts.ExeUnitScalar {
+				last := a.lastScalarWave(simdID)
+				switch {
+				case candidate == nil:
+					selectedByType[next.ExeUnit] = wf
+				case wf.execution().UserPriority != candidate.execution().UserPriority:
+					if wf.execution().UserPriority > candidate.execution().UserPriority {
+						selectedByType[next.ExeUnit] = wf
+					}
+				case wf.handle == last:
+					selectedByType[next.ExeUnit] = wf
+				case candidate.handle != last && issueBefore(wf, candidate):
+					selectedByType[next.ExeUnit] = wf
+				}
+				continue
+			}
 			if candidate == nil || issueBefore(wf, candidate) {
 				selectedByType[next.ExeUnit] = wf
 			}
@@ -132,6 +158,9 @@ func (a *IssueArbiter) arbitratePool(
 	}
 
 	if !a.rotation {
+		if wf := selectedByType[insts.ExeUnitScalar]; wf != nil {
+			selectedByType[insts.ExeUnitScalar] = a.gateScalarSwitch(simdID, wf)
+		}
 		for _, wf := range selectedByType {
 			if wf != nil {
 				wfToIssue = append(wfToIssue, wf)
@@ -140,6 +169,41 @@ func (a *IssueArbiter) arbitratePool(
 	}
 
 	return wfToIssue
+}
+
+func (a *IssueArbiter) lastScalarWave(simdID int) waveHandle {
+	state := a.state()
+	if simdID < 0 || simdID >= len(state.LastScalarWave) {
+		return 0
+	}
+	return state.LastScalarWave[simdID]
+}
+
+// gateScalarSwitch returns the scalar wave that may issue this cycle. Scalar
+// issue is sticky to the last wave served on a SIMD; switching to another wave
+// costs one idle cycle.
+func (a *IssueArbiter) gateScalarSwitch(simdID int, wf *Wavefront) *Wavefront {
+	state := a.state()
+	if simdID < 0 || simdID >= len(state.LastScalarWave) ||
+		simdID >= len(state.ScalarSwitchNotBefore) {
+		return wf
+	}
+	last := state.LastScalarWave[simdID]
+	if last == 0 || last == wf.handle {
+		state.PendingScalarWave[simdID] = 0
+		return wf
+	}
+	now := a.cu.CurrentTime()
+	if state.PendingScalarWave[simdID] == wf.handle {
+		if now < state.ScalarSwitchNotBefore[simdID] {
+			return nil
+		}
+		return wf
+	}
+	state.PendingScalarWave[simdID] = wf.handle
+	state.ScalarSwitchNotBefore[simdID] = a.cu.comp.Spec.Freq.NCyclesLater(1, now)
+	a.cu.comp.TickAt(state.ScalarSwitchNotBefore[simdID])
+	return nil
 }
 
 // issueBefore reports whether a should issue before b at the same execution
@@ -166,6 +230,12 @@ func issueBefore(a, b *Wavefront) bool {
 func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
 	exec := wf.execution()
 	if a.cu.CurrentTime() < exec.BranchRedirectNotBefore {
+		return true
+	}
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.InstName == "s_getreg_b32" &&
+		a.cu.CurrentTime() < exec.GetregNotBefore {
+		a.cu.comp.TickAt(exec.GetregNotBefore)
 		return true
 	}
 	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
@@ -219,13 +289,25 @@ func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
 }
 
 func (a *IssueArbiter) findClauseWavefront(wfPool *WavefrontPool) *Wavefront {
+	// An active clause owns the SIMD's execution unit until its count ends.
 	for _, wf := range wfPool.waves() {
-		if a.waveHasClauseLock(wf) {
+		if wf.execution().ActiveClauseLength > 0 {
 			return wf
 		}
 	}
+	var best *Wavefront
+	for _, wf := range wfPool.waves() {
+		exec := wf.execution()
+		if exec.PendingClauseLength == 0 || exec.State != wavefront.WfReady ||
+			wf.NextInst() == nil || !a.canIssueWave(wf) {
+			continue
+		}
+		if best == nil || issueBefore(wf, best) {
+			best = wf
+		}
+	}
 
-	return nil
+	return best
 }
 
 func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {

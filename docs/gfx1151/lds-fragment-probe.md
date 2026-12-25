@@ -10,7 +10,7 @@ Both the `mm_fp16` GEMM milestone and `FeatherAttn` bf16 forward are gated by WG
 
 On gfx1151 (RDNA 3.5 ISA §1.2.2.1 and §12), each WGP provides 128 KiB of LDS (64 KiB max per workgroup) organized as 64 banks of 512x32-bit two-port (1R/1W) RAMs split into two 32-bank partitions, one serving each SIMD pair (`SIMD 0/2` and `SIMD 1/3`). MGPUSim's default GCN3 `LDSUnit` models a flat unpartitioned bank array with legacy 44-cycle `LDSReturnCycles`, which neither captures the two 32-bank partitions nor RDNA 3.5 wave32 `ds_load_b128` WMMA fragment lane duplication.
 
-## Kernel Studies
+## Kernel studies
 
 Implement deterministic HIP/assembly kernels under `amd/tests/deterministic/gfx1151/lds_fragment_probe/` (verifying all outputs bit-for-bit on hardware and functional emulation, and checking `llvm-objdump -d --mcpu=gfx1151` on every kernel):
 - Study 1 - Single-wave `ds_load_b128` / `ds_store_b128` latency and `lgkmcnt` hiding:
@@ -24,13 +24,13 @@ Implement deterministic HIP/assembly kernels under `amd/tests/deterministic/gfx1
 - Study 4 - `s_barrier` latency and wave arrival skew:
   - Measure `s_barrier` overhead at `1` wave (single-wave bypass), `4` waves (1/SIMD), `8` waves (2/SIMD), and `16` waves (4/SIMD), both synchronized and with deliberate per-wave VALU skew before the barrier (`SQ_WAIT_BARRIER` and ATT).
 
-## Executor Instructions
+## Executor instructions
 
 - Collect fixed-1500 MHz `M(1024) - M(256)` repeat-group slopes sequentially under `gpu_clock.sh` using `rocprofv3` (`SQ_BUSY_CYCLES`, `SQ_WAVE_CYCLES`, `SQ_INSTS_LDS`, `SQ_INSTS_VALU`, `SQ_WAIT_INST_LDS`, `SQ_WAIT_CNT_LGKM`, `SQ_WAIT_BARRIER`, `SQC_LDS_IDX_ACTIVE`, `SQC_LDS_BANK_CONFLICT`) and warm ATT traces (`--grid-x 20`). Run builds, tests, and simulator sweeps in parallel on CPU cores.
 - Model RDNA 3.5's two 32-bank 1R/1W LDS partitions, actual `LDSReturnCycles` / issue throughput, and unmerged lane `0..15` / `16..31` bank conflict accounting in `amd/timing/cu/ldsunit.go` (guarded by `arch.RDNA35` so GCN3/CDNA3 tests stay unchanged).
 - Model `s_barrier` release latency on RDNA 3.5 if Study 4 shows non-zero post-arrival wakeup cycles beyond single-wave bypass.
 
-## Exit Gate
+## Exit gate
 
 Before moving to load-wmma-dualwave-scheduler.md:
 - Zero regressions on `wmma_dualwave_scheduler`, `load_use_delay_probe`, and `issue_scale_probe`.

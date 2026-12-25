@@ -1196,7 +1196,7 @@ func (b *Builder) buildL1SCache() {
 	spec := writethroughcache.DefaultSpec()
 	spec.Freq = b.freq
 	spec.WritePolicy = "write-through" // v4: writethrough package
-	spec.BankLatency = 1
+	spec.BankLatency = 6
 	spec.NumBanks = 1
 	spec.Log2BlockSize = b.log2CacheLineSize
 	spec.NumWays = 4

@@ -1,6 +1,8 @@
 package cu
 
 import (
+	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -11,6 +13,10 @@ import (
 // values.
 const (
 	waitCntDepCtrVaVdstLatency = 8
+	depCtrVaSdstCycles         = 19
+	depCtrVaVccCycles          = 17
+	depCtrSaSdstCycles         = 14
+	depCtrVaSsrcCycles         = 8
 )
 
 // evalSWaitCntDepCtr handles the RDNA3.5 dependency-counter wait. A wait that
@@ -21,6 +27,26 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 	wf *Wavefront,
 ) (madeProgress bool, instCompleted bool) {
 	inst := wf.Inst()
+	exec := wf.execution()
+	now := s.cu.CurrentTime()
+
+	if inst.DepCtrVaSdst == 0 && now < exec.DepCtrVaSdstReady {
+		s.cu.comp.TickAt(exec.DepCtrVaSdstReady)
+		return false, false
+	}
+	if inst.DepCtrVaVcc == 0 && now < exec.DepCtrVaVccReady {
+		s.cu.comp.TickAt(exec.DepCtrVaVccReady)
+		return false, false
+	}
+	if inst.DepCtrSaSdst == 0 && now < exec.DepCtrSaSdstReady {
+		s.cu.comp.TickAt(exec.DepCtrSaSdstReady)
+		return false, false
+	}
+	if inst.DepCtrVaSsrc == 0 && now < exec.DepCtrVaSsrcReady {
+		s.cu.comp.TickAt(exec.DepCtrVaSsrcReady)
+		return false, false
+	}
+
 	usesOnlyVaVdst := inst.DepCtrHoldCnt == 1 &&
 		inst.DepCtrSaSdst == 1 &&
 		inst.DepCtrVaSdst == 7 &&
@@ -30,24 +56,61 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 
 	if usesOnlyVaVdst && inst.DepCtrVaVdst == 0 {
 		if sb := wf.scoreboard(); sb != nil && sb.AnyVGPRBusy() {
-			wf.execution().WaitCntDepCtrDelay = 0
+			exec.WaitCntDepCtrDelay = 0
 			return false, false
 		}
 
-		if wf.execution().WaitCntDepCtrDelay == 0 {
-			wf.execution().WaitCntDepCtrDelay = waitCntDepCtrVaVdstLatency
+		if exec.WaitCntDepCtrDelay == 0 {
+			exec.WaitCntDepCtrDelay = waitCntDepCtrVaVdstLatency
 			return false, false
 		}
 
-		wf.execution().WaitCntDepCtrDelay--
-		if wf.execution().WaitCntDepCtrDelay > 0 {
+		exec.WaitCntDepCtrDelay--
+		if exec.WaitCntDepCtrDelay > 0 {
 			return false, false
 		}
 	}
 
-	wf.execution().WaitCntDepCtrDelay = 0
+	exec.WaitCntDepCtrDelay = 0
 	s.cu.UpdatePCAndSetReady(wf)
 	return true, true
+}
+
+// noteDepCtrProducer arms the dependency-counter deadlines from an issued
+// producer instruction.
+func (s *SchedulerImpl) noteDepCtrProducer(wf *Wavefront, inst *insts.Inst) {
+	if s.cu.comp.Spec.ArchitectureType != arch.RDNA35 || inst == nil {
+		return
+	}
+	now := s.cu.CurrentTime()
+	exec := wf.execution()
+	after := func(n int) timing.VTimeInPicoSec {
+		return s.cu.comp.Spec.Freq.NCyclesLater(n, now)
+	}
+	if inst.ExeUnit == insts.ExeUnitVALU && inst.Dst != nil &&
+		inst.Dst.Register != nil && inst.Dst.Register.IsSReg() {
+		exec.DepCtrVaSdstReady = after(depCtrVaSdstCycles)
+	}
+	if inst.FormatType == insts.VOPC {
+		exec.DepCtrVaVccReady = after(depCtrVaVccCycles)
+	}
+	if inst.ExeUnit == insts.ExeUnitScalar && inst.Dst != nil &&
+		inst.Dst.Register != nil && inst.Dst.Register.IsSReg() {
+		exec.DepCtrSaSdstReady = after(depCtrSaSdstCycles)
+	}
+	if inst.ExeUnit == insts.ExeUnitVALU && scalarSourceOperand(inst) {
+		exec.DepCtrVaSsrcReady = after(depCtrVaSsrcCycles)
+	}
+}
+
+func scalarSourceOperand(inst *insts.Inst) bool {
+	for _, op := range []*insts.Operand{inst.Src0, inst.Src1, inst.Src2} {
+		if op != nil && op.OperandType == insts.RegOperand &&
+			op.Register != nil && op.Register.IsSReg() {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *SchedulerImpl) evalSClause(
@@ -87,6 +150,19 @@ func (s *SchedulerImpl) evalSSetPrio(
 	return true, true
 }
 
+func (s *SchedulerImpl) evalSPrefetchDistance(
+	wf *Wavefront,
+) (madeProgress bool, instCompleted bool) {
+	if wf.Inst().SImm16 != nil {
+		d := int(uint16(wf.Inst().SImm16.IntValue) & 0x3)
+		if d >= 1 && d <= 3 {
+			wf.execution().PrefetchDistance = d
+		}
+	}
+	s.cu.UpdatePCAndSetReady(wf)
+	return true, true
+}
+
 func (s *SchedulerImpl) evalBufferGL0Inv(
 	wf *Wavefront,
 ) (madeProgress bool, instCompleted bool) {
@@ -115,6 +191,7 @@ func (s *SchedulerImpl) recordWaveIssue(
 	currentCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
 	exec.LastIssueCycle = currentCycle
 	exec.HasIssued = true
+	s.noteDepCtrProducer(wf, inst)
 
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:

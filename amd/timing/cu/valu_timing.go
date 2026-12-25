@@ -39,10 +39,13 @@ const (
 	vopdExecutionCycles = 1
 
 	// RDNA3.5 result latencies used by the register scoreboard and by
-	// s_delay_alu. Ordinary VALU results are usable five cycles after issue;
-	// scalar results after one.
-	valuResultLatency = 5
-	saluResultLatency = 1
+	// s_delay_alu. Ordinary VALU results are usable four cycles after issue (issue-scale-probe
+	// Study 1c: four independent accumulators sustain 1 VALU/cycle);
+	// scalar ALU results after two (issue-scale-probe Study 1a).
+	valuResultLatency = 4
+	saluResultLatency = 2
+	// s_getreg_b32 drains the scalar pipeline before another s_getreg_b32.
+	getregDrainCycles = 8
 )
 
 func valuMetricName(inst *insts.Inst) string {

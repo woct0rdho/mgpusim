@@ -45,12 +45,16 @@ type ExecutionState struct {
 	// a conditional branch on SCC, which waits after a scalar ALU instruction
 	// (see the compute unit's Spec.SCCToBranchCycles).
 	SCCBranchNotBefore timing.VTimeInPicoSec
+	// GetregNotBefore is the earliest time at which the wavefront may issue
+	// another s_getreg_b32. Back-to-back reads drain the scalar pipeline.
+	GetregNotBefore timing.VTimeInPicoSec
 	// BranchRedirectNotBefore is the earliest time at which a taken branch
 	// whose target is already in the instruction buffer may issue again.
 	BranchRedirectNotBefore timing.VTimeInPicoSec
 	// PrefetchPC is the next line to read ahead into the instruction cache in
 	// the current stream. Zero when the stream has prefetched nothing yet.
 	PrefetchPC                 uint64
+	PrefetchDistance           int
 	SIMDID                     int
 	HardwareID1                uint32
 	HardwareID2                uint32
@@ -111,6 +115,11 @@ type ExecutionState struct {
 
 	// WaitCntDepCtrDelay counts down the dependency-counter wait.
 	WaitCntDepCtrDelay int
+	// DepCtr*Ready are the producer-ready deadlines for s_waitcnt_depctr.
+	DepCtrVaSdstReady timing.VTimeInPicoSec
+	DepCtrVaVccReady  timing.VTimeInPicoSec
+	DepCtrSaSdstReady timing.VTimeInPicoSec
+	DepCtrVaSsrcReady timing.VTimeInPicoSec
 }
 
 // DelayALURule describes a dependency that holds a future instruction.

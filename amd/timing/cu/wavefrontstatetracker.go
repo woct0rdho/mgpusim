@@ -126,6 +126,48 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 	return "issue_wait_" + instMetricName(next)
 }
 
+func (t *WavefrontStateTracker) classifySpecialWait(wf *Wavefront, inst *insts.Inst) string {
+	exec := wf.execution()
+	now := wf.state().VectorReadVisibleAt
+	if t.cu != nil {
+		now = t.cu.CurrentTime()
+	}
+	switch specialInstName(inst) {
+	case "s_waitcnt":
+		if exec.OutstandingVectorMemAccess > inst.VMCNT ||
+			(inst.VMCNT == 0 && t.cu != nil && wf.state().VectorReadVisibleAt > now) {
+			return "vmem_wait"
+		}
+		if exec.OutstandingScalarMemAccess > inst.LKGMCNT {
+			return "waitcnt"
+		}
+	case "s_waitcnt_vmcnt":
+		if exec.OutstandingVectorMemAccess > inst.VMCNT ||
+			(inst.VMCNT == 0 && t.cu != nil && wf.state().VectorReadVisibleAt > now) {
+			return "vmem_wait"
+		}
+	case "s_waitcnt_vscnt":
+		if exec.OutstandingVectorMemStore > inst.VSCNT {
+			return "vmem_wait"
+		}
+	case "s_waitcnt_lgkmcnt":
+		if exec.OutstandingScalarMemAccess > inst.LKGMCNT {
+			return "waitcnt"
+		}
+	case "s_waitcnt_expcnt":
+		if exec.OutstandingExportAccess > inst.EXPCNT {
+			return "waitcnt"
+		}
+	case "s_waitcnt_depctr":
+		if exec.DepCtrVaSdstReady > now || exec.DepCtrVaVccReady > now ||
+			exec.DepCtrSaSdstReady > now || exec.DepCtrVaSsrcReady > now ||
+			exec.WaitCntDepCtrDelay > 0 {
+			return "scoreboard_wait"
+		}
+	}
+	return ""
+}
+
 func (t *WavefrontStateTracker) classifyRunningWavefront(
 	wf *Wavefront,
 ) string {
@@ -139,34 +181,8 @@ func (t *WavefrontStateTracker) classifyRunningWavefront(
 	}
 
 	if inst.ExeUnit == insts.ExeUnitSpecial {
-		switch specialInstName(inst) {
-		case "s_waitcnt":
-			if wf.execution().OutstandingVectorMemAccess > inst.VMCNT ||
-				(inst.VMCNT == 0 && t.cu != nil &&
-					wf.state().VectorReadVisibleAt > t.cu.CurrentTime()) {
-				return "vmem_wait"
-			}
-			if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
-				return "waitcnt"
-			}
-		case "s_waitcnt_vmcnt":
-			if wf.execution().OutstandingVectorMemAccess > inst.VMCNT ||
-				(inst.VMCNT == 0 && t.cu != nil &&
-					wf.state().VectorReadVisibleAt > t.cu.CurrentTime()) {
-				return "vmem_wait"
-			}
-		case "s_waitcnt_vscnt":
-			if wf.execution().OutstandingVectorMemStore > inst.VSCNT {
-				return "vmem_wait"
-			}
-		case "s_waitcnt_lgkmcnt":
-			if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
-				return "waitcnt"
-			}
-		case "s_waitcnt_expcnt":
-			if wf.execution().OutstandingExportAccess > inst.EXPCNT {
-				return "waitcnt"
-			}
+		if reason := t.classifySpecialWait(wf, inst); reason != "" {
+			return reason
 		}
 		return classifySpecialInst(inst, wf)
 	}

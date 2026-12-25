@@ -59,6 +59,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 
 	// SOPP instructions
 	d.addInstType(&InstType{"s_nop", 0, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_sleep", 3, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_set_inst_prefetch_distance", 4, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_clause", 5, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_delay_alu", 7, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
@@ -71,7 +72,9 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"s_cbranch_vccnz", 36, FormatTable[SOPP], 0, ExeUnitBranch, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cbranch_execz", 37, FormatTable[SOPP], 0, ExeUnitBranch, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_cbranch_execnz", 38, FormatTable[SOPP], 0, ExeUnitBranch, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_code_end", 31, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_endpgm", 48, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_wakeup", 52, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_setprio", 53, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_sendmsg", 54, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_barrier", 61, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})

@@ -44,7 +44,7 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
   - `stats_*.csv` and `code.json` contain zero-hit disassembly for the occupancy-reported kernel instead of old `code:null` / header-only output.
   - zero-hit rows confirm code-object mapping but are not instruction-timing data.
 
-## Practical Guidance
+## Practical guidance
 
 - Prefer dispatch-windowed `rocprofv3` counters (including `TCP_*`, `TD_*`, and windowable `TA_FLAT_TOTAL_CYCLES`) when per-dispatch totals are needed.
 - Prefer `host_trap` or `stochastic` (`--pc-sampling-interval 4096`-`65536`) PC sampling over ATT if sampled-PC distributions are needed.
@@ -65,7 +65,7 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
 - If non-windowed TA counters (`TA_TA_BUSY`, `TA_VMEMCMD_CYCLES`, `TA_VMEMREQ_CYCLES`) are collected via device counting (`rocprofiler_configure_device_counting_service`), sample while the GPU is actively running (e.g. during a multi-iteration loop). Sampling after the GPU returns to idle can read zeros once GFXOFF resets GC perf counters.
 - Collection hygiene: rocprofv3 warns that `power_dpm_force_performance_level` is `auto`. Prefer the fixed-clock wrapper `amd/tests/deterministic/gfx1151/gpu_clock.sh` for repeatable runs. If using `profile_standard` directly, verify that the selected clock is safe before running a sustained workload. ATT traces the first dispatch of a kernel, which is cold (wavewait measured about 46k cycles cold against 39k warm for the same kernel on gfx1100). Use `--kernel-iteration-range` to trace a warm dispatch. Long traces can contain context-switch save/restore packets (`SQ_WAVES_SAVED`/`SQ_WAVES_RESTORED`). `s_delay_alu` is never traced and `s_clause` is sometimes traced as an IMMEDIATE packet, so a trace walk must skip instructions without packets.
 
-## WMMA Scheduler Findings
+## WMMA scheduler findings
 
 - `rocprofv3 --att` needs a populated WGP, not just a populated GPU. A one-workgroup launch with `--att-target-cu 0` (or `--att-target-cu -1`) can miss the selected WGP entirely. Launching `--grid-x 20` and selecting `--att-target-cu 0 --att-simd-select 0` (or `--att-target-cu -1`) captured every WMMA scheduler kernel. This is expected target selection, not a decoder bug. The zero-hit warning, disassembly fallback, and 1 MiB KFD overflow fix are already in the local `~/rocm-systems/` stack.
 - ATT is the only source that separated WMMA issue from execution: `duration - stall` is one cycle for a WMMA, while the 33-35 cycles are pipe latency and backpressure. Counter-only calibration would have kept the wrong 32-cycle occupancy model.
@@ -79,7 +79,7 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
 - `SQ_WAIT_ANY` (`ATT Idle`, including `SQ_WAIT_DELAY_ALU`, `SQ_WAIT_IFETCH`, and `SQ_WAIT_CNT_LGKM`) and `SQ_WAIT_INST_ANY` (`ATT Stall`, including `SQ_WAIT_INST_VALU`) are disjoint pre-issue versus post-selection wait buckets (`SQ_WAVE_CYCLES = Active + SQ_WAIT_ANY + SQ_WAIT_INST_ANY`). At one wave per SIMD, `SQ_WAIT_INST_VALU` per wave-iteration matches summed ATT `stall` to within 0.5 cycles.
 - PC sampling CLI and method support: gfx1151 supports both `--pc-sampling-method host_trap --pc-sampling-unit time` (interval `>= 1` us) and `--pc-sampling-method stochastic --pc-sampling-unit cycles` (power-of-two `256..1048576`). The CLI accepts plural `cycles` (not singular `cycle` as printed by `rocprofv3-avail`), and unsupported configurations direct users to `rocprofv3-avail info --pc-sampling`.
 
-## Findings
+## Load findings
 
 - `mask17` and `mask33` stay in the fast `4`-load regime.
 - Default `load-wave-count=5` and `mask37` stay in the slow `>4`-load regime.
@@ -91,14 +91,14 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
   - the dominant missing mechanism is that waves stay alive much longer once active load waves exceed `4`
   - same-SIMD pair placement matters much less than the `>4` active-load-wave threshold
 
-## Remaining Constraints
+## Remaining constraints
 
-### ATT Targeting Tiny Dispatches Remains a Sampling Limitation
+### ATT targeting tiny dispatches remains a sampling limitation
 
 - The original one-workgroup `mask33` shape can still miss the selected detailed ATT target CU/SIMD (even with `--att-target-cu -1`, which picks a static non-harvested WGP). Current tooling makes this obvious and emits zero-hit disassembly, but instruction timing still requires a target that actually sees a wave.
 - If exact one-workgroup tracing is required, sweep target CU/SIMD and keep the run isolated. A sequential sweep found `--att-target-cu 0 --att-simd-select 0x0` can capture this shape, but repeated runs can still miss because the dispatch is very small.
 
-### Hardware & Replay Caveats
+### Hardware & replay caveats
 
 - Non-windowable TA metrics (`TA_TA_BUSY`, `MemUnitBusy`, `TA_VMEMCMD_CYCLES`, `TA_VMEMREQ_CYCLES`) cannot be collected in dispatch-windowed `rocprofv3` mode and require device counting while the GPU is active (before idle GFXOFF resets GC counters).
 - Kernel replay (`--replay-mode kernel --kernel-replay-beta-enabled`) warms L0I/SQC caches across passes within a dispatch, so cold-cache L0I/ifetch measurements should continue using `--replay-mode application`.

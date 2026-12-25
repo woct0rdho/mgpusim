@@ -72,6 +72,9 @@ func (wf *Wavefront) HardwareID1() uint32 { return wf.hardwareID1 }
 // HardwareID2 returns the simulated HW_ID2 queue/pipeline value.
 func (wf *Wavefront) HardwareID2() uint32 { return wf.hardwareID2 }
 
+// ShaderCycles returns zero in functional emulation.
+func (wf *Wavefront) ShaderCycles() uint32 { return 0 }
+
 // PC returns the program counter
 func (wf *Wavefront) PC() uint64 {
 	return wf.pc

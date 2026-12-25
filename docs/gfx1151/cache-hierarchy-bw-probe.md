@@ -13,7 +13,7 @@ Planned after `load-wmma-dualwave-scheduler.md`, before multi-WGP persistent GEM
 - Vector store / atomic writeback acknowledgement (`s_waitcnt_vscnt`) and read/write turnaround
 - Sub-line sectoring and uncoalesced/strided/divergent address generation across 128 B lines / 32 B sectors
 
-## Kernel Studies
+## Kernel studies
 
 Implement deterministic kernels under `amd/tests/deterministic/gfx1151/cache_hierarchy_bw_probe/` with full output verification:
 - Study 1 - In-dispatch pointer-chase latency ladder (`L0V -> GL1 -> GL2 -> MALL -> LPDDR5X`):
@@ -26,13 +26,13 @@ Implement deterministic kernels under `amd/tests/deterministic/gfx1151/cache_hie
 - Study 4 - Coalescing, element width, and sector/stride penalties:
   - Compare wave32 `global_load_b128`, `b64`, `b32`, `u16` across unit-stride, 128 B-misaligned split, power-of-two strides (`2, 4, 8, 16, 32` elements), and broadcast-same-address (`s_load` vs uniform `global_load`), measuring transaction expansion (`TCP_REQ`, `GL1C_GL2_REQ_READ_32B/64B/128B`).
 
-## Executor Instructions
+## Executor instructions
 
 - Run all hardware sweeps strictly sequentially on a verified-idle GPU under `./amd/tests/deterministic/gfx1151/gpu_clock.sh run --target 2500 --` (matching the real sustained `SCLK : FCLK : UCLK` compute-to-memory ratio in `~/ComfyUI-FeatherOps/docs/gfx1151_benchmark_clock.md`. Keep `1500 MHz` for any ATT captures). On Study 1, also measure key tiers (`L0V`, `GL1`, `GL2`, `MALL`, `LPDDR5X`) at both `1500 MHz` and `2500 MHz` (recording `amd-smi metric --clock` UCLK/FCLK) so $\text{Cycles}(f_{\text{SCLK}}) = C_{\text{SCLK}} + T_{\text{ns}} \cdot f_{\text{SCLK}}$ algebraically separates SCLK-domain cache cycles from fixed-nanosecond off-SCLK latency. Run Go builds, tests, and simulator sweeps in parallel on CPU cores.
 - Upgrade `amd/samples/runner/timingconfig/gfx1151/builder.go` from a single `1 GHz` clock to explicit picosecond-native Akita clock domains (`SCLK = 2.5 GHz` default for WGP/L0/GL1/GL2, `FCLK` for the 32 MiB MALL, and `UCLK` / `8000 MT/s` for LPDDR5X-8000) and model the explicit 2-shader-array x 10-WGP hierarchy: per-SA 256 KiB GL1 between the per-CU 32 KiB L0V caches and the 2 MiB GL2, a 32 MiB MALL cache component between GL2 and the memory controllers, and calibrated LPDDR5X-8000 controller latency/bandwidth (replacing the fixed-cycle `idealmemcontroller`).
 - Replace the legacy GCN3 64 B `computeCoalescingPenalty` (`amd/timing/cu/vectormemoryunit.go`) with RDNA 3.5 128 B line / sector transaction generation matching Study 4.
 
-## Exit Gate
+## Exit gate
 
 Before persistent multi-WGP GEMM and `FeatherAttn` full-grid timing claims:
 - Zero regressions on `wmma_dualwave_scheduler`, `load_use_delay_probe`, `issue_scale_probe`, `lds_fragment_probe`, and `load_wmma_dualwave_scheduler`.

@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/mem/vm"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
@@ -139,9 +140,15 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 		s.cu.FrontendStateTracker.RecordFetchRequest()
 	}
 
+	delay := s.cu.comp.Spec.InstBlockFetchCycles
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		s.cu.comp.Spec.InstCacheMissCycles > 0 &&
+		s.cu.l0iLineMiss(wf, addr) {
+		delay += s.cu.comp.Spec.InstCacheMissCycles
+	}
 	state.NextFetchPC = addr + blockSize
 	state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
-		s.cu.comp.Spec.InstBlockFetchCycles, s.cu.CurrentTime())
+		delay, s.cu.CurrentTime())
 }
 
 // prefetchCandidate returns a wavefront and the line it reads ahead into the
@@ -184,8 +191,15 @@ func (s *SchedulerImpl) nextPrefetchLine(wf *Wavefront) (uint64, bool) {
 
 	codeEnd, _ := codeEnd(wf)
 	line := s.cu.instLineByteSize()
+	limit := wf.execution().PrefetchDistance
+	if limit <= 0 {
+		limit = s.cu.comp.Spec.InstPrefetchLines
+	}
+	if limit > s.cu.comp.Spec.InstPrefetchLines {
+		limit = s.cu.comp.Spec.InstPrefetchLines
+	}
 	demandLine := s.nextBlockPC(wf) &^ (line - 1)
-	last := demandLine + uint64(s.cu.comp.Spec.InstPrefetchLines)*line
+	last := demandLine + uint64(limit)*line
 
 	addr := max(state.PrefetchPC, demandLine+line)
 	for ; addr <= last && addr < codeEnd; addr += line {
@@ -218,4 +232,23 @@ func (cu *ComputeUnit) lineInFlight(pid vm.PID, line uint64) bool {
 	}
 
 	return false
+}
+
+// l0iLineMiss updates the per-wave direct-mapped L0I tag for an instruction
+// line. Each wave has its own 256-set view of the L0I tags.
+func (cu *ComputeUnit) l0iLineMiss(wf *Wavefront, addr uint64) bool {
+	line := addr >> cu.comp.Spec.Log2CachelineSize
+	slot := uint64(wf.handle) & 0xffffffff
+	key := (slot << 32) | (line & 255)
+	tag := line + 1
+	tags := cu.comp.State.InstCacheTags
+	if tags == nil {
+		tags = make(map[uint64]uint64)
+		cu.comp.State.InstCacheTags = tags
+	}
+	if tags[key] == tag {
+		return false
+	}
+	tags[key] = tag
+	return true
 }

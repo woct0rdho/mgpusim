@@ -185,7 +185,7 @@ func SpecForArchitecture(archType arch.Type) Spec {
 		// s_cmp and an immediately following s_cbranch_scc0/1. Keep the value
 		// under direct gate measurement in issue-scale-probe.md.
 		spec.RegisterScoreboard = true
-		spec.SCCToBranchCycles = 9
+		spec.SCCToBranchCycles = 12
 	}
 	return spec
 }
@@ -218,8 +218,19 @@ func (b *Builder) equipScheduler(cu *ComputeUnit) {
 }
 
 func (b *Builder) equipScalarUnits(cu *ComputeUnit) {
-	branchUnit := NewBranchUnit(cu, b.resources.ALU)
-	cu.BranchUnit = branchUnit
+	branchCount := 1
+	if b.spec.ArchitectureType == arch.RDNA35 {
+		// gfx1151 issues branches independently on all four SIMDs
+		// (issue-scale-probe Study 1b).
+		branchCount = b.spec.SIMDCount
+	}
+	cu.BranchUnits = make([]SubComponent, branchCount)
+	for i := 0; i < branchCount; i++ {
+		unit := NewBranchUnit(cu, b.resources.ALU)
+		unit.index = i
+		cu.BranchUnits[i] = unit
+	}
+	cu.BranchUnit = cu.BranchUnits[0]
 
 	scalarDecoder := NewDecodeUnit(cu)
 	scalarDecoder.stage = "decode_scalar"

@@ -118,6 +118,11 @@ type ScalarUnitState struct {
 type SchedulerState struct {
 	Internal, Barrier    []waveHandle
 	NoProgress, LastSIMD int
+	// LastScalarWave and ScalarSwitchNotBefore model the per-SIMD sticky
+	// scalar issue and the one-cycle bubble when switching scalar waves.
+	LastScalarWave        []waveHandle
+	PendingScalarWave     []waveHandle
+	ScalarSwitchNotBefore []timing.VTimeInPicoSec
 }
 type VectorUnitState struct {
 	Instructions, Transactions uint64
@@ -186,14 +191,21 @@ type MatrixCoreState struct {
 func (s *State) Initialize(c *Comp) {
 	*s = State{
 		InstTasks: make(map[uint64]uint64), WFTasks: make(map[uint64]uint64),
-		WGTasks: make(map[uint64]uint64), RequestTasks: make(map[uint64]uint64),
+		InstCacheTags: make(map[uint64]uint64),
+		WGTasks:       make(map[uint64]uint64), RequestTasks: make(map[uint64]uint64),
 		VMemReturnSeq:             make(map[uint64]VMemReturnOrder),
 		NextVectorReturnSeq:       make([]uint64, vmemReturnPartitions),
 		NextVectorReturnToRelease: make([]uint64, vmemReturnPartitions),
 		Groups:                    make([]WorkGroupState, numWfPools*c.Spec.WfPoolSize),
 		Waves:                     make([]WaveState, numWfPools*c.Spec.WfPoolSize),
-		Instructions:              make(map[uint64]InstructionState),
-		WFTimes:                   make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
+		BranchUnits:               make([]StageState, max(1, c.Spec.SIMDCount)),
+		Scheduler: SchedulerState{
+			LastScalarWave:        make([]waveHandle, numWfPools),
+			PendingScalarWave:     make([]waveHandle, numWfPools),
+			ScalarSwitchNotBefore: make([]timing.VTimeInPicoSec, numWfPools),
+		},
+		Instructions: make(map[uint64]InstructionState),
+		WFTimes:      make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
 		SRegisters: make([]byte, c.Spec.SGPRCount*4), VRegisters: make([][]byte, c.Spec.SIMDCount),
 		Decoders: make([]DecoderState, 4), SIMDs: make([]SIMDState, c.Spec.SIMDCount),
 	}

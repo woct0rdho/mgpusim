@@ -449,11 +449,16 @@ func (b *Builder) buildSAs() {
 	// warm-MALL tail on the memory controller.
 	cuSpec.VMemResultLatency = 0
 	cuSpec.VecMemInstPipelineStages = 1
+	// Each SIMD issues scalar ALU instructions at one per cycle independently
+	// of the other SIMDs in the WGP (issue-scale-probe Study 1a).
+	cuSpec.ScalarUnitCount = 4
 	// One unified fetch model serves every gfx1151 kernel: 128 B blocks in a
 	// four-block wave window, with demand fetches only.
 	cuSpec.InstBlockByteSize = 128
 	cuSpec.InstBlockFetchCycles = 0
 	cuSpec.InstBufByteSize = 128 * 4
+	cuSpec.InstCacheMissCycles = 95
+	cuSpec.PrevInstLines = 16
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
@@ -471,6 +476,7 @@ func (b *Builder) buildSAs() {
 			Mapping: cache.SetMappingModulo, LineStride: 1,
 		}).
 		WithL1VBankLatency(43).
+		WithL1IBankLatency(10).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).

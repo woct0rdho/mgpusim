@@ -31,7 +31,7 @@ Keep this probe as a diagnostic, not a prerequisite. Its synthetic load-only ker
 
 Each phase uses compact wave ranks so arbitrary masks consume disjoint input regions. The output is the sum of both phases for each lane's wave.
 
-## Current Progress
+## Current progress
 
 - Hardware and functional simulator harnesses verify deterministic per-lane output.
 - RDNA 3.5 `s_mov_b64` decoding required by the generated kernel is implemented.
@@ -46,7 +46,7 @@ Each phase uses compact wave ranks so arbitrary masks consume disjoint input reg
   - `0xfe -> 0x01`
   - 7 hardware cases and 7 emulator cases
 
-## Correctness Test
+## Correctness test
 
 Build the hardware probe:
 
@@ -74,7 +74,7 @@ go run ./amd/tests/deterministic/gfx1151/overload_latch_probe \
 
 Changes to wave retirement, VMEM completion, scheduling, or scalar control flow should rerun the seven mask transitions listed above.
 
-## Timing Questions
+## Timing questions
 
 When precise timing work resumes, use this probe to determine:
 - Whether the slow `>4`-load-wave regime ends immediately when active-wave count drops.
@@ -83,7 +83,7 @@ When precise timing work resumes, use this probe to determine:
 - Whether changing the identities of active waves changes the transition independently of count.
 - Which simulator state best predicts any observed carry-over: VMEM queues, scoreboards, scheduler population, or front-end state.
 
-## Next Steps
+## Next steps
 
 - Collect phase-separated hardware timing instead of only total-kernel timing.
 - Add simulator diagnostics at the phase boundary.

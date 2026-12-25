@@ -40,6 +40,11 @@ func (wf *operationWave) HardwareID1() uint32 { return wf.value.HardwareID1 }
 // HardwareID2 returns the simulated HW_ID2 queue/pipeline value.
 func (wf *operationWave) HardwareID2() uint32 { return wf.value.HardwareID2 }
 
+// ShaderCycles returns the low 20 bits of the current timing clock.
+func (wf *operationWave) ShaderCycles() uint32 {
+	return uint32(wf.cu.comp.Spec.Freq.Cycle(wf.cu.CurrentTime()) & 0xfffff)
+}
+
 // PID returns pid
 func (wf *operationWave) PID() vm.PID {
 	return wf.value.PID
