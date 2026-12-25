@@ -137,4 +137,37 @@ var _ = Describe("ALU", func() {
 		Expect(asInt32(uint32(dst))).To(Equal(int32(-20000)))
 	})
 
+	It("should run RDNA35 s_addk_i32 with signed overflow", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPK
+		state.inst.InstName = "s_addk_i32"
+		state.inst.Opcode = 15
+		state.inst.SImm16 = insts.NewIntOperand(0, int64(int16ToBits(1)))
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(0x7fffffff))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 0, 1), 0)
+		Expect(uint32(dst)).To(Equal(uint32(0x80000000)))
+		Expect(state.SCC()).To(Equal(uint8(1)))
+	})
+
+	It("should run RDNA35 s_mulk_i32 at opcode 16", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPK
+		state.inst.InstName = "s_mulk_i32"
+		state.inst.Opcode = 16
+		state.inst.SImm16 = insts.NewIntOperand(0, int64(int16ToBits(100)))
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(200))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(insts.NewSRegOperand(0, 0, 1), 0)
+		Expect(dst).To(Equal(uint64(20000)))
+	})
+
 })

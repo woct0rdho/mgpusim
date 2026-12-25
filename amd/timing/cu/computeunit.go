@@ -656,6 +656,14 @@ func (cu *ComputeUnit) vectorIssuePartition(simdID int) int {
 	return vmemIssuePartition(simdID)
 }
 
+func (cu *ComputeUnit) vectorReturnPartition(simdID int) int {
+	if len(cu.comp.Ports.VectorMemExtra) == 0 {
+		return 0
+	}
+
+	return vmemReturnPartition(simdID)
+}
+
 // vmemReturnPartitions is the number of independent in-order VMEM return
 // queues in a logical gfx1151 timing CU. A logical CU represents one WGP, so
 // its two halves correspond to the two hardware CUs (SIMD 0/2 and SIMD 1/3).
@@ -735,7 +743,7 @@ func (cu *ComputeUnit) handleVectorDataLoadReturn(
 				cu.comp.Spec.VMemResultLatency, cu.CurrentTime())
 		}
 
-		partition := vmemReturnPartition(wf.execution().SIMDID)
+		partition := cu.vectorReturnPartition(wf.execution().SIMDID)
 		seq := cu.vectorReturnSeq(info.Inst, partition)
 		cu.comp.State.VectorReturns = append(
 			cu.comp.State.VectorReturns,

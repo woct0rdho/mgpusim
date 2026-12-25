@@ -354,7 +354,7 @@ func (u *VectorMemoryUnit) executeVectorLoad(
 	u.startIssueSubtask(wave.InstID())
 
 	partition := u.cu.vectorIssuePartition(wave.execution().SIMDID)
-	u.cu.assignVectorReturnSeq(wave.InstID(), vmemReturnPartition(wave.execution().SIMDID))
+	u.cu.assignVectorReturnSeq(wave.InstID(), u.cu.vectorReturnPartition(wave.execution().SIMDID))
 
 	wave.execution().OutstandingVectorMemAccess++
 	if flatUsesLGKMCnt(wave.Inst()) {

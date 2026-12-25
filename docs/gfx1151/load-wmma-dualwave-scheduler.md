@@ -99,6 +99,7 @@ Once its four prerequisite probes pass their gates, this probe must answer:
 ## Next Steps
 
 - Re-verify zero regressions on `placement_probe`, `wmma_dualwave_scheduler`, `load_use_delay_probe`, `issue_scale_probe`, and `lds_fragment_probe` before and after any overlap fix.
+- Run PMC and throughput sweeps sequentially on a verified-idle GPU at `--target 2500` (matching the real sustained `SCLK : FCLK : UCLK` compute-to-memory overlap balance. Record `amd-smi metric --clock`), and use `--target 1500` for ATT captures to avoid SQTT token-FIFO stalls. Model explicit `SCLK` (`2.5 GHz`) vs off-SCLK (`MALL`/`LPDDR5X` real `ns`) domains in `gfx1151/builder.go` using the two-point 1500/2500 MHz decomposition recorded in `load-use-delay-probe.md` so `1500 MHz` and `2500 MHz` predictions come from the same physical latencies without refitting.
 - Run the global-load/register-WMMA matrix (`load-wave-count = 0..8`, `0x55`, `0xaa`, `0x0f`, `0x81`, `0x7e`) against hardware PMCs and ATT without refitting isolated VMEM or WMMA parameters.
 - Add the LDS-staged WMMA kernel mode (`global_load_b128` -> `ds_store` -> `s_barrier` -> `ds_load` -> `1/2/3` WMMAs per fragment) and validate both `4`- and `8`-load-wave schedules plus de-phasing/priority/clause/`s_sleep` variants.
 - Carry the validated staging model into multi-WGP memory scaling (`cache-hierarchy-bw-probe.md`) and representative Feather `mm_fp16` tiles.

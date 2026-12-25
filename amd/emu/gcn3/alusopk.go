@@ -8,11 +8,6 @@ import (
 )
 
 func (u *ALU) runSOPK(state emu.InstEmuState) {
-	if state.Inst().Opcode == 15 {
-		u.runSMULKI32(state)
-		return
-	}
-
 	switch sopkInstName(state.Inst()) {
 	case "s_movk_i32":
 		u.runSMOVKI32(state)
@@ -24,6 +19,8 @@ func (u *ALU) runSOPK(state emu.InstEmuState) {
 		u.runSCMPKEQI32(state)
 	case "s_cmpk_lg_i32":
 		u.runSCMPKLGI32(state)
+	case "s_addk_i32":
+		u.runSADDKI32(state)
 	case "s_mulk_i32":
 		u.runSMULKI32(state)
 	case "s_waitcnt_vscnt", "s_waitcnt_vmcnt", "s_waitcnt_expcnt", "s_waitcnt_lgkmcnt":
@@ -39,6 +36,7 @@ var sopkSemanticNames = map[insts.Opcode]string{
 	1:  "s_cmovk_i32",
 	2:  "s_cmpk_eq_i32",
 	3:  "s_cmpk_lg_i32",
+	14: "s_addk_i32",
 	15: "s_mulk_i32",
 	17: "s_getreg_b32",
 }
@@ -106,6 +104,20 @@ func (u *ALU) runSCMPKLGI32(state emu.InstEmuState) {
 	imm := asInt16(uint16(state.ReadOperand(inst.SImm16, 0) & 0xffff))
 	dst := state.ReadOperand(inst.Dst, 0)
 	if asInt16(uint16(dst)) != imm {
+		state.SetSCC(1)
+	} else {
+		state.SetSCC(0)
+	}
+}
+
+func (u *ALU) runSADDKI32(state emu.InstEmuState) {
+	inst := state.Inst()
+	imm := asInt16(uint16(state.ReadOperand(inst.SImm16, 0) & 0xffff))
+	dst := asInt32(uint32(state.ReadOperand(inst.Dst, 0)))
+	res := dst + int32(imm)
+	state.WriteOperand(inst.Dst, 0, int64ToBits(int64(res)))
+
+	if dst >= 0 == (imm >= 0) && (res >= 0) != (dst >= 0) {
 		state.SetSCC(1)
 	} else {
 		state.SetSCC(0)

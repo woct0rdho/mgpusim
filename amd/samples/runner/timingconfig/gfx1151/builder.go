@@ -11,6 +11,7 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/sampling"
 
 	"github.com/sarchlab/akita/v5/mem"
+	"github.com/sarchlab/akita/v5/mem/cache"
 	"github.com/sarchlab/akita/v5/mem/cache/writeback"
 	"github.com/sarchlab/akita/v5/mem/datamover"
 	"github.com/sarchlab/akita/v5/mem/dram"
@@ -465,8 +466,11 @@ func (b *Builder) buildSAs() {
 		WithL1VMSHREntries(512).
 		WithL1VMaxInFlight(512).
 		WithL1VROBBufferSize(1024).
-		WithL1VNumWays(256).
-		WithL1VBankLatency(39).
+		WithL1VNumWays(4).
+		WithL1VSetIndexing(cache.SetIndexing{
+			Mapping: cache.SetMappingModulo, LineStride: 1,
+		}).
+		WithL1VBankLatency(43).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
@@ -533,7 +537,7 @@ func (b *Builder) buildDRAMControllers() {
 
 	spec := idealmemcontroller.DefaultSpec()
 	spec.Freq = b.freq
-	spec.Latency = 274
+	spec.Latency = 279
 	spec.NumReqPerCycle = 16
 
 	for i := 0; i < b.numMemoryBank; i++ {

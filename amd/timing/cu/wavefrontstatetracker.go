@@ -134,17 +134,46 @@ func (t *WavefrontStateTracker) classifyRunningWavefront(
 		return "exec_unknown"
 	}
 
-	if wf.execution().OutstandingVectorMemAccess > 0 {
+	if inst.ExeUnit == insts.ExeUnitVMem {
 		return vmemWaitMetricName(inst)
+	}
+
+	if inst.ExeUnit == insts.ExeUnitSpecial {
+		switch specialInstName(inst) {
+		case "s_waitcnt":
+			if wf.execution().OutstandingVectorMemAccess > inst.VMCNT ||
+				(inst.VMCNT == 0 && t.cu != nil &&
+					wf.state().VectorReadVisibleAt > t.cu.CurrentTime()) {
+				return "vmem_wait"
+			}
+			if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
+				return "waitcnt"
+			}
+		case "s_waitcnt_vmcnt":
+			if wf.execution().OutstandingVectorMemAccess > inst.VMCNT ||
+				(inst.VMCNT == 0 && t.cu != nil &&
+					wf.state().VectorReadVisibleAt > t.cu.CurrentTime()) {
+				return "vmem_wait"
+			}
+		case "s_waitcnt_vscnt":
+			if wf.execution().OutstandingVectorMemStore > inst.VSCNT {
+				return "vmem_wait"
+			}
+		case "s_waitcnt_lgkmcnt":
+			if wf.execution().OutstandingScalarMemAccess > inst.LKGMCNT {
+				return "waitcnt"
+			}
+		case "s_waitcnt_expcnt":
+			if wf.execution().OutstandingExportAccess > inst.EXPCNT {
+				return "waitcnt"
+			}
+		}
+		return classifySpecialInst(inst, wf)
 	}
 
 	if inst.FormatType == insts.SMEM &&
 		wf.execution().OutstandingScalarMemAccess > 0 {
 		return "smem_wait"
-	}
-
-	if inst.ExeUnit == insts.ExeUnitSpecial {
-		return classifySpecialInst(inst, wf)
 	}
 
 	return "exec_" + instMetricName(inst)
@@ -270,7 +299,7 @@ func (t *WavefrontStateTracker) waveBlockedByOtherClause(
 }
 
 func classifySpecialInst(inst *insts.Inst, wf *Wavefront) string {
-	switch inst.InstName {
+	switch specialInstName(inst) {
 	case "s_waitcnt", "s_waitcnt_vmcnt", "s_waitcnt_lgkmcnt",
 		"s_waitcnt_vscnt", "s_waitcnt_expcnt":
 		return "waitcnt"

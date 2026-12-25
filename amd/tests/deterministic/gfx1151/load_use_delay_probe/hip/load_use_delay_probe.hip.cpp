@@ -597,7 +597,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -614,7 +615,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_4
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -631,7 +633,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -648,7 +651,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_8
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -665,7 +669,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -682,7 +687,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_12
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -699,7 +705,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -716,7 +723,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_16
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -733,7 +741,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -750,7 +759,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_24
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -767,7 +777,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -784,7 +795,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_32
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -801,7 +813,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -818,7 +831,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_48
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -835,7 +849,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -852,7 +867,8 @@ __device__ __forceinline__ void runAsmLoadUseSequence(
                 "global_load_b128 v[20:23], v[24:25], off\n\t"
                 AMDGPU_FILL_OP_64
                 "s_getreg_b32 %2, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
-                                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
+                "s_waitcnt vmcnt(0)\n\t"
+                "s_getreg_b32 s30, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
                 "s_sub_u32 %2, s30, %2\n\t"
                 "s_and_b32 %2, 0xfffff, %2\n\t"
                 "s_getreg_b32 %3, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"
@@ -1265,11 +1281,7 @@ __device__ __forceinline__ void runBurstProbe(
         // is the measured event; the final wait keeps the checksum valid. Use
         // the compiler intrinsic: an opaque inline-asm wait makes LLVM's
         // waitcnt pass insert one vmcnt wait before each values[i] read.
-        if (ringWaveMask != 0) {
-            finalBurstWait<N, 1>(values, partialWait);
-        } else {
-            finalBurstWait<N, Keep>(values, partialWait);
-        }
+        finalBurstWait<N, Keep>(values, partialWait);
 
         if constexpr (Consume == 1) {
             // Keep every load live without a VALU checksum. This isolates
