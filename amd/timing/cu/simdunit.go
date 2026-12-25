@@ -8,6 +8,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
 // A SIMDUnit performs branch operations
@@ -119,7 +120,75 @@ func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
 // for a non-WMMA VALU or VOPD instruction at the given cycle.
 func (u *SIMDUnit) canAcceptVALU(now uint64) bool {
 	u.pruneVALUCredits(now)
-	return len(u.state().VALUCreditFree) < valuPostIssueDepth
+	u.pruneVALUFIFO(now)
+	pending := 0
+	for _, entry := range u.state().VALUFIFO {
+		if entry.ExecCycle > now {
+			pending++
+		}
+	}
+	return len(u.state().VALUCreditFree) < valuPostIssueDepth &&
+		pending < valuFIFODepth
+}
+
+// pruneVALUFIFO releases entries whose result is ready at or before now.
+func (u *SIMDUnit) pruneVALUFIFO(now uint64) {
+	fifo := u.state().VALUFIFO
+	n := 0
+	for n < len(fifo) && fifo[n].ReadyCycle <= now {
+		n++
+	}
+	if n > 0 {
+		u.state().VALUFIFO = fifo[n:]
+	}
+}
+
+// waveVALUFIFOReady returns the latest result-ready cycle among the in-flight
+// VALU FIFO entries of one wave. It is the drain point used by s_getreg_b32.
+func (u *SIMDUnit) waveVALUFIFOReady(wf waveHandle, now uint64) uint64 {
+	ready := now
+	for _, entry := range u.state().VALUFIFO {
+		if entry.WF == wf && entry.ReadyCycle > ready {
+			ready = entry.ReadyCycle
+		}
+	}
+	return ready
+}
+
+// chargeVALUInstruction admits an ordinary VALU or VOPD instruction into the
+// per-SIMD post-issue FIFO. Stage 1 may issue dependent VALU instructions
+// ahead of their producer; Stage 2 enforces the in-order pipe, operand
+// readiness, and 5-cycle result latency. The existing shared WMMA/VALU pipe
+// credit tracking is retained for instructions queued behind a WMMA.
+func (u *SIMDUnit) chargeVALUInstruction(
+	wf *Wavefront, inst *insts.Inst, now uint64,
+) (ready uint64, delayReady uint64, ok bool) {
+	if !u.canAcceptVALU(now) {
+		return 0, 0, false
+	}
+	wasQueued := u.state().WMMAPipeReady > now
+	legacyReady := u.chargeVALU(now)
+
+	depReady := now
+	if sb := wf.scoreboard(); sb != nil {
+		depReady = sb.VALUDependencyCycle(inst, now)
+	}
+	exec := now
+	if fifo := u.state().VALUFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
+		exec = fifo[len(fifo)-1].ExecCycle + 1
+	}
+	if depReady > exec {
+		exec = depReady
+	}
+	ready = exec + valuFIFOLatency
+	if wasQueued {
+		ready = legacyReady
+	}
+	delayReady = ready
+	u.state().VALUFIFO = append(u.state().VALUFIFO, VALUFIFOEntry{
+		WF: wf.handle, Inst: wf.InstID(), ExecCycle: exec, ReadyCycle: ready,
+	})
+	return ready, delayReady, true
 }
 
 // reserveWMMA admits a WMMA to the pipe and returns the cycle at which its

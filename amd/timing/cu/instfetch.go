@@ -5,6 +5,7 @@ import (
 
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/mem/vm"
+	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
@@ -20,7 +21,18 @@ const frontBufferHitCycles = 4
 func (s *SchedulerImpl) doBlockFetch() bool {
 	madeProgress := false
 
-	if wf := s.blockFetchCandidate(); wf != nil && s.cu.instMemPort().CanSend() {
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		// Each SIMD has its own front-end fetch stream; the shared L1I cache
+		// accepts up to four requests per cycle.
+		for _, pool := range s.cu.WfPools {
+			if wf := s.blockFetchCandidateInPool(pool); wf != nil &&
+				s.cu.instMemPort().CanSend() {
+				s.sendBlockFetch(wf)
+				madeProgress = true
+			}
+		}
+	} else if wf := s.blockFetchCandidate(); wf != nil &&
+		s.cu.instMemPort().CanSend() {
 		s.sendBlockFetch(wf)
 		madeProgress = true
 	}
@@ -45,10 +57,23 @@ func (s *SchedulerImpl) doBlockFetch() bool {
 // the oldest wavefront goes first. A wavefront held back only by the least
 // time between its block requests wakes the compute unit when that time is up.
 func (s *SchedulerImpl) blockFetchCandidate() *Wavefront {
+	var toFetch *Wavefront
+	for _, pool := range s.cu.WfPools {
+		wf := s.blockFetchCandidateInPool(pool)
+		if wf != nil && (toFetch == nil || fetchesBlockBefore(wf, toFetch)) {
+			toFetch = wf
+		}
+	}
+	return toFetch
+}
+
+func (s *SchedulerImpl) blockFetchCandidateInPool(
+	wfPool *WavefrontPool,
+) *Wavefront {
 	now := s.cu.CurrentTime()
 	var toFetch *Wavefront
 
-	for _, wfPool := range s.cu.WfPools {
+	{
 		for _, handle := range wfPool.ids() {
 			wf := wfPool.cu.wave(handle)
 			if !s.hasFreeBlock(wf) {
@@ -61,10 +86,9 @@ func (s *SchedulerImpl) blockFetchCandidate() *Wavefront {
 				continue
 			}
 			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-				s.cu.waveHasFetchInFlight(wf) {
+				s.cu.waveHasOtherLineFetchInFlight(wf) {
 				continue
 			}
-
 			if toFetch == nil || fetchesBlockBefore(wf, toFetch) {
 				toFetch = wf
 			}
@@ -80,6 +104,9 @@ func (s *SchedulerImpl) blockFetchCandidate() *Wavefront {
 func fetchesBlockBefore(a, b *Wavefront) bool {
 	if ra, rb := isRedirectedStream(a), isRedirectedStream(b); ra != rb {
 		return ra
+	}
+	if a.execution().LastFetchTime != b.execution().LastFetchTime {
+		return a.execution().LastFetchTime < b.execution().LastFetchTime
 	}
 
 	return a.UID < b.UID
@@ -107,11 +134,22 @@ func (s *SchedulerImpl) hasFreeBlock(wf *Wavefront) bool {
 		return false
 	}
 
+	blockSize := s.cu.fetchUnitByteSize()
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 && blockSize > 0 {
+		// The gfx1151 wave buffer is a 4-block sliding window: one current
+		// block, one demand-lookahead block, and the remaining two blocks
+		// retained behind PC. S_SET_INST_PREFETCH_DISTANCE controls the
+		// behind-PC retention partition; additional block lookahead does not
+		// reduce serialized line-fill latency on large sequential streams.
+		pcBlock := wf.PC() &^ (blockSize - 1)
+		maxBlock := pcBlock + blockSize
+		return next <= maxBlock
+	}
+
 	// Once the stream has issued anything, the blocks before the end of the
 	// last issued instruction are free. The PC only seeds an empty stream: a
 	// taken branch writes its target into the PC before it redirects the
 	// stream, and that target frees nothing.
-	blockSize := s.cu.fetchUnitByteSize()
 	issued := state.IssuedEnd
 	if issued == 0 {
 		issued = wf.PC()
@@ -132,6 +170,51 @@ func (s *SchedulerImpl) nextBlockPC(wf *Wavefront) uint64 {
 	return wf.execution().NextFetchPC
 }
 
+// sendFrontBufferBlockFetch appends a synchronous per-SIMD front-buffer hit
+// to the wave's instruction buffer or keeps it as a pending lookahead block.
+func (s *SchedulerImpl) sendFrontBufferBlockFetch(
+	wf *Wavefront, addr, blockSize uint64, data []byte,
+) {
+	state := wf.execution()
+	waiting := !s.cu.hasInstructionReady(wf)
+	if state.NextFetchPC == 0 && len(state.InstBuffer) == 0 {
+		state.InstBufferStartPC = addr
+	}
+	appended := false
+	if len(state.InstBuffer) == 0 && addr == state.InstBufferStartPC {
+		state.InstBuffer = append(state.InstBuffer, data...)
+		appended = true
+	} else if addr == state.InstBufferStartPC+uint64(len(state.InstBuffer)) {
+		state.InstBuffer = append(state.InstBuffer, data...)
+		appended = true
+	} else if wf.PC() >= addr && wf.PC() < addr+uint64(len(data)) {
+		state.InstBufferStartPC = addr
+		state.InstBuffer = append(state.InstBuffer[:0], data...)
+		appended = true
+	} else if addr >= state.InstBufferStartPC {
+		s.cu.storePendingInstBlockRaw(wf, addr, data, state.FetchEpoch)
+	}
+	if appended {
+		if s.cu.FrontendStateTracker != nil {
+			s.cu.FrontendStateTracker.RecordFetchedBytes(len(data))
+		}
+		s.cu.drainPendingInstBlocks(wf)
+	}
+	state.LastFetchTime = s.cu.CurrentTime()
+	state.NextFetchPC = addr + blockSize
+	state.BlockFetchNotBefore = s.cu.CurrentTime()
+	if waiting {
+		hold := s.cu.comp.Spec.Freq.NCyclesLater(
+			frontBufferHitCycles, s.cu.CurrentTime())
+		if state.BranchRedirectNotBefore > hold {
+			hold = state.BranchRedirectNotBefore
+		} else {
+			state.BranchRedirectNotBefore = hold
+		}
+		s.cu.comp.TickAt(hold)
+	}
+}
+
 // sendBlockFetch requests the next block of the wavefront's fetch stream.
 func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 	state := wf.execution()
@@ -142,38 +225,32 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 	}
 
 	if data, ok := s.cu.frontBufferLookup(wf, addr); ok {
-		waiting := !s.cu.hasInstructionReady(wf)
-		if state.NextFetchPC == 0 && len(state.InstBuffer) == 0 {
-			state.InstBufferStartPC = addr
-		}
-		if len(state.InstBuffer) == 0 {
-			state.InstBufferStartPC = addr
-			state.InstBuffer = append(state.InstBuffer, data...)
-		} else if addr == state.InstBufferStartPC+uint64(len(state.InstBuffer)) {
-			state.InstBuffer = append(state.InstBuffer, data...)
-		} else if wf.PC() >= addr && wf.PC() < addr+uint64(len(data)) {
-			state.InstBufferStartPC = addr
-			state.InstBuffer = append(state.InstBuffer[:0], data...)
-		}
+		s.sendFrontBufferBlockFetch(wf, addr, blockSize, data)
+		return
+	}
+
+	if s.cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		s.sendInstFetch(wf, addr, blockSize, false)
 		if s.cu.FrontendStateTracker != nil {
-			s.cu.FrontendStateTracker.RecordFetchedBytes(len(data))
+			s.cu.FrontendStateTracker.RecordFetchRequest()
 		}
+		state.NextFetchPC = addr + blockSize
+		state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
+			s.cu.comp.Spec.InstBlockFetchCycles, s.cu.CurrentTime())
+		return
+	}
+
+	lineSize := s.cu.instLineByteSize()
+	lineBase := addr &^ (lineSize - 1)
+	if s.cu.hasPendingFetchLine(wf, lineBase) {
+		s.queueCoalescedBlockFetch(wf, addr, lineBase, lineSize)
 		state.LastFetchTime = s.cu.CurrentTime()
 		state.NextFetchPC = addr + blockSize
 		state.BlockFetchNotBefore = s.cu.CurrentTime()
-		if waiting {
-			hold := s.cu.comp.Spec.Freq.NCyclesLater(
-				frontBufferHitCycles, s.cu.CurrentTime())
-			if state.BranchRedirectNotBefore > hold {
-				hold = state.BranchRedirectNotBefore
-			} else {
-				state.BranchRedirectNotBefore = hold
-			}
-			s.cu.comp.TickAt(hold)
-		}
 		return
 	}
-	s.sendInstFetch(wf, addr, blockSize, false)
+
+	s.sendBlockLineFetch(wf, addr, lineBase, lineSize)
 	if s.cu.FrontendStateTracker != nil {
 		s.cu.FrontendStateTracker.RecordFetchRequest()
 	}
@@ -181,6 +258,82 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 	state.NextFetchPC = addr + blockSize
 	state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
 		s.cu.comp.Spec.InstBlockFetchCycles, s.cu.CurrentTime())
+}
+
+// prefetchAheadBlocks returns the number of 64 B blocks the wave requests
+// ahead of its current PC. Prefetch mode 0 is the hardware default observed on
+// the loop probe and behaves like one line ahead.
+func (cu *ComputeUnit) prefetchAheadBlocks(wf *Wavefront) int {
+	pf := wf.execution().PrefetchDistance
+	if pf < 1 || pf > 3 {
+		pf = 1
+	}
+	return pf
+}
+
+func (s *SchedulerImpl) canFetchBlockNow(wf *Wavefront) bool {
+	cu := s.cu
+	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		return true
+	}
+	blockSize := cu.fetchUnitByteSize()
+	addr := s.nextBlockPC(wf)
+	pcBlock := wf.PC() &^ (blockSize - 1)
+	lineSize := cu.instLineByteSize()
+	lineBase := addr &^ (lineSize - 1)
+	if pcBlock >= addr || !cu.hasCompleteInstruction(wf) ||
+		cu.frontBufferHasLine(wf, lineBase) ||
+		cu.hasPendingFetchLine(wf, lineBase) {
+		return true
+	}
+	return false
+}
+
+func (cu *ComputeUnit) frontBufferHasLine(wf *Wavefront, lineBase uint64) bool {
+	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		return false
+	}
+	fb := cu.frontBuffer(wf.execution().SIMDID)
+	if fb == nil {
+		return false
+	}
+	pid := wf.PID()
+	for i := range fb.Lines {
+		if fb.Lines[i].PID == pid && fb.Lines[i].Address == lineBase {
+			return true
+		}
+	}
+	return false
+}
+
+func (cu *ComputeUnit) hasPendingFetchLine(wf *Wavefront, lineBase uint64) bool {
+	pid := wf.PID()
+	for _, info := range cu.comp.State.InstFetch {
+		if !info.Prefetch && !info.Coalesced && info.Line == lineBase &&
+			info.PID == pid && info.SIMD == wf.execution().SIMDID &&
+			info.WF != wf.handle {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *SchedulerImpl) queueCoalescedBlockFetch(
+	wf *Wavefront, blockAddr, lineBase, lineSize uint64,
+) {
+	req := messaging.Msg{Payload: memprotocol.ReadReq{
+		Address: lineBase, AccessByteSize: lineSize, PID: wf.PID()}}
+	info := new(InstFetchReqInfo)
+	info.Req = req
+	info.Address = blockAddr
+	info.Line = lineBase
+	info.PID = wf.PID()
+	info.SIMD = wf.execution().SIMDID
+	info.Coalesced = true
+	info.Epoch = wf.execution().FetchEpoch
+	info.Wavefront = wf
+	wf.execution().IsFetching = true
+	s.cu.comp.State.InstFetch = append(s.cu.comp.State.InstFetch, s.cu.fetchState(info))
 }
 
 // prefetchCandidate returns a wavefront and the line it reads ahead into the
@@ -236,7 +389,7 @@ func (s *SchedulerImpl) nextPrefetchLine(wf *Wavefront) (uint64, bool) {
 	addr := max(state.PrefetchPC, demandLine+line)
 	for ; addr <= last && addr < codeEnd; addr += line {
 		if !s.cu.lineInFlight(wf.PID(), addr) {
-			state.PrefetchPC = addr
+			state.PrefetchPC = addr + line
 			return addr, true
 		}
 	}
@@ -266,9 +419,9 @@ func (cu *ComputeUnit) lineInFlight(pid vm.PID, line uint64) bool {
 	return false
 }
 
-// frontBufferLineLimit is the per-SIMD front buffer capacity in 128 B blocks.
-// A 4 KiB buffer holds the 3.5 KiB probe loops without touching L1I; the
-// 4 KiB loop crosses one line and streams through L1I.
+// frontBufferLineLimit is the per-SIMD front buffer capacity in 128 B L1I
+// lines (4 KiB). The shared buffer serves two waves on the same SIMD and
+// coalesces pending line fills between them.
 const frontBufferLineLimit = 32
 
 func (cu *ComputeUnit) frontBuffer(simd int) *FrontBufferState {
@@ -282,7 +435,7 @@ func (cu *ComputeUnit) frontBuffer(simd int) *FrontBufferState {
 }
 
 func (cu *ComputeUnit) frontBufferLookup(
-	wf *Wavefront, addr uint64,
+	wf *Wavefront, blockAddr uint64,
 ) ([]byte, bool) {
 	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
 		return nil, false
@@ -291,17 +444,25 @@ func (cu *ComputeUnit) frontBufferLookup(
 	if fb == nil {
 		return nil, false
 	}
+	lineSize := cu.instLineByteSize()
+	lineBase := blockAddr &^ (lineSize - 1)
+	offset := blockAddr - lineBase
+	blockSize := cu.fetchUnitByteSize()
 	pid := wf.PID()
 	for i := range fb.Lines {
 		line := &fb.Lines[i]
-		if line.PID != pid || line.Address != addr {
+		if line.PID != pid || line.Address != lineBase {
 			continue
 		}
-		data := line.Data
+		lineData := line.Data
+		if offset+blockSize > uint64(len(lineData)) {
+			return nil, false
+		}
+		data := lineData[offset : offset+blockSize]
 		if i != len(fb.Lines)-1 {
 			copy(fb.Lines[i:], fb.Lines[i+1:])
 			fb.Lines[len(fb.Lines)-1] = FrontBufferLine{
-				PID: pid, Address: addr, Data: data,
+				PID: pid, Address: lineBase, Data: lineData,
 			}
 		}
 		return data, true
@@ -319,15 +480,17 @@ func (cu *ComputeUnit) frontBufferInsert(
 	if fb == nil || len(data) == 0 {
 		return
 	}
+	lineSize := cu.instLineByteSize()
+	lineBase := addr &^ (lineSize - 1)
 	pid := wf.PID()
 	copyData := append([]byte(nil), data...)
 	for i := range fb.Lines {
-		if fb.Lines[i].PID == pid && fb.Lines[i].Address == addr {
+		if fb.Lines[i].PID == pid && fb.Lines[i].Address == lineBase {
 			fb.Lines[i].Data = copyData
 			if i != len(fb.Lines)-1 {
 				copy(fb.Lines[i:], fb.Lines[i+1:])
 				fb.Lines[len(fb.Lines)-1] = FrontBufferLine{
-					PID: pid, Address: addr, Data: copyData,
+					PID: pid, Address: lineBase, Data: copyData,
 				}
 			}
 			return
@@ -338,8 +501,30 @@ func (cu *ComputeUnit) frontBufferInsert(
 		fb.Lines = fb.Lines[:frontBufferLineLimit-1]
 	}
 	fb.Lines = append(fb.Lines, FrontBufferLine{
-		PID: pid, Address: addr, Data: copyData,
+		PID: pid, Address: lineBase, Data: copyData,
 	})
+}
+
+func (cu *ComputeUnit) waveHasOtherLineFetchInFlight(wf *Wavefront) bool {
+	state := wf.execution()
+	blockSize := cu.fetchUnitByteSize()
+	lineSize := cu.instLineByteSize()
+	next := state.NextFetchPC
+	if next == 0 {
+		next = wf.PC()
+	}
+	next &= ^(blockSize - 1)
+	line := next &^ (lineSize - 1)
+	for _, info := range cu.comp.State.InstFetch {
+		if info.WF != wf.handle || info.Epoch != state.FetchEpoch ||
+			info.Prefetch || info.Line == 0 {
+			continue
+		}
+		if info.Line != line {
+			return true
+		}
+	}
+	return false
 }
 
 func (cu *ComputeUnit) waveHasFetchInFlight(wf *Wavefront) bool {

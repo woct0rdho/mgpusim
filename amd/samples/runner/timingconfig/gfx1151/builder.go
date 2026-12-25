@@ -447,16 +447,17 @@ func (b *Builder) buildSAs() {
 	cuSpec := cu.SpecForArchitecture(arch.RDNA35)
 	// L0V hit latency is the cache path itself; a miss adds the post-L2
 	// warm-MALL tail on the memory controller.
-	cuSpec.VMemResultLatency = 6
+	cuSpec.VMemResultLatency = 0
 	cuSpec.VecMemInstPipelineStages = 1
 	// Each SIMD issues scalar ALU instructions at one per cycle independently
 	// of the other SIMDs in the WGP (issue-scale-probe Study 1a).
 	cuSpec.ScalarUnitCount = 4
-	// One unified fetch model serves every gfx1151 kernel: 128 B blocks in a
-	// four-block wave window, with demand fetches only.
-	cuSpec.InstBlockByteSize = 128
+	// One unified fetch model serves every gfx1151 kernel: 64 B blocks in a
+	// four-block (256 B) per-wave instruction buffer shared with the L1I line
+	// prefetch/retention policy.
+	cuSpec.InstBlockByteSize = 64
 	cuSpec.InstBlockFetchCycles = 0
-	cuSpec.InstBufByteSize = 128 * 4
+	cuSpec.InstBufByteSize = 64 * 4
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
@@ -473,9 +474,12 @@ func (b *Builder) buildSAs() {
 		WithL1VSetIndexing(cache.SetIndexing{
 			Mapping: cache.SetMappingModulo, LineStride: 1,
 		}).
-		WithL1VBankLatency(43).
+		WithL1VBankLatency(41).
 		WithL1IBankLatency(6).
-		WithL1SBankLatency(6).
+		WithL1ISetIndexing(cache.SetIndexing{
+			Mapping: cache.SetMappingModulo, LineStride: 1,
+		}).
+		WithL1SBankLatency(7).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
@@ -504,7 +508,7 @@ func (b *Builder) buildL2Caches() {
 	spec.NumSets = int((byteSize) / (uint64(spec.NumWays) * (1 << spec.Log2BlockSize)))
 	spec.NumMSHREntries = 64
 	spec.NumReqPerCycle = 16
-	spec.BankLatency = 72
+	spec.BankLatency = 50
 	spec.DirectoryWidth = spec.NumReqPerCycle
 	spec.BankWidth = spec.NumReqPerCycle
 
@@ -543,7 +547,7 @@ func (b *Builder) buildDRAMControllers() {
 
 	spec := idealmemcontroller.DefaultSpec()
 	spec.Freq = b.freq
-	spec.Latency = 217
+	spec.Latency = 239
 	spec.NumReqPerCycle = 16
 
 	for i := 0; i < b.numMemoryBank; i++ {

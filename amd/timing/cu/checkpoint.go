@@ -106,6 +106,7 @@ func (cu *ComputeUnit) allocateWave(group *WorkGroup, index int, value WaveState
 			panic("cu: wave slot generation exhausted")
 		}
 		value.Generation, value.Group, value.Index = generation, group.slot, index
+		value.Execution.WaveAge = uint8(slot & 0x0f)
 		*old = value
 		handle := makeWaveHandle(slot, generation)
 		group.state().Waves = append(group.state().Waves, handle)
@@ -150,7 +151,7 @@ func (cu *ComputeUnit) useWave(w *Wavefront) waveHandle {
 
 func (cu *ComputeUnit) fetchState(v *InstFetchReqInfo) FetchState {
 	return FetchState{Req: v.Req, WF: cu.useWave(v.Wavefront), Address: v.Address, Task: v.FetchTaskID,
-		Epoch: v.Epoch, Prefetch: v.Prefetch}
+		Line: v.Line, PID: v.PID, SIMD: v.SIMD, Coalesced: v.Coalesced, Epoch: v.Epoch, Prefetch: v.Prefetch}
 }
 func (cu *ComputeUnit) scalarState(v *ScalarMemAccessInfo) ScalarAccessState {
 	return ScalarAccessState{Req: v.Req, WF: cu.useWave(v.Wavefront), Inst: v.InstID, Register: v.DstSGPR.RegType}

@@ -21,15 +21,7 @@ type Scoreboard struct {
 	AccumulatorOffset int       // first physical AGPR in the unified VGPR file
 	VGPRBusyUntil     [512]int  // cycle counter for each VGPR
 	VGPRFromVALU      [512]bool // busy entry was set by an ordinary VALU
-	// VALU early-issue burst counts writes per destination since the last
-	// non-VALU issue. RDNA 3.5 can issue a short burst of dependent VALU
-	// instructions into its execution queue before the writeback scoreboard
-	// becomes visible to the issue stage.
-	VALUBurstWrites   [256]uint8
-	VALUBurstDistinct int
-	VALUBurstTotal    int
-	VALUBurstEnabled  bool
-	SGPRBusyUntil     [102]int // cycle counter for each SGPR
+	SGPRBusyUntil     [102]int  // cycle counter for each SGPR
 	// SGPRVALUUntil tracks scalar results that a VALU source port cannot
 	// consume yet; SALU consumers use the shorter SGPRBusyUntil latency.
 	SGPRVALUUntil [102]int
@@ -143,7 +135,7 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int, fromVALU bo
 				break
 			}
 			if latency >= s.VGPRBusyUntil[idx] {
-				s.VGPRFromVALU[idx] = fromVALU && latency == valuDelayLatency
+				s.VGPRFromVALU[idx] = fromVALU
 			}
 			s.raise(&s.VGPRBusyUntil[idx], latency)
 		}
@@ -341,24 +333,6 @@ func (s *Scoreboard) AnyBusy() bool {
 	return s.MaxBusy > 0
 }
 
-// ResetVALUBurst ends an early-issue VALU run. A non-VALU instruction or a
-// branch redirect starts a new VALU stream on the wave.
-func (s *Scoreboard) ResetVALUBurst() {
-	s.VALUBurstWrites = [256]uint8{}
-	s.VALUBurstDistinct = 0
-	s.VALUBurstTotal = 0
-	s.VALUBurstEnabled = false
-}
-
-// PrimeVALUBurst opens a fresh issue-ahead window at a control-flow
-// redirect, matching the measured burst after a taken branch target.
-func (s *Scoreboard) PrimeVALUBurst() {
-	s.VALUBurstWrites = [256]uint8{}
-	s.VALUBurstDistinct = 0
-	s.VALUBurstTotal = 0
-	s.VALUBurstEnabled = true
-}
-
 // SetVCCBusy raises the VCC busy counter to at least latency cycles.
 func (s *Scoreboard) SetVCCBusy(latency int) {
 	s.raise(&s.VCCBusyUntil, latency)
@@ -367,62 +341,6 @@ func (s *Scoreboard) SetVCCBusy(latency int) {
 // AnyVCCBusy reports whether a VALU or scalar VCC write is still pending.
 func (s *Scoreboard) AnyVCCBusy() bool {
 	return s.VCCBusyUntil > 0
-}
-
-// VALUCanBypassRAW reports whether an ordinary VALU RAW hazard can enter the
-// RDNA 3.5 early-issue queue. The queue accepts roughly one burst per active
-// destination chain; once a destination has used its burst slots, dependent
-// writes wait for the normal writeback scoreboard.
-func (s *Scoreboard) VALUCanBypassRAW(inst *insts.Inst) bool {
-	if !s.VALUBurstEnabled || !s.hazardOnlyFromVALUVGPR(inst) {
-		return false
-	}
-	reg := inst.Dst
-	if reg == nil || reg.OperandType != insts.RegOperand || reg.Register == nil || !reg.Register.IsVReg() {
-		return true
-	}
-	idx := reg.Register.RegIndex()
-	if idx < 0 || idx >= len(s.VALUBurstWrites) {
-		return true
-	}
-	limit := uint8(7)
-	if s.VALUBurstDistinct <= 1 && s.VALUBurstWrites[idx] > 0 {
-		limit = 6
-	}
-	return s.VALUBurstWrites[idx] < limit
-}
-
-// NoteVALUIssue records a VALU issue for the early-issue burst window.
-func (s *Scoreboard) NoteVALUIssue(inst *insts.Inst) {
-	if inst == nil {
-		return
-	}
-	if inst.ExeUnit == insts.ExeUnitBranch ||
-		inst.ExeUnit == insts.ExeUnitScalar {
-		s.PrimeVALUBurst()
-		return
-	}
-	if inst.ExeUnit != insts.ExeUnitVALU || isWMMAInst(inst) {
-		s.ResetVALUBurst()
-		return
-	}
-	if !s.VALUBurstEnabled {
-		return
-	}
-	s.VALUBurstTotal++
-	reg := inst.Dst
-	if reg == nil || reg.OperandType != insts.RegOperand || reg.Register == nil || !reg.Register.IsVReg() {
-		return
-	}
-	idx := reg.Register.RegIndex()
-	if idx >= 0 && idx < len(s.VALUBurstWrites) {
-		if s.VALUBurstWrites[idx] == 0 {
-			s.VALUBurstDistinct++
-		}
-		if s.VALUBurstWrites[idx] < 255 {
-			s.VALUBurstWrites[idx]++
-		}
-	}
 }
 
 // hazardOnlyFromVALUVGPR reports that the instruction's hazard is limited to
@@ -512,14 +430,13 @@ func (s *Scoreboard) hazardOnlyFromVALUVGPR(inst *insts.Inst) bool {
 			}
 		}
 	}
-	return foundVALU || vccHazard
+	return foundVALU && !vccHazard
 }
 
 // Clear resets all counters to 0.
 func (s *Scoreboard) Clear() {
 	s.VGPRBusyUntil = [512]int{}
 	s.VGPRFromVALU = [512]bool{}
-	s.ResetVALUBurst()
 	s.SGPRBusyUntil = [102]int{}
 	s.SGPRVALUUntil = [102]int{}
 	s.SCCBusyUntil = 0
@@ -691,6 +608,43 @@ func operandWritesEXEC(op *insts.Operand) bool {
 	default:
 		return false
 	}
+}
+
+// VALUDependencyCycle returns the cycle at which the ordinary-VALU VGPR
+// sources of inst become available, given the scoreboard countdown state and
+// the current cycle. Non-VGPR and scalar hazards are handled by the arbiter.
+func (s *Scoreboard) VALUDependencyCycle(inst *insts.Inst, now uint64) uint64 {
+	if inst == nil {
+		return now
+	}
+	ready := now
+	data := inst.Data
+	if isFLATLoad(inst) {
+		data = nil
+	}
+	for _, op := range []*insts.Operand{
+		inst.Src0, inst.Src1, inst.Src2, inst.Addr, data, inst.Data1,
+		inst.Base, inst.Offset,
+	} {
+		if op == nil || op.OperandType != insts.RegOperand || op.Register == nil ||
+			!op.Register.IsVReg() {
+			continue
+		}
+		base := op.Register.RegIndex()
+		count := max(op.RegCount, 1)
+		if op.Accumulator {
+			base += s.AccumulatorOffset
+		}
+		for i := 0; i < count && base+i < len(s.VGPRBusyUntil); i++ {
+			if s.VGPRBusyUntil[base+i] > 0 {
+				at := now + uint64(s.VGPRBusyUntil[base+i])
+				if at > ready {
+					ready = at
+				}
+			}
+		}
+	}
+	return ready
 }
 
 // VALUHazardRemaining returns the largest remaining busy count among a next

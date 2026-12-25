@@ -32,22 +32,24 @@ var roleFlag = flag.Uint("role", 0, "Role mask.")
 var param0Flag = flag.Uint("param0", 1, "Study-specific parameter.")
 var param1Flag = flag.Uint("param1", 0, "Study-specific parameter.")
 var param2Flag = flag.Uint("param2", 0, "Study-specific parameter.")
+var warmupDispatchesFlag = flag.Uint("warmup-dispatches", 0, "Warmup kernel dispatches before the measured launch.")
 
 type Benchmark struct {
 	sg *harness.SingleGPU
 
-	hsaco        *insts.KernelCodeObject
-	inputData    []byte
-	waveCycles   []byte
-	checksums    []byte
-	sinks        []byte
-	repeat       uint32
-	mask         uint32
-	role         uint32
-	param0       uint32
-	param1       uint32
-	param2       uint32
-	verification bool
+	hsaco            *insts.KernelCodeObject
+	inputData        []byte
+	waveCycles       []byte
+	checksums        []byte
+	sinks            []byte
+	repeat           uint32
+	mask             uint32
+	role             uint32
+	param0           uint32
+	param1           uint32
+	param2           uint32
+	warmupDispatches uint
+	verification     bool
 }
 
 func sourceDir() string {
@@ -75,12 +77,13 @@ func parseMask(raw string) uint32 {
 
 func NewBenchmark() *Benchmark {
 	return &Benchmark{
-		repeat: uint32(*repeatGroupsFlag),
-		mask:   parseMask(*maskFlag),
-		role:   uint32(*roleFlag),
-		param0: uint32(*param0Flag),
-		param1: uint32(*param1Flag),
-		param2: uint32(*param2Flag),
+		repeat:           uint32(*repeatGroupsFlag),
+		mask:             parseMask(*maskFlag),
+		role:             uint32(*roleFlag),
+		param0:           uint32(*param0Flag),
+		param1:           uint32(*param1Flag),
+		param2:           uint32(*param2Flag),
+		warmupDispatches: *warmupDispatchesFlag,
 	}
 }
 
@@ -210,7 +213,9 @@ func (b *Benchmark) exec() {
 		harness.WriteDispatchHiddenArgs(args, hiddenArgOff, launch)
 	}
 
-	b.sg.LaunchKernel(b.hsaco, launch.GlobalSize(), launch.WorkgroupSize(), args)
+	for i := uint(0); i <= b.warmupDispatches; i++ {
+		b.sg.LaunchKernel(b.hsaco, launch.GlobalSize(), launch.WorkgroupSize(), args)
+	}
 	b.sg.EnqueueCopyD2H(b.waveCycles, cyclesPtr)
 	b.sg.EnqueueCopyD2H(b.checksums, checksumsPtr)
 	b.sg.EnqueueCopyD2H(b.sinks, sinksPtr)

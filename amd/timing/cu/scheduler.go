@@ -123,8 +123,10 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 		simd := s.cu.simdUnit(i)
 		simd.pruneWMMACompletions(cycle)
 		simd.pruneVALUCredits(cycle)
+		simd.pruneVALUFIFO(cycle)
 		if len(simd.state().WMMACompletions) > 0 ||
-			len(simd.state().VALUCreditFree) > 0 {
+			len(simd.state().VALUCreditFree) > 0 ||
+			len(simd.state().VALUFIFO) > 0 {
 			return true
 		}
 	}
@@ -306,19 +308,32 @@ func (s *SchedulerImpl) DoFetch() bool {
 // sendInstFetch sends one instruction-memory read for the wavefront: a fetch
 // into its instruction buffer, or a prefetch whose data is dropped.
 func (s *SchedulerImpl) sendInstFetch(wf *Wavefront, addr uint64, byteSize uint64, prefetch bool) {
+	s.sendInstFetchReq(wf, addr, addr, 0, byteSize, prefetch)
+}
+
+func (s *SchedulerImpl) sendBlockLineFetch(wf *Wavefront, blockAddr, lineBase, lineSize uint64) {
+	s.sendInstFetchReq(wf, lineBase, blockAddr, lineBase, lineSize, false)
+}
+
+func (s *SchedulerImpl) sendInstFetchReq(
+	wf *Wavefront, reqAddr, blockAddr, lineBase, byteSize uint64, prefetch bool,
+) {
 	port, dst := s.cu.instMemPort(), s.cu.comp.Spec.InstMem
 	if prefetch {
 		port, dst = s.cu.instPrefetchPort(), s.cu.comp.Spec.InstPrefetchMem
 	}
 	req := messaging.Msg{ID: s.cu.comp.NewID(),
 		Src: port.AsRemote(),
-		Dst: dst, Payload: memprotocol.ReadReq{Address: addr,
+		Dst: dst, Payload: memprotocol.ReadReq{Address: reqAddr,
 			AccessByteSize: byteSize,
 			PID:            wf.PID()}}
 
 	info := new(InstFetchReqInfo)
 	info.Req = req
-	info.Address = addr
+	info.Address = blockAddr
+	info.Line = lineBase
+	info.PID = wf.PID()
+	info.SIMD = wf.execution().SIMDID
 	info.Epoch = wf.execution().FetchEpoch
 	info.Prefetch = prefetch
 
@@ -353,7 +368,7 @@ func (s *SchedulerImpl) sendInstFetch(wf *Wavefront, addr uint64, byteSize uint6
 	// requested while it is in flight, and prefetches, wait for nothing.
 	state := wf.execution()
 	bufferEnd := state.InstBufferStartPC + uint64(len(state.InstBuffer))
-	isDemandFetch := !prefetch && addr == bufferEnd&^(byteSize-1)
+	isDemandFetch := !prefetch && blockAddr == bufferEnd&^(byteSize-1)
 	if isDemandFetch && state.InFlightInsts == 0 && !s.cu.hasInstructionReady(wf) {
 		// Fetching while nothing is in flight: the wavefront is stalled with no
 		// instruction available, waiting on the fetch path. (A fetch issued
@@ -426,9 +441,6 @@ func (s *SchedulerImpl) DoIssue() bool {
 			}
 		}
 
-		if s.scoreboardEnabled && wf.scoreboard() != nil {
-			wf.scoreboard().NoteVALUIssue(inst)
-		}
 		s.recordIssueBookkeeping(wf, inst)
 
 		s.cu.noteIssue(wf, inst)
@@ -441,7 +453,9 @@ func (s *SchedulerImpl) DoIssue() bool {
 }
 
 func (s *SchedulerImpl) recordIssueBookkeeping(wf *Wavefront, inst *insts.Inst) {
-	if s.sccToBranchCycles > 0 && writesSCC(inst) {
+	if s.sccToBranchCycles > 0 &&
+		(writesSCC(inst) || (s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			isScalarALU(inst))) {
 		wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
 			s.sccToBranchCycles, s.cu.CurrentTime())
 	}
@@ -473,15 +487,17 @@ func (s *SchedulerImpl) reserveReadyCycle(
 		if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 			inst.ExeUnit == insts.ExeUnitVALU {
 			simd := s.cu.simdUnit(wf.execution().SIMDID)
-			if !simd.canAcceptVALU(now) {
+			ready, delay, ok := simd.chargeVALUInstruction(wf, inst, now)
+			if !ok {
 				return 0, 0, false
 			}
-			delayReady = simd.chargeVALU(now)
+			sbReady, delayReady = ready, delay
 		}
 		return sbReady, delayReady, true
 	}
 
 	cReuse := wmmaCReuse(wf.execution(), inst)
+	wf.execution().HasWMMA = true
 	distinctOperands := !cReuse && wmmaHasDistinctMatrixOperands(inst)
 	simd := s.cu.simdUnit(wf.execution().SIMDID)
 	completion, ok := simd.reserveWMMA(now, distinctOperands)

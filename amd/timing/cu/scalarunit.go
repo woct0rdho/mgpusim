@@ -6,6 +6,7 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
+	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
@@ -107,27 +108,43 @@ func (u *ScalarUnit) Run() bool {
 
 func (u *ScalarUnit) runFastRDNA35() bool {
 	state := &u.state().Stages
+	madeProgress := false
+
 	if state.Exec != 0 {
 		wf := u.cu.wave(state.Exec)
 		if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
-			return u.executeSMEMInst()
+			if !u.executeSMEMInst() {
+				return false
+			}
+			madeProgress = true
+		} else {
+			// A non-SMEM instruction cannot remain in Exec on this path.
+			u.finishScalarALU(wf)
+			state.Exec = 0
+			madeProgress = true
 		}
-		// A non-SMEM instruction cannot remain in Exec on this path.
-		u.finishScalarALU(wf)
-		state.Exec = 0
-		return true
 	}
 	if state.Read == 0 {
-		return false
+		return madeProgress
 	}
 
 	wf := u.cu.wave(state.Read)
 	if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
-		// Scalar memory instructions take one issue cycle before their
-		// address translation and cache pipeline starts.
+		if state.Exec != 0 {
+			return madeProgress
+		}
+		// Retire a buffered SMEM instruction directly from Read in this cycle.
+		// The wave becomes ready before the scheduler runs, so the next scalar
+		// load can be accepted in the same cycle and issue one cycle later.
 		state.Exec = state.Read
 		state.Read = 0
+		if !u.executeSMEMInst() {
+			return true
+		}
 		return true
+	}
+	if state.Exec != 0 {
+		return madeProgress
 	}
 
 	u.finishScalarALU(wf)
@@ -248,7 +265,16 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 				AccessByteSize: bytesLeftInCacheline,
 				PID:            u.cu.wave(u.state().Stages.Exec).PID()}}
 
+		readyAt := u.cu.CurrentTime()
+		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			u.cu.simdHasPeerWave(u.cu.wave(u.state().Stages.Exec)) {
+			// The two active waves on a SIMD share the scalar-memory issue
+			// path; ATT shows the lgkmcnt wait growing by two cycles per
+			// transaction when a peer wave is resident.
+			readyAt = u.cu.comp.Spec.Freq.NCyclesLater(3, readyAt)
+		}
 		u.state().Reads = append(u.state().Reads, req)
+		u.state().ReadReadyAt = append(u.state().ReadReadyAt, readyAt)
 
 		info := &ScalarMemAccessInfo{
 			Req:       req,
@@ -323,6 +349,14 @@ func (u *ScalarUnit) runWriteStage() bool {
 func (u *ScalarUnit) sendRequest() bool {
 	madeProgress := false
 	for i := 0; i < 4 && len(u.state().Reads) > 0; i++ {
+		if len(u.state().ReadReadyAt) == 0 {
+			u.state().ReadReadyAt = append(
+				u.state().ReadReadyAt, timing.VTimeInPicoSec(0))
+		}
+		if readyAt := u.state().ReadReadyAt[0]; u.cu.CurrentTime() < readyAt {
+			u.cu.comp.TickAt(readyAt)
+			break
+		}
 		req := u.state().Reads[0]
 		if u.cu.waitForPublication(req) || !u.cu.scalarMemPort().CanSend() {
 			break
@@ -330,6 +364,7 @@ func (u *ScalarUnit) sendRequest() bool {
 
 		u.cu.scalarMemPort().Send(req)
 		u.state().Reads = u.state().Reads[1:]
+		u.state().ReadReadyAt = u.state().ReadReadyAt[1:]
 		madeProgress = true
 	}
 	return madeProgress

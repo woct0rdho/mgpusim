@@ -130,6 +130,7 @@ type Builder struct {
 	vecMemTransPipelineWidth  int
 	cuMemPipelineBufferSize   int
 	l1vSetIndexing            cache.SetIndexing
+	l1iSetIndexing            cache.SetIndexing
 	l1vNumWays                int
 	l1vTLBSets, l1vTLBWays    int
 	vectorTLB                 *vectortlb.Spec
@@ -345,6 +346,12 @@ func (b Builder) WithL1VTLBGeometry(sets, ways int) Builder {
 // WithL1VSetIndexing selects how vector L1 maps a cache line to a set.
 func (b Builder) WithL1VSetIndexing(indexing cache.SetIndexing) Builder {
 	b.l1vSetIndexing = indexing
+	return b
+}
+
+// WithL1ISetIndexing selects how the shared L1I maps a cache line to a set.
+func (b Builder) WithL1ISetIndexing(indexing cache.SetIndexing) Builder {
+	b.l1iSetIndexing = indexing
 	return b
 }
 
@@ -1266,6 +1273,9 @@ func (b *Builder) buildL1ICache() {
 	spec.DirectoryWidth = spec.NumReqPerCycle
 	spec.BankWidth = spec.NumReqPerCycle
 	spec.NumSets = int(b.l1iCacheSize / (uint64(spec.NumWays) * (1 << spec.Log2BlockSize)))
+	if b.l1iSetIndexing != (cache.SetIndexing{}) {
+		spec.SetIndexing = b.l1iSetIndexing
+	}
 	spec.MaxInFlightRequests = 16 // v4 writethrough default
 	// v4 writethrough had a 0-cycle directory stage. The v5 directory
 	// pipeline needs at least 1 stage (a 0-stage pipeline never releases

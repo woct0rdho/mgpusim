@@ -82,7 +82,6 @@ func (a *IssueArbiter) arbitratePool(
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
 	selectedByType := make([]*Wavefront, 7)
-	ownerByType := make([]*Wavefront, 7)
 	var turn valuTurn
 	for _, handle := range a.issueOrder(wfPool) {
 		wf := wfPool.cu.wave(handle)
@@ -128,13 +127,8 @@ func (a *IssueArbiter) arbitratePool(
 			}
 		case !a.rotation:
 			candidate := selectedByType[next.ExeUnit]
-			if candidate == nil || waveHigherPriority(wf, candidate) {
+			if candidate == nil || a.waveHigherPriority(wf, candidate) {
 				selectedByType[next.ExeUnit] = wf
-			}
-			if simdID >= 0 && simdID < len(a.state().UnitOwner) &&
-				int(next.ExeUnit) < len(a.state().UnitOwner[simdID]) &&
-				a.state().UnitOwner[simdID][next.ExeUnit] == wf.handle {
-				ownerByType[next.ExeUnit] = wf
 			}
 			typeMask[next.ExeUnit] = true
 		case !typeMask[next.ExeUnit]:
@@ -151,18 +145,15 @@ func (a *IssueArbiter) arbitratePool(
 				continue
 			}
 			chosen := wf
-			if owner := ownerByType[unit]; owner != nil &&
-				owner.execution().UserPriority >= wf.execution().UserPriority {
-				chosen = owner
-			}
-			if simdID >= 0 && simdID < len(a.state().UnitOwner) &&
-				unit < len(a.state().UnitOwner[simdID]) {
-				a.state().UnitOwner[simdID][unit] = chosen.handle
-			}
+
 			next := chosen.NextInst()
 			if next == nil || a.stage2Blocked(chosen, next) {
+				if next != nil {
+					a.advanceWaveAge(chosen)
+				}
 				continue
 			}
+			a.advanceWaveAge(chosen)
 			wfToIssue = append(wfToIssue, chosen)
 		}
 	}
@@ -170,12 +161,67 @@ func (a *IssueArbiter) arbitratePool(
 	return wfToIssue
 }
 
+// advanceWaveAge advances the selected wave's 4-bit age on a two-cycle
+// clock. A 16-value wrap is therefore a 32-cycle dominance burst, matching
+// the measured scalar-dependent and sequential-VALU burst durations.
+func (a *IssueArbiter) advanceWaveAge(wf *Wavefront) {
+	exec := wf.execution()
+	now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+	if exec.WaveAgeTick == 0 {
+		exec.WaveAgeTick = now
+		return
+	}
+	for now >= exec.WaveAgeTick+2 {
+		exec.WaveAgeTick += 2
+		if exec.WaveAge == 0 {
+			slot := uint8(slotIndex(wf.handle) & 0x0f)
+			if (exec.WaveAgeWraps/32)&1 != 0 {
+				slot ^= 4
+			}
+			exec.WaveAgeWraps++
+			exec.WaveAge = slot
+		}
+		exec.WaveAge = (exec.WaveAge + 1) & 0x0f
+	}
+}
+
+// simdHasWMMA reports whether any resident wave has entered a WMMA program.
+// WMMA/VALU mixing keeps the waited-oldest eligibility order because the
+// matrix pipe backpressure, not the ordinary VALU age burst, dominates its
+// wait attribution (validated by the 54-cell WMMA scheduler suite).
+func (a *IssueArbiter) simdHasWMMA(pool *WavefrontPool) bool {
+	for _, wf := range pool.waves() {
+		if wf.execution().HasWMMA {
+			return true
+		}
+	}
+	return false
+}
+
 // waveHigherPriority implements the RDNA 3.5 priority key
 // {min(3, SysPrio + UserPrio), WaveAge}. The modeled system priority is zero;
-// within a work-group the younger wave slot has the higher age value, matching
-// the observed same-SIMD tie break (slot 1 over slot 0).
-func waveHigherPriority(a, b *Wavefront) bool {
-	return issueBefore(a, b)
+// the 4-bit age advances on a two-cycle clock and higher age wins. Ties fall
+// back to the wave that waited longest, then the higher UID (younger slots win
+// ties, matching the observed slot 1 over slot 0 behavior).
+func (a *IssueArbiter) waveHigherPriority(first, second *Wavefront) bool {
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		simd := first.execution().SIMDID
+		if simd >= 0 && simd < len(a.cu.WfPools) &&
+			a.simdHasWMMA(a.cu.WfPools[simd]) {
+			return issueBefore(first, second)
+		}
+	}
+	ae, be := first.execution(), second.execution()
+	if ae.UserPriority != be.UserPriority {
+		return ae.UserPriority > be.UserPriority
+	}
+	if ae.WaveAge != be.WaveAge {
+		return ae.WaveAge > be.WaveAge
+	}
+	if ae.LastIssueCycle != be.LastIssueCycle {
+		return ae.LastIssueCycle < be.LastIssueCycle
+	}
+	return first.UID > second.UID
 }
 
 // issueBefore reports whether a should issue before b at the same execution
@@ -211,13 +257,16 @@ func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
 	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 		next.InstName == "s_getreg_b32" {
 		notBefore := exec.GetregNotBefore
-		if exec.LastVALUIssueCycle != 0 &&
-			exec.LastIssuedExeUnit == insts.ExeUnitVALU {
-			valuNotBefore := a.cu.comp.Spec.Freq.NCyclesLater(
-				17, a.cu.comp.Spec.Freq.NCyclesLater(
-					int(exec.LastVALUIssueCycle), 0))
-			if valuNotBefore > notBefore {
-				notBefore = valuNotBefore
+		nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if simd != nil {
+			fifoReady := simd.waveVALUFIFOReady(wf.handle, nowCycle)
+			if fifoReady > nowCycle {
+				at := a.cu.comp.Spec.Freq.NCyclesLater(
+					int(fifoReady-nowCycle), a.cu.CurrentTime())
+				if at > notBefore {
+					notBefore = at
+				}
 			}
 		}
 		if a.cu.CurrentTime() < notBefore {
@@ -244,33 +293,13 @@ func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
 //nolint:gocognit
 func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
 	exec := wf.execution()
-	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 && next.ExeUnit == insts.ExeUnitVALU {
-		nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
-		if wake := exec.VALUStallWakeCycle; wake != 0 {
-			if nowCycle < wake {
-				a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(int(wake-nowCycle), a.cu.CurrentTime()))
-				return true
-			}
-			exec.VALUStallWakeCycle = 0
-		}
-	}
 	if a.scoreboardEnabled && wf.scoreboard() != nil {
 		cReuse := wmmaCReuse(exec, next)
 		if wf.scoreboard().HasHazardWithCReuse(next, cReuse) {
-			bypass := a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-				next.ExeUnit == insts.ExeUnitVALU &&
-				a.valuEarlyIssueAllowed(wf) &&
-				wf.scoreboard().VALUCanBypassRAW(next)
-			if !bypass {
-				if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-					next.ExeUnit == insts.ExeUnitVALU {
-					if rem := wf.scoreboard().VALUHazardRemaining(next); rem > 0 {
-						nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
-						wake := nowCycle + uint64(rem)
-						exec.VALUStallWakeCycle = wake
-						a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(int(wake-nowCycle), a.cu.CurrentTime()))
-					}
-				}
+			fifoBypass := a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				next.ExeUnit == insts.ExeUnitVALU && !isWMMAInst(next) &&
+				wf.scoreboard().hazardOnlyFromVALUVGPR(next)
+			if !fifoBypass {
 				return true
 			}
 		}
@@ -491,33 +520,6 @@ func (a *IssueArbiter) moveToNextSIMD(wfPools []*WavefrontPool) {
 func (a *IssueArbiter) isAllWfPoolsEmpty(wfPools []*WavefrontPool) bool {
 	for _, wfPool := range wfPools {
 		if len(wfPool.ids()) != 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// valuEarlyIssueAllowed reports whether the SIMD's shared VALU early-issue
-// window can run ahead for this wave. With another resident wave of equal or
-// higher priority on the same SIMD, the scheduler breaks the burst at RAW
-// hazards (strict writeback-latency spacing); a lone wave or a strictly
-// higher-priority wave keeps the measured issue-ahead burst.
-func (a *IssueArbiter) valuEarlyIssueAllowed(wf *Wavefront) bool {
-	simd := wf.execution().SIMDID
-	if simd < 0 || simd >= len(a.cu.WfPools) {
-		return true
-	}
-	exec := wf.execution()
-	prio := exec.UserPriority
-	for _, peer := range a.cu.WfPools[simd].waves() {
-		if peer.handle == wf.handle {
-			continue
-		}
-		state := peer.execution()
-		if state.State == wavefront.WfCompleted {
-			continue
-		}
-		if state.UserPriority >= prio {
 			return false
 		}
 	}

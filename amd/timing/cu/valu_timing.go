@@ -25,6 +25,11 @@ const (
 	// keeping pure VALU streams at one instruction per cycle.
 	valuPostIssueDepth   = 8
 	valuCreditTailCycles = 7
+	// valuFIFODepth is the number of ordinary VALU/VOPD entries that may be
+	// in flight per SIMD in the post-issue FIFO. The FIFO executes in order at
+	// one entry per cycle and holds results for valuResultFIFOLatency cycles.
+	valuFIFODepth   = 5
+	valuFIFOLatency = 5
 	// valuQueuedResultTail is the remaining writeback tail after a VALU/VOPD's
 	// 1-cycle service behind a WMMA whose 32 dot2 passes freed the execution
 	// input two cycles before WMMAPipeReady.

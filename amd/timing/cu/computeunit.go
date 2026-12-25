@@ -9,6 +9,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
@@ -362,6 +363,26 @@ func (cu *ComputeUnit) isAllWfInWGCompleted(wg *WorkGroup) bool {
 	return true
 }
 
+// simdHasPeerWave reports whether another live wavefront shares the SIMD
+// with wf. The resident peer determines scalar-memory arbitration overhead.
+func (cu *ComputeUnit) simdHasPeerWave(wf *Wavefront) bool {
+	simd := wf.execution().SIMDID
+	if simd < 0 || simd >= len(cu.WfPools) {
+		return false
+	}
+	for _, handle := range cu.WfPools[simd].ids() {
+		if handle == wf.handle {
+			continue
+		}
+		other := cu.wave(handle)
+		state := other.execution().State
+		if state != wavefront.WfCompleted && state != wavefront.WfDraining {
+			return true
+		}
+	}
+	return false
+}
+
 func (cu *ComputeUnit) hasMoreWfsToRun() bool {
 	for _, wfpool := range cu.WfPools {
 		if len(wfpool.ids()) > 0 {
@@ -426,7 +447,14 @@ func (cu *ComputeUnit) handleFetchReturn(
 	// A prefetch only warmed the instruction cache. Its wavefront may be gone.
 	if info.Prefetch {
 		s.InstFetch = slices.Delete(s.InstFetch, i, i+1)
-		cu.comp.TaskTracker().EndTask(info.Task)
+		if info.Task != 0 {
+			cu.comp.TaskTracker().EndTask(info.Task)
+		}
+		return true
+	}
+
+	if info.Line != 0 {
+		cu.handleLineFetchReturn(info, rsp.Payload.(memprotocol.DataReadyRsp).Data)
 		return true
 	}
 
@@ -448,11 +476,56 @@ func (cu *ComputeUnit) handleFetchReturn(
 	return true
 }
 
+// handleLineFetchReturn completes a 128 B L1I line fill and delivers the
+// requested 64 B block to the primary wave and every coalesced waiter on the
+// same SIMD that attached to the pending line.
+func (cu *ComputeUnit) handleLineFetchReturn(info FetchState, lineData []byte) {
+	s := &cu.comp.State
+	lineSize := cu.instLineByteSize()
+	if uint64(len(lineData)) < lineSize {
+		lineSize = uint64(len(lineData))
+	}
+	primary := cu.wave(info.WF)
+	cu.frontBufferInsert(primary, info.Line, lineData[:lineSize])
+
+	batch := make([]FetchState, 0, 2)
+	remaining := s.InstFetch[:0]
+	for _, f := range s.InstFetch {
+		if !f.Prefetch && f.PID == info.PID && f.SIMD == info.SIMD && f.Line == info.Line {
+			batch = append(batch, f)
+			continue
+		}
+		remaining = append(remaining, f)
+	}
+	s.InstFetch = remaining
+
+	blockSize := cu.fetchUnitByteSize()
+	for _, f := range batch {
+		offset := f.Address - f.Line
+		if offset+blockSize > lineSize {
+			offset = 0
+		}
+		end := offset + blockSize
+		if end > lineSize {
+			end = lineSize
+		}
+		blockData := append([]byte(nil), lineData[offset:end]...)
+		cu.retireFetchData(f, blockData)
+	}
+	cu.comp.TickLater()
+}
+
 func (cu *ComputeUnit) retireFetch(info FetchState) {
 	wf := cu.wave(info.WF)
 	if info.Data != nil && !info.Prefetch {
 		cu.frontBufferInsert(wf, info.Address, info.Data)
 	}
+	cu.retireFetchData(info, info.Data)
+}
+
+func (cu *ComputeUnit) retireFetchData(info FetchState, data []byte) {
+	wf := cu.wave(info.WF)
+	info.Data = data
 	wasWaitingForFetch := wf.execution().InFlightInsts == 0 && !cu.hasInstructionReady(wf)
 
 	used := cu.continuesInstBuffer(wf, info)
@@ -461,6 +534,12 @@ func (cu *ComputeUnit) retireFetch(info FetchState) {
 		if cu.FrontendStateTracker != nil {
 			cu.FrontendStateTracker.RecordFetchedBytes(len(info.Data))
 		}
+	} else if len(info.Data) > 0 && info.Epoch == wf.execution().FetchEpoch &&
+		info.Address >= wf.execution().InstBufferStartPC {
+		cu.storePendingInstBlock(wf, info)
+	}
+	if used {
+		used = cu.drainPendingInstBlocks(wf) || used
 	}
 
 	wf.execution().IsFetching = cu.hasOutstandingFetch(info.WF)
@@ -476,7 +555,78 @@ func (cu *ComputeUnit) retireFetch(info FetchState) {
 		cu.markWfMilestone(wf, tasks.MilestoneKindData, "inst_fetch")
 	}
 
-	cu.comp.TaskTracker().EndTask(info.Task)
+	if info.Task != 0 {
+		cu.comp.TaskTracker().EndTask(info.Task)
+	}
+}
+
+func (cu *ComputeUnit) storePendingInstBlockRaw(
+	wf *Wavefront, address uint64, data []byte, epoch uint64,
+) {
+	cu.storePendingInstBlock(wf, FetchState{
+		Address: address, Data: data, Epoch: epoch,
+	})
+}
+
+func (cu *ComputeUnit) storePendingInstBlock(wf *Wavefront, info FetchState) {
+	state := wf.execution()
+	for i := range state.PendingInstBlocks {
+		if state.PendingInstBlocks[i].Address == info.Address {
+			state.PendingInstBlocks[i].Data = append([]byte(nil), info.Data...)
+			state.PendingInstBlocks[i].Epoch = info.Epoch
+			return
+		}
+	}
+	state.PendingInstBlocks = append(state.PendingInstBlocks, wavefront.PendingInstBlock{
+		Address: info.Address,
+		Data:    append([]byte(nil), info.Data...),
+		Epoch:   info.Epoch,
+	})
+}
+
+// drainPendingInstBlocks appends any buffered lookahead blocks that continue
+// the wavefront buffer in address order.
+func (cu *ComputeUnit) drainPendingInstBlocks(wf *Wavefront) bool {
+	state := wf.execution()
+	progress := false
+	for {
+		expected := state.InstBufferStartPC + uint64(len(state.InstBuffer))
+		found := -1
+		for i, b := range state.PendingInstBlocks {
+			if b.Epoch != state.FetchEpoch {
+				continue
+			}
+			if b.Address+uint64(len(b.Data)) <= expected ||
+				(len(state.InstBuffer) == 0 && b.Address == expected) {
+				if b.Address == expected && len(state.InstBuffer) == 0 {
+					found = i
+					break
+				}
+				if b.Address+uint64(len(b.Data)) <= expected {
+					found = i
+					break
+				}
+			}
+			if b.Address == expected {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			break
+		}
+		b := state.PendingInstBlocks[found]
+		state.PendingInstBlocks = append(state.PendingInstBlocks[:found], state.PendingInstBlocks[found+1:]...)
+		if b.Address+uint64(len(b.Data)) <= expected {
+			continue
+		}
+		state.InstBuffer = append(state.InstBuffer, b.Data...)
+		if cu.FrontendStateTracker != nil {
+			cu.FrontendStateTracker.RecordFetchedBytes(len(b.Data))
+		}
+		progress = true
+	}
+	return progress
 }
 
 // continuesInstBuffer reports whether a returned line or block is appended to
@@ -960,10 +1110,19 @@ func (cu *ComputeUnit) removeStaleInstBuffer(wf *Wavefront) {
 		return
 	}
 
-	maxPrevInstLines := 3
 	unit := cu.fetchUnitByteSize()
+	maxPrevInstLines := 3
+	if cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		cu.comp.Spec.InstBlockByteSize > 0 {
+		maxPrevInstLines = 3 - cu.prefetchAheadBlocks(wf)
+	}
 	maxPrevBytes := uint64(maxPrevInstLines) * unit
 	for wf.PC() >= state.InstBufferStartPC+unit && uint64(len(state.InstBuffer)) >= unit {
+		if maxPrevBytes == 0 {
+			state.InstBuffer = state.InstBuffer[unit:]
+			state.InstBufferStartPC += unit
+			continue
+		}
 		if len(state.PrevInstBuffer) == 0 ||
 			state.PrevInstBufferStartPC+uint64(len(state.PrevInstBuffer)) != state.InstBufferStartPC {
 			state.PrevInstBuffer = append([]byte(nil), state.InstBuffer[:unit]...)

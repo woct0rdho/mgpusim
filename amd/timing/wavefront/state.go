@@ -6,6 +6,14 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
 
+// PendingInstBlock is one fetched instruction block awaiting an earlier
+// contiguous block of its fetch stream.
+type PendingInstBlock struct {
+	Address uint64
+	Data    []byte
+	Epoch   uint64
+}
+
 // ExecutionState is a wavefront's canonical register/control state. The CU
 // resolves group, instruction, scoreboard, and register-file access by ID.
 type ExecutionState struct {
@@ -17,6 +25,9 @@ type ExecutionState struct {
 	CompletedLanes                    int
 	InstBuffer                        []byte
 	InstBufferStartPC                 uint64
+	// PendingInstBlocks holds lookahead fetch responses that arrived before
+	// an earlier block of the same stream. They drain in address order.
+	PendingInstBlocks []PendingInstBlock
 	// PrevInstBuffer retains up to three recently dropped instruction-buffer
 	// lines so backward loop branches up to a four-line (512 B) window hit the
 	// wave buffer instead of re-querying L0I.
@@ -112,6 +123,18 @@ type ExecutionState struct {
 	LastWMMADstReg      int
 	LastWMMADstRegCount int
 
+	// WaveAge is the 4-bit RDNA 3.5 wave-age priority field. It advances on a
+	// two-cycle clock while the wave owns the selected issue slot, giving a
+	// 32-cycle dominance burst per counter wrap.
+	WaveAge uint8
+	// WaveAgeWraps counts age-counter wraps. After each 32-wrap fairness
+	// epoch the two wave-slot quadrants exchange age bands so a SIMD pair
+	// cannot keep a permanent issue bias over long loops.
+	WaveAgeWraps uint8
+	// WaveAgeTick is the simulation cycle at which WaveAge last advanced.
+	WaveAgeTick uint64
+	// HasWMMA records that the wave has issued a WMMA instruction.
+	HasWMMA bool
 	// LastIssueCycle is the cycle at which the wavefront last had an
 	// instruction accepted for execution. The issue arbiter uses it to serve
 	// the wavefront that has waited longest, rather than always the oldest
@@ -119,9 +142,6 @@ type ExecutionState struct {
 	LastIssueCycle uint64
 	HasIssued      bool
 
-	// VALUStallWakeCycle is the cycle at which an un-delayed VALU RAW
-	// hazard releases after the extra ALU-pipe stall cycle.
-	VALUStallWakeCycle uint64
 	// VALUToScalarNotBefore holds off scalar issue after a VALU that read an
 	// SGPR source, matching the measured VALU->SALU read hazard window.
 	VALUToScalarNotBefore timing.VTimeInPicoSec

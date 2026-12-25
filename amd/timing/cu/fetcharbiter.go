@@ -129,6 +129,7 @@ func (cu *ComputeUnit) nextFetchPC(state *wavefront.ExecutionState) uint64 {
 func (cu *ComputeUnit) redirectFetch(wf *Wavefront) {
 	state := wf.execution()
 	state.InstBuffer = nil
+	state.PendingInstBlocks = nil
 	state.InstBufferStartPC = wf.PC() &^ (cu.fetchUnitByteSize() - 1)
 	wf.state().Issue.Fallthrough = 0
 	state.PrevInstBuffer = nil

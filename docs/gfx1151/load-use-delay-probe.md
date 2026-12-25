@@ -2,7 +2,7 @@
 
 ## Status
 
-Closed (Phase 1 gate passed). Fresh `-gpu gfx1151` models after the `issue-scale-probe.md` refinement round pass every gated cell: all 9 warm-MALL baseline cells (`<= 2.40%`), Study 1 L0V residency/wait/spill (`wait 68` model vs `70.9-71.2` hardware, zero steady-state misses), Study 2 dependent/independent hiding (all waits within 7 cycles. Total curves within `5.7%`), Study 3 single-WGP bursts (`<= 6.23%`), Study 4 `GL2C_MISS`-verified per-CU return blocking (`<= 4.74%` total / `<= 3.23%` wait), and the ramped 1500/2500 MHz two-point latency split are complete. The fresh 54-cell WMMA regression passes (`MAPE 1.25%` busy / `0.89%` wave). The diagnostic 8-wave `0xff` baseline run is `+2.45%..+2.66%` and is not a gated cell. Proceed next to `issue-scale-probe.md`, whose own residual gates are tracked there.
+Closed (Phase 1 gate passed). Fresh `-gpu gfx1151` models after the `issue-scale-probe.md` Closure round pass every gated load-use cell (`compare_load_use.py` exits `0`): all 9 warm-MALL baseline gated cells pass, Study 1 L0V residency/wait is `71.0` vs `70.9-71.2` hardware with zero steady-state misses, Study 2 ring=64 waits are within `11` cycles (`71/40/20/8` hardware vs `70/51/31/11` model) and ring=0 waits match `367` cycles, Study 3 bursts and Study 4 return-order gates pass. The `0x03 ring=64` L2 spill wait is `125` model vs `133.0` hardware (`-6%`, residency/spill classification exact). Current geometry: `VMemResultLatency = 0`, `WithL1VBankLatency(41)`, `L1S` bank latency `7`, `L1I` bank latency `6` with modulo set indexing, `L2Cache.BankLatency = 50`, `idealmemcontroller.Latency = 239`. The fresh 54-cell WMMA regression has three small residuals tracked in `issue-scale-probe.md` (51/54 cells pass, `MAPE 1.22%/1.07%`). Diagnostic 8-wave `0xff` baseline cells remain intentionally not gated.
 
 ## Purpose
 
@@ -23,7 +23,7 @@ This microkernel owns single-WGP `global_load_b128` request, return, and load-us
 - true one-cycle wave VMEM issue and two per-CU VMEM service paths (`CU 0 = SIMD 0/2`, `CU 1 = SIMD 1/3`)
 - two 32 KiB per-CU L0V caches (`ring=16` and `ring=64` steady-state retention on `0x01`/`0x05`, calibrated `71.0`-cycle L0V hit wait, and directional `0x03` same-CU spill)
 - 2 MiB GPU page mappings (`log2PageSize = 21`, matching ROCm `hipMalloc`) so single-WGP streaming bursts do not suffer spurious cold 4 KiB page-table walk storms
-- the unified 128 B, four-block (`512 B`) demand-fetch window, per-SIMD shared 32-line front buffer, and RDNA 3.5 branch/not-taken timing
+- the unified 64 B, four-block (`256 B`) demand-fetch window with `S_SET_INST_PREFETCH_DISTANCE` retention, per-SIMD shared 32-line front buffer with pending-line coalescing, and RDNA 3.5 branch/not-taken timing
 - `dependent` vs `independent` `pre-use-filler-ops = 0..64` VALU latency-hiding curves on both L0V hits and warm-MALL misses (Study 2)
 - single-WGP burst depth (`N = 1..16`) and sliding `vmcnt(K)` waits (`--burst-consume`) across `1..8` waves (Study 3)
 - cross-wave VMEM return-ordering scope (`Wave X` L0V hit alongside `Wave Y` MALL miss across same-SIMD `0x11`, same-CU `0x03`, and opposite-CU `0x05`, Study 4)
@@ -235,9 +235,9 @@ Using `Cycles(f_sclk) = C_sclk + T_ns * f_sclk`, steady-state L0V hits are 100% 
 ## Remaining limits
 
 - Fresh `compare_load_use.py` exits `0` on all gated cells, and fresh `compare_pmc.py` exits `0` on all 54 WMMA cells. The earlier Round 1 regressions (`-9.1%` baseline, `-14%..-20%` Study 2) are gone.
-- The L0V wait slope is `68` model vs `70.9-71.2` hardware (about `3` cycles low). Total warm-MALL baseline is `2.2-2.4%` fast. These are within the gates but remain calibration residuals.
+- The L0V wait slope is `71.0` model vs `70.9-71.2` hardware (`VMemResultLatency = 0`, `WithL1VBankLatency(41)`) and warm-MALL `vmcnt` wait is `367` vs `367`. The `0x03 ring=64` spill wait is `125` vs `133` hardware (`-6%`). The Study 1 gate checks zero steady-state spills/miss delta and the load-use comparator passes, but exact GL1/GL2 spill latency remains a residual.
 - Diagnostic 8-wave `0xff` baseline cells are `+2.45%..+2.66%` outside the 2.5% gate and are intentionally not gated. They reflect unmodeled 8-wave SIMD/scheduler contention.
-- Exact `0x03 ring=64` L0V-spill GL1/GL2 latency (`133` hardware wait vs `85` model), multi-WGP GL1/GL2/MALL/DRAM, and multi-clock-domain (`SCLK`/`FCLK`/`UCLK`) modeling remain in `cache-hierarchy-bw-probe.md`.
+- Current `L2Cache`/controller geometry (`BankLatency = 50`, controller `239`) keeps `fp65536` `L1I -> L2` miss timing and warm-MALL waits calibrated while leaving the `0x03` spill wait at `125` vs `133`. Exact GL1/GL2 spill hierarchy, multi-WGP GL1/GL2/MALL/DRAM, and multi-clock-domain (`SCLK`/`FCLK`/`UCLK`) modeling remain in `cache-hierarchy-bw-probe.md`.
 - `issue-scale-probe.md` residual issue/front-end failures remain tracked separately there. They must be cleared or explicitly waived before starting `lds-fragment-probe.md`.
 
 ## Correctness test

@@ -7,6 +7,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
@@ -215,4 +216,208 @@ func TestRDNA35WakeupClearsSleepingWaves(t *testing.T) {
 	if w0.state().SleepUntil != 0 || w1.state().SleepUntil != 0 {
 		t.Fatal("s_wakeup did not clear sleeping waves in the group")
 	}
+}
+
+func TestRDNA35VALUFIFOCapacityAndDrain(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	simd := NewSIMDUnit(cu, "SIMD0", nil)
+	cu.SIMDUnit = []SubComponent{simd}
+	cu.comp.State.SIMDs = make([]SIMDState, 1)
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	wf.execution().SIMDID = 0
+
+	inst := insts.NewInst()
+	inst.ExeUnit = insts.ExeUnitVALU
+	inst.FormatType = insts.VOP1
+	inst.InstName = "v_add_nc_u32_e32"
+	inst.ByteSize = 4
+
+	for i := 0; i <= valuFIFODepth; i++ {
+		ready, delayReady, ok := simd.chargeVALUInstruction(wf, inst, 0)
+		if !ok {
+			t.Fatalf("FIFO entry %d was rejected", i)
+		}
+		if ready != delayReady {
+			t.Fatalf("entry %d ready=%d delayReady=%d", i, ready, delayReady)
+		}
+	}
+	if _, _, ok := simd.chargeVALUInstruction(wf, inst, 0); ok {
+		t.Fatal("FIFO accepted an entry beyond its depth")
+	}
+	if got := simd.waveVALUFIFOReady(wf.handle, 0); got < valuFIFOLatency {
+		t.Fatalf("wave FIFO drain ready=%d, want at least %d", got, valuFIFOLatency)
+	}
+	simd.pruneVALUFIFO(uint64(100))
+	if _, _, ok := simd.chargeVALUInstruction(wf, inst, uint64(100)); !ok {
+		t.Fatal("FIFO did not release a drained entry")
+	}
+}
+
+func TestRDNA35WaveAgeAdvancesOnTwoCycleClock(t *testing.T) {
+	engine := newFakeEngine()
+	cu := newTestComputeUnit("CU", engine)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	arbiter := NewIssueArbiter(cu)
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	wf.execution().WaveAge = 3
+	wf.execution().WaveAgeTick = 0
+
+	engine.now = timing.VTimeInPicoSec(1000)
+	arbiter.advanceWaveAge(wf)
+	if wf.execution().WaveAge != 3 {
+		t.Fatalf("age advanced on first timestamp: %d", wf.execution().WaveAge)
+	}
+	engine.now = timing.VTimeInPicoSec(2000)
+	arbiter.advanceWaveAge(wf)
+	if wf.execution().WaveAge != 3 {
+		t.Fatalf("age advanced before two cycles: %d", wf.execution().WaveAge)
+	}
+	engine.now = timing.VTimeInPicoSec(3000)
+	arbiter.advanceWaveAge(wf)
+	if wf.execution().WaveAge != 4 {
+		t.Fatalf("age = %d, want 4 after two-cycle step", wf.execution().WaveAge)
+	}
+}
+
+func TestRDNA35FrontBufferCoalescingOnlyOtherPrimaryWave(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	wa := newTestWave()
+	wb := newTestWave()
+	registerTestWave(cu, wa)
+	registerTestWave(cu, wb)
+	wa.execution().SIMDID = 0
+	wb.execution().SIMDID = 0
+
+	line := uint64(0x2000)
+	cu.comp.State.InstFetch = []FetchState{{
+		Line: line, PID: wb.PID(), SIMD: 0, WF: wa.handle,
+	}}
+	if !cu.hasPendingFetchLine(wb, line) {
+		t.Fatal("other wave's primary pending line was not visible")
+	}
+	if cu.hasPendingFetchLine(wa, line) {
+		t.Fatal("same wave must issue its own second block request")
+	}
+	cu.comp.State.InstFetch[0].Coalesced = true
+	if cu.hasPendingFetchLine(wb, line) {
+		t.Fatal("coalesced waiter must not count as a primary pending fill")
+	}
+}
+
+func TestRDNA35PrefetchDistanceRetainsBehindPCBlocks(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.InstBlockByteSize = 64
+	for _, tc := range []struct {
+		pf       int
+		wantPrev int
+	}{{1, 128}, {2, 64}, {3, 0}} {
+		wf := newTestWave()
+		registerTestWave(cu, wf)
+		state := wf.execution()
+		state.PrefetchDistance = tc.pf
+		state.InstBufferStartPC = 0x1000
+		state.InstBuffer = make([]byte, 4*64)
+		wf.SetPC(0x1080)
+		cu.removeStaleInstBuffer(wf)
+		if len(state.PrevInstBuffer) != tc.wantPrev {
+			t.Fatalf("pf=%d retained %d behind bytes, want %d",
+				tc.pf, len(state.PrevInstBuffer), tc.wantPrev)
+		}
+		if state.InstBufferStartPC != 0x1080 {
+			t.Fatalf("pf=%d start=%#x, want 0x1080", tc.pf, state.InstBufferStartPC)
+		}
+	}
+}
+
+func TestRDNA35SMEMIssuePipelinesInOneCycle(t *testing.T) {
+	cu := newTestComputeUnit("CU", newFakeEngine())
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.ToScalarMem = newFakePort("CU.ToScalarMem")
+	cu.comp.Spec.ScalarMem = "ScalarMem"
+	su := NewScalarUnit(cu, nil)
+	su.log2CachelineSize = 6
+
+	wf := newTestRawWave(kernels.NewWavefront(testIDs.NewID()))
+	startTestWave(cu, wf)
+	regAccessor := newMockRegFileAccessor()
+	setTestAccessor(wf, regAccessor)
+	inst := testInst(testIDs.NewID(), insts.NewInst())
+	startTestInst(cu, inst.ID)
+	inst.FormatType = insts.SMEM
+	inst.Opcode = 0
+	inst.Data = insts.NewSRegOperand(0, 0, 1)
+	inst.Base = insts.NewSRegOperand(2, 2, 2)
+	inst.Offset = insts.NewIntOperand(0, 0)
+	wf.setTestInst(inst)
+	regAccessor.setRegValue(insts.SReg(2), 2, 0, wf.execution().SRegOffset,
+		insts.Uint64ToBytes(0x1000)[:8])
+
+	su.AcceptWave(wf)
+	if !su.Run() {
+		t.Fatal("RDNA 3.5 scalar unit made no progress on SMEM load")
+	}
+	if wf.execution().State != wavefront.WfReady {
+		t.Fatalf("wave state = %v, want WfReady after one SMEM issue cycle",
+			wf.execution().State)
+	}
+	if wf.execution().PC != uint64(inst.ByteSize) {
+		t.Fatalf("PC = %d, want %d", wf.execution().PC, inst.ByteSize)
+	}
+	if len(su.state().Reads) != 1 {
+		t.Fatalf("queued scalar reads = %d, want 1", len(su.state().Reads))
+	}
+}
+
+func TestRDNA35ClauseHandoverDoesNotBlockSpecialClause(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.SIMDUnit = []SubComponent{NewSIMDUnit(cu, "SIMD0", nil)}
+	cu.comp.State.SIMDs = make([]SIMDState, 1)
+	arbiter := NewIssueArbiter(cu)
+	pool := NewWavefrontPool(cu, 0, 10)
+	clauseWave := newTestWave()
+	peer := newTestWave()
+	for _, wf := range []*Wavefront{clauseWave, peer} {
+		registerTestWave(cu, wf)
+		wf.execution().SIMDID = 0
+		wf.execution().State = wavefront.WfReady
+		wf.execution().HasIssued = true
+		testAddWave(pool, wf)
+	}
+	clauseWave.execution().ActiveClauseLength = 4
+	clauseWave.execution().ActiveClauseExeUnit = insts.ExeUnitVALU
+	valu := insts.NewInst()
+	valu.ExeUnit = insts.ExeUnitVALU
+	valu.FormatType = insts.VOP1
+	valu.InstName = "v_add_nc_u32_e32"
+	valu.ByteSize = 4
+	clauseWave.setTestNextInst(testInst(testIDs.NewID(), valu))
+	clause := insts.NewInst()
+	clause.ExeUnit = insts.ExeUnitSpecial
+	clause.FormatType = insts.SOPP
+	clause.InstName = "s_clause"
+	clause.ByteSize = 4
+	peer.setTestNextInst(testInst(testIDs.NewID(), clause))
+
+	candidates := arbiter.Arbitrate([]*WavefrontPool{pool})
+	if len(candidates) != 2 ||
+		!containsWaveUID(candidates, clauseWave.UID) ||
+		!containsWaveUID(candidates, peer.UID) {
+		t.Fatalf("clause handover candidates = %v, want clause owner and special peer",
+			candidates)
+	}
+}
+
+func containsWaveUID(waves []*Wavefront, uid uint64) bool {
+	for _, wf := range waves {
+		if wf.UID == uid {
+			return true
+		}
+	}
+	return false
 }

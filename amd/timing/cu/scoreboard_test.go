@@ -242,6 +242,7 @@ var _ = Describe("Scoreboard", func() {
 			// is written, and the scoreboard drains in exactly 4 ticks.
 			want := Scoreboard{MaxBusy: 4}
 			want.VGPRBusyUntil[254], want.VGPRBusyUntil[255] = 4, 4
+			want.VGPRFromVALU[254], want.VGPRFromVALU[255] = true, true
 			want.SGPRBusyUntil[101] = 4
 			Expect(*sb).To(Equal(want))
 			for i := 0; i < 4; i++ {

@@ -41,7 +41,7 @@ type WorkGroupState struct {
 	Waves    []waveHandle
 }
 
-// FrontBufferLine is one cached instruction block in a SIMD front buffer.
+// FrontBufferLine is one cached 128 B L1I line in a SIMD front buffer.
 type FrontBufferLine struct {
 	PID     vm.PID
 	Address uint64
@@ -57,6 +57,14 @@ type FetchState struct {
 	Req           messaging.Msg
 	WF            waveHandle
 	Address, Task uint64
+	// Line is the 128 B L1I line this block request belongs to.
+	Line uint64
+	// PID is the address-space id of the requesting wavefront.
+	PID vm.PID
+	// SIMD is the requesting wavefront's SIMD index.
+	SIMD int
+	// Coalesced marks a waiter attached to another wave's in-flight line fill.
+	Coalesced bool
 	// Returned instruction bytes waiting for an earlier block of this stream.
 	Data []byte
 	// Epoch is the wavefront's fetch stream this request belongs to.
@@ -127,14 +135,15 @@ type StageState struct {
 type ScalarUnitState struct {
 	Stages StageState
 	Reads  []messaging.Msg
+	// ReadReadyAt is aligned with Reads and holds the earliest time each
+	// queued request may be sent. Entries are zero for immediate sends.
+	ReadReadyAt []timing.VTimeInPicoSec
 	// Tasks holds scalar address/read-request issue subtasks until admission.
 	Tasks map[uint64]uint64
 }
 type SchedulerState struct {
 	Internal, Barrier    []waveHandle
 	NoProgress, LastSIMD int
-	// UnitOwner is the sticky wave owner for each per-SIMD execution unit.
-	UnitOwner [4][7]waveHandle
 }
 type VectorUnitState struct {
 	Instructions, Transactions uint64
@@ -159,6 +168,17 @@ type SIMDSlotState struct {
 	Inst     uint64
 	Released bool
 }
+
+// VALUFIFOEntry is one ordinary VALU/VOPD instruction in the per-SIMD
+// post-issue execution FIFO. ExecCycle is the in-order pipe execution cycle;
+// ReadyCycle is when the result is available and the entry releases its slot.
+type VALUFIFOEntry struct {
+	WF         waveHandle
+	Inst       uint64
+	ExecCycle  uint64
+	ReadyCycle uint64
+}
+
 type SIMDState struct {
 	Exec   waveHandle
 	Cycles int
@@ -166,6 +186,10 @@ type SIMDState struct {
 	Idle   bool
 	Slots  []SIMDSlotState
 	Matrix MatrixCoreState
+
+	// VALUFIFO holds ordinary VALU and VOPD instructions after issue until
+	// their fixed-latency results are ready. Its capacity is five entries.
+	VALUFIFO []VALUFIFOEntry
 
 	// WMMACompletions is the FIFO of completion cycles assigned to WMMAs
 	// accepted by this SIMD's WMMA pipe. The slice is kept in completion
