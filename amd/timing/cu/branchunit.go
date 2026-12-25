@@ -15,7 +15,7 @@ const branchPipelineCycles = 3
 // of each tick before BranchUnit writes, so 6 cycles from the branch write edge
 // yields 5 fetch_wait cycles, matching hardware's ~5.0 SQ_WAIT_IFETCH cycles
 // per steady-state loop iteration.
-const rdna35BranchRedirectCycles = 6
+const rdna35BranchRedirectCycles = 7
 
 // A BranchUnit performs branch operations
 type BranchUnit struct {
@@ -57,28 +57,12 @@ func (u *BranchUnit) AcceptWave(
 }
 
 // Run executes three pipeline stages that are controlled by the BranchUnit.
-// RDNA 3.5 branches retire in one cycle, so a wave can issue its next
-// instruction on the following cycle, subject to the branch redirect bubble.
 func (u *BranchUnit) Run() bool {
-	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
-		return u.runFastRDNA35()
-	}
 	madeProgress := false
 	madeProgress = u.runWriteStage() || madeProgress
 	madeProgress = u.runExecStage() || madeProgress
 	madeProgress = u.runReadStage() || madeProgress
 	return madeProgress
-}
-
-func (u *BranchUnit) runFastRDNA35() bool {
-	if u.state().Read == 0 {
-		return false
-	}
-	wf := u.cu.wave(u.state().Read)
-	u.state().Read = 0
-	u.executeBranch(wf)
-	u.completeBranch(wf)
-	return true
 }
 
 func (u *BranchUnit) executeBranch(wf *Wavefront) {
@@ -87,6 +71,7 @@ func (u *BranchUnit) executeBranch(wf *Wavefront) {
 		operation.SetPC(operation.PC() + uint64(operation.Inst().ByteSize))
 	}
 	u.alu.Run(operation)
+	u.state().BranchTaken = operation.pcWritten
 	u.cu.comp.State.BranchTaken = operation.pcWritten
 }
 
@@ -133,7 +118,9 @@ func (u *BranchUnit) runWriteStage() bool {
 func (u *BranchUnit) completeBranch(wave *Wavefront) {
 	u.cu.completeInstruction(wave, wave.InstID())
 
-	if !u.cu.comp.State.BranchTaken {
+	taken := u.state().BranchTaken
+	u.state().BranchTaken = false
+	if !taken {
 		// RDNA 3.5 falls through without dropping the fetch window. The
 		// line-fetch path keeps the same behavior as block fetch.
 		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 ||
@@ -154,6 +141,12 @@ func (u *BranchUnit) completeBranch(wave *Wavefront) {
 		wave.execution().InstBuffer = nil
 		u.setReadyAtNextPC(wave)
 		u.cu.redirectFetch(wave)
+		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+			wave.execution().FetchWaitNotBefore = 0
+			wave.execution().BranchRedirectNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
+				rdna35BranchRedirectCycles, u.cu.CurrentTime())
+			u.cu.comp.TickAt(wave.execution().BranchRedirectNotBefore)
+		}
 		u.delayIndirectTarget(wave)
 	}
 }
@@ -200,6 +193,8 @@ func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
 	wave.execution().State = wavefront.WfReady
 	wave.execution().BranchRedirectNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
 		rdna35BranchRedirectCycles, u.cu.CurrentTime())
+	wave.execution().FetchWaitNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
+		rdna35BranchRedirectCycles-1, u.cu.CurrentTime())
 	u.cu.removeStaleInstBuffer(wave)
 
 	return true

@@ -93,12 +93,19 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 		return "issue_wait_unknown"
 	}
 
-	if t.cu.CurrentTime() < wf.execution().BranchRedirectNotBefore {
+	redirectUntil := wf.execution().BranchRedirectNotBefore
+	if wf.execution().FetchWaitNotBefore != 0 {
+		redirectUntil = wf.execution().FetchWaitNotBefore
+	}
+	if t.cu.CurrentTime() < redirectUntil {
 		return "fetch_wait"
 	}
 
 	// Stage 1 (pre-issue sequencer holds, SQ_WAIT_ANY) precedes Stage 2
 	// (post-selection SIMD FIFO and operand stalls, SQ_WAIT_INST_VALU).
+	if t.cu.CurrentTime() < wf.execution().VALUToScalarNotBefore {
+		return "stage1_wait"
+	}
 	if t.waveBlockedByDelayALU(wf) {
 		return "delay_alu_wait"
 	}
@@ -120,7 +127,7 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 			return "issue_wait_wmma"
 		}
 
-		return "scoreboard_wait"
+		return "stage1_wait"
 	}
 
 	return "issue_wait_" + instMetricName(next)

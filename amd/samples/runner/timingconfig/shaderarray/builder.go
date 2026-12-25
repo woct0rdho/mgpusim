@@ -165,6 +165,7 @@ type Builder struct {
 	l1iCacheSize              uint64
 	l1iNumWays                int
 	l1iBankLatency            int
+	l1sBankLatency            int
 	instCache                 *instcache.Spec
 	l1AddressMapper           *mem.AddressMapper
 	l1TLBAddressMapper        *mem.AddressMapper
@@ -556,6 +557,13 @@ func (b Builder) WithDirectInstFetch(enabled bool) Builder {
 // cache. Zero keeps the default of one cycle.
 func (b Builder) WithL1IBankLatency(n int) Builder {
 	b.l1iBankLatency = n
+	return b
+}
+
+// WithL1SBankLatency sets the bank latency, in cycles, of the L1 scalar cache.
+// Zero keeps the default of one cycle.
+func (b Builder) WithL1SBankLatency(n int) Builder {
+	b.l1sBankLatency = n
 	return b
 }
 
@@ -1196,7 +1204,10 @@ func (b *Builder) buildL1SCache() {
 	spec := writethroughcache.DefaultSpec()
 	spec.Freq = b.freq
 	spec.WritePolicy = "write-through" // v4: writethrough package
-	spec.BankLatency = 6
+	spec.BankLatency = 1
+	if b.l1sBankLatency > 0 {
+		spec.BankLatency = b.l1sBankLatency
+	}
 	spec.NumBanks = 1
 	spec.Log2BlockSize = b.log2CacheLineSize
 	spec.NumWays = 4

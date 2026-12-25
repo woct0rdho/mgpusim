@@ -43,6 +43,7 @@ const (
 	// Study 1c: four independent accumulators sustain 1 VALU/cycle);
 	// scalar ALU results after two (issue-scale-probe Study 1a).
 	valuResultLatency = 4
+	valuDelayLatency  = 5
 	saluResultLatency = 2
 	// s_getreg_b32 drains the scalar pipeline before another s_getreg_b32.
 	getregDrainCycles = 8

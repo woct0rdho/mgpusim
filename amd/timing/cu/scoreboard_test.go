@@ -477,7 +477,7 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitVALU
 			inst.InstName = "v_add_f32"
 
-			Expect(rdna35ScoreboardLatency(inst)).To(Equal(valuResultLatency))
+			Expect(rdna35ScoreboardLatency(inst)).To(Equal(valuDelayLatency))
 		})
 
 		It("should give RDNA3.5 SALU a one-cycle result latency", func() {

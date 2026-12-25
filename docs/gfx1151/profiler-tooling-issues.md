@@ -37,8 +37,8 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
   - Unsupported PC sampling configurations fail with a message pointing directly to `rocprofv3-avail info --pc-sampling`. Note that `rocprofv3-avail` prints singular `cycle`, while the `rocprofv3` CLI flag requires plural `--pc-sampling-unit cycles`.
 - ATT detailed decode is usable when the selected target CU/SIMD catches a wave, and the 1 MiB KFD overflow is fixed on the local `~/rocm-systems/` stack:
   - validated command shape: `--load-wave-mask 0x33 --grid-x 64 --repeat-groups 1024 --warmup 0 --iters 1`
-  - `--att-target-cu -1` auto-selects an active non-harvested target CU/WGP. `--att-triple-buffer` and `--att-no-intercept` also work on gfx1151.
-  - 1 MiB captures (`--att-buffer-size 1048576`, both default double-buffered and `--att-triple-buffer`) complete with `0` overflows (no more `790 KiB / ~250 us` buffer-full gaps) and emit full `stats_*.csv` decoded hit/latency/stall rows, including `global_load_b128` and `s_waitcnt vmcnt(0)`.
+  - `--att-target-cu -1` auto-selects an active non-harvested target CU/WGP. `--att-no-intercept` works on gfx1151. `--att-triple-buffer` can complete small verified captures, but treat its output as suspect until packet/checksum validation passes.
+  - 1 MiB double-buffered captures (`--att-buffer-size 1048576`) complete with `0` overflows (no more `790 KiB / ~250 us` buffer-full gaps) and emit full `stats_*.csv` decoded hit/latency/stall rows, including `global_load_b128` and `s_waitcnt vmcnt(0)`.
 - ATT target misses are diagnosed instead of silently producing unusable output:
   - warning: `ATT decode produced no target CU/SIMD wave instruction records. Emitting zero-hit disassembly only. For instruction timing data, rerun with a larger workload or a different --att-target-cu/--att-simd-select.`
   - `stats_*.csv` and `code.json` contain zero-hit disassembly for the occupancy-reported kernel instead of old `code:null` / header-only output.
@@ -50,6 +50,7 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
 - Prefer `host_trap` or `stochastic` (`--pc-sampling-interval 4096`-`65536`) PC sampling over ATT if sampled-PC distributions are needed.
 - Use ATT when per-instruction timeline/stall data is needed (`--att-target-cu -1` works on gfx1151, and 1 MiB captures no longer overflow). For tiny dispatches such as the original one-workgroup shape, increase the grid enough to occupy the selected target or sweep `--att-target-cu` / `--att-simd-select`.
 - If ATT warns about no target CU/SIMD wave instruction records, the emitted zero-hit disassembly is not timing data. Rerun with a larger workload or a different target CU/SIMD.
+- `--att-triple-buffer` has caused corrupted/misaligned trace output and checksum failures on gfx1151 ATT captures. Successful small captures do not prove reliability for longer or multi-dispatch runs. Prefer the default double-buffered ATT mode for calibration evidence. If triple buffering is required, validate per-dispatch packet checksums/record counts and cross-check hit counts and ordering against a double-buffered replay. Discard and rerun any capture with checksum or monotonic-timestamp anomalies.
 - If source-line comments are needed from PC sampling, rebuild the benchmark with debug info first. The current `amd/tests/deterministic/gfx1151/load_wmma_dualwave_scheduler/hip/build.sh` uses `-O3` only and does not add `-g`.
 - Some counter names from older docs still do not appear on this gfx1151 stack, e.g. `MemUnitStalled`, `FlatVMemInsts`, and `FetchSize`. Use `rocprofv3-avail` on this machine as the source of truth.
 - For timing-model calibration on this microbenchmark, start with:
@@ -102,4 +103,5 @@ This note tracks which profiler outputs are trustworthy enough to use while cali
 
 - Non-windowable TA metrics (`TA_TA_BUSY`, `MemUnitBusy`, `TA_VMEMCMD_CYCLES`, `TA_VMEMREQ_CYCLES`) cannot be collected in dispatch-windowed `rocprofv3` mode and require device counting while the GPU is active (before idle GFXOFF resets GC counters).
 - Kernel replay (`--replay-mode kernel --kernel-replay-beta-enabled`) warms L0I/SQC caches across passes within a dispatch, so cold-cache L0I/ifetch measurements should continue using `--replay-mode application`.
+- `--att-triple-buffer` output can fail checksum/consistency validation or emit malformed triples on gfx1151. It is not a drop-in replacement for default double buffering. Validate checksums and compare counters against a default-mode capture before using it as evidence.
 - `SQ_PERF_SNAPSHOT_DATA1` does not exist on RDNA 3.5 hardware, so stochastic PC sampling reports `wave_count = 0` and zeroed arbiter issue/stall state bits on gfx1151.

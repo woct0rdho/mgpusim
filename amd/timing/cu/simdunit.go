@@ -184,7 +184,7 @@ func (u *SIMDUnit) chargeVALU(now uint64) uint64 {
 	if queued {
 		return pipeEnd + valuQueuedResultTail
 	}
-	return now + valuResultLatency
+	return now + valuDelayLatency
 }
 
 func (u *SIMDUnit) pruneWMMACompletions(now uint64) {

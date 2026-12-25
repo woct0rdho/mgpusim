@@ -115,10 +115,6 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 				state.BranchRedirectNotBefore > now {
 				return true
 			}
-			if simd := state.SIMDID; simd >= 0 && simd < len(s.state().ScalarSwitchNotBefore) &&
-				s.state().ScalarSwitchNotBefore[simd] > now {
-				return true
-			}
 		}
 	}
 
@@ -186,6 +182,8 @@ func (s *SchedulerImpl) DecodeNextInst() bool {
 
 // Internal instructions do not consult the register scoreboard. Age the
 // counters during the decode walk, before arbitration checks hazards.
+//
+//nolint:gocognit,funlen
 func (s *SchedulerImpl) decodeNextInst(tickScoreboards bool) bool {
 	madeProgress := false
 	for _, pool := range s.cu.WfPools {
@@ -206,20 +204,48 @@ func (s *SchedulerImpl) decodeNextInst(tickScoreboards bool) bool {
 				continue
 			}
 
-			buf := state.InstBuffer[state.PC-state.InstBufferStartPC:]
-			if len(buf) < 4 {
-				continue
+			for {
+				if state.PC < state.InstBufferStartPC ||
+					state.PC > state.InstBufferStartPC+uint64(len(state.InstBuffer)) {
+					break
+				}
+				buf := state.InstBuffer[state.PC-state.InstBufferStartPC:]
+				if len(buf) < 4 {
+					break
+				}
+				inst, err := s.cu.Decoder.Decode(buf)
+				if err != nil {
+					s.mustBeSupported(wf, err)
+					break
+				}
+				if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+					inst.ExeUnit == insts.ExeUnitSpecial &&
+					inst.InstName == "s_delay_alu" && inst.SImm16 != nil &&
+					uint16(inst.SImm16.IntValue) != 0 {
+					// A dependency-encoded s_delay_alu executes without
+					// consuming an issue cycle; it only records the rule for
+					// the following instruction.
+					state.DelayALURules = decodeDelayALURulesForInst(inst)
+					taskID := s.cu.comp.TaskTracker().StartTask(
+						s.cu.comp, tasks.StartInfo{
+							ParentID: s.cu.comp.State.WFTasks[wf.UID],
+							Kind:     "inst",
+							What:     "Special",
+							Location: s.cu.comp.Name() + ".Special",
+						})
+					s.cu.comp.TaskTracker().EndTask(taskID)
+					state.PC += uint64(inst.ByteSize)
+					s.cu.removeStaleInstBuffer(wf)
+					madeProgress = true
+					continue
+				}
+				next := InstructionState{ID: s.cu.comp.NewID(), PC: inst.PC,
+					Raw: append([]byte(nil), buf[:inst.ByteSize]...)}
+				s.cu.rememberInstruction(handle, next)
+				wf.SetNextInstID(next.ID)
+				madeProgress = true
+				break
 			}
-			inst, err := s.cu.Decoder.Decode(buf)
-			if err != nil {
-				s.mustBeSupported(wf, err)
-				continue
-			}
-			next := InstructionState{ID: s.cu.comp.NewID(), PC: inst.PC,
-				Raw: append([]byte(nil), buf[:inst.ByteSize]...)}
-			s.cu.rememberInstruction(handle, next)
-			wf.SetNextInstID(next.ID)
-			madeProgress = true
 		}
 	}
 	return madeProgress
@@ -345,6 +371,8 @@ func (s *SchedulerImpl) sendInstFetch(wf *Wavefront, addr uint64, byteSize uint6
 
 // DoIssue function of the scheduler issues fetched instruction to the decoding
 // units
+//
+//nolint:gocognit,funlen
 func (s *SchedulerImpl) DoIssue() bool {
 	madeProgress := false
 
@@ -388,8 +416,19 @@ func (s *SchedulerImpl) DoIssue() bool {
 				wf.scoreboard().MarkBusy(
 					inst, latency)
 			}
+			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				inst.ExeUnit == insts.ExeUnitVALU && instWritesVCC(inst) {
+				wf.scoreboard().SetVCCBusy(17)
+			}
+			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				inst.ExeUnit == insts.ExeUnitScalar {
+				wf.scoreboard().MarkSGPRVALUHazard(inst, 8)
+			}
 		}
 
+		if s.scoreboardEnabled && wf.scoreboard() != nil {
+			wf.scoreboard().NoteVALUIssue(inst)
+		}
 		s.recordIssueBookkeeping(wf, inst)
 
 		s.cu.noteIssue(wf, inst)
@@ -402,19 +441,19 @@ func (s *SchedulerImpl) DoIssue() bool {
 }
 
 func (s *SchedulerImpl) recordIssueBookkeeping(wf *Wavefront, inst *insts.Inst) {
-	if s.sccToBranchCycles > 0 && isScalarALU(inst) {
+	if s.sccToBranchCycles > 0 && writesSCC(inst) {
 		wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
 			s.sccToBranchCycles, s.cu.CurrentTime())
-	}
-	if inst.ExeUnit == insts.ExeUnitScalar {
-		simd := wf.execution().SIMDID
-		s.state().LastScalarWave[simd] = wf.handle
-		s.state().PendingScalarWave[simd] = 0
 	}
 	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 		inst.InstName == "s_getreg_b32" {
 		wf.execution().GetregNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
 			getregDrainCycles, s.cu.CurrentTime())
+	}
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		inst.ExeUnit == insts.ExeUnitVALU && scalarSourceOperand(inst) {
+		wf.execution().VALUToScalarNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
+			7, s.cu.CurrentTime())
 	}
 	if inst.ExeUnit == insts.ExeUnitVMem {
 		wf.state().VectorIssuedAt = s.cu.CurrentTime()
@@ -466,9 +505,11 @@ func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {
 		cycles := 0
 		if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
 			if units > 0 {
-				// Study 1c/Study 2c: RDNA 3.5 s_sleep N wakes on the
-				// deterministic point 42 + 64*(N-1) cycles after issue.
-				cycles = 64*(units-1) + 42
+				// RDNA 3.5 s_sleep N sleeps until N ticks of the
+				// free-running 64-cycle counter after the issue cycle.
+				nowCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+				nextTick := (nowCycle/64 + uint64(units)) * 64
+				cycles = int(nextTick - nowCycle)
 			}
 		} else if s.cu.comp.Spec.IsCDNA3 || s.cu.comp.Spec.IsCDNA4 {
 			// CDNA3/4 S_SLEEP durations are approximate. Use the upper end
@@ -888,4 +929,25 @@ func specialInstName(inst *insts.Inst) string {
 	default:
 		return ""
 	}
+}
+
+// instWritesVCC reports whether a VALU instruction updates VCC implicitly or
+// through an explicit SDst/Dst VCC operand (VOPC, VOP3b carry/borrow forms).
+func instWritesVCC(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+	if inst.FormatType == insts.VOPC {
+		return true
+	}
+	for _, op := range []*insts.Operand{inst.Dst, inst.SDst} {
+		if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+			continue
+		}
+		switch op.Register.RegType {
+		case insts.VCC, insts.VCCLO, insts.VCCHI:
+			return true
+		}
+	}
+	return false
 }

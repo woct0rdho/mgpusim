@@ -97,6 +97,8 @@ func expectedChecksum(kernel string, repeat, wave, param0 uint32) uint32 {
 		return repeat + wave
 	case strings.Contains(s, "getreg"):
 		return repeat + wave
+	case strings.Contains(s, "valu_a"):
+		return 32*repeat + wave
 	case strings.Contains(s, "valu_only"), strings.Contains(s, "valu_delay8"):
 		return 16*repeat + wave
 	case strings.Contains(s, "smem"):

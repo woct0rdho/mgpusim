@@ -15,6 +15,8 @@ import (
 // wavefront's instruction buffer and reads at most one line ahead into the
 // instruction cache. Prefetches use their own port, so that their responses,
 // which are dropped, do not hold up the in-order return of the blocks.
+const frontBufferHitCycles = 4
+
 func (s *SchedulerImpl) doBlockFetch() bool {
 	madeProgress := false
 
@@ -56,6 +58,10 @@ func (s *SchedulerImpl) blockFetchCandidate() *Wavefront {
 			state := wf.execution()
 			if now < state.BlockFetchNotBefore {
 				s.cu.comp.TickAt(state.BlockFetchNotBefore)
+				continue
+			}
+			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				s.cu.waveHasFetchInFlight(wf) {
 				continue
 			}
 
@@ -135,20 +141,46 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 		state.InstBufferStartPC = addr
 	}
 
+	if data, ok := s.cu.frontBufferLookup(wf, addr); ok {
+		waiting := !s.cu.hasInstructionReady(wf)
+		if state.NextFetchPC == 0 && len(state.InstBuffer) == 0 {
+			state.InstBufferStartPC = addr
+		}
+		if len(state.InstBuffer) == 0 {
+			state.InstBufferStartPC = addr
+			state.InstBuffer = append(state.InstBuffer, data...)
+		} else if addr == state.InstBufferStartPC+uint64(len(state.InstBuffer)) {
+			state.InstBuffer = append(state.InstBuffer, data...)
+		} else if wf.PC() >= addr && wf.PC() < addr+uint64(len(data)) {
+			state.InstBufferStartPC = addr
+			state.InstBuffer = append(state.InstBuffer[:0], data...)
+		}
+		if s.cu.FrontendStateTracker != nil {
+			s.cu.FrontendStateTracker.RecordFetchedBytes(len(data))
+		}
+		state.LastFetchTime = s.cu.CurrentTime()
+		state.NextFetchPC = addr + blockSize
+		state.BlockFetchNotBefore = s.cu.CurrentTime()
+		if waiting {
+			hold := s.cu.comp.Spec.Freq.NCyclesLater(
+				frontBufferHitCycles, s.cu.CurrentTime())
+			if state.BranchRedirectNotBefore > hold {
+				hold = state.BranchRedirectNotBefore
+			} else {
+				state.BranchRedirectNotBefore = hold
+			}
+			s.cu.comp.TickAt(hold)
+		}
+		return
+	}
 	s.sendInstFetch(wf, addr, blockSize, false)
 	if s.cu.FrontendStateTracker != nil {
 		s.cu.FrontendStateTracker.RecordFetchRequest()
 	}
 
-	delay := s.cu.comp.Spec.InstBlockFetchCycles
-	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-		s.cu.comp.Spec.InstCacheMissCycles > 0 &&
-		s.cu.l0iLineMiss(wf, addr) {
-		delay += s.cu.comp.Spec.InstCacheMissCycles
-	}
 	state.NextFetchPC = addr + blockSize
 	state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
-		delay, s.cu.CurrentTime())
+		s.cu.comp.Spec.InstBlockFetchCycles, s.cu.CurrentTime())
 }
 
 // prefetchCandidate returns a wavefront and the line it reads ahead into the
@@ -234,21 +266,88 @@ func (cu *ComputeUnit) lineInFlight(pid vm.PID, line uint64) bool {
 	return false
 }
 
-// l0iLineMiss updates the per-wave direct-mapped L0I tag for an instruction
-// line. Each wave has its own 256-set view of the L0I tags.
-func (cu *ComputeUnit) l0iLineMiss(wf *Wavefront, addr uint64) bool {
-	line := addr >> cu.comp.Spec.Log2CachelineSize
-	slot := uint64(wf.handle) & 0xffffffff
-	key := (slot << 32) | (line & 255)
-	tag := line + 1
-	tags := cu.comp.State.InstCacheTags
-	if tags == nil {
-		tags = make(map[uint64]uint64)
-		cu.comp.State.InstCacheTags = tags
+// frontBufferLineLimit is the per-SIMD front buffer capacity in 128 B blocks.
+// A 4 KiB buffer holds the 3.5 KiB probe loops without touching L1I; the
+// 4 KiB loop crosses one line and streams through L1I.
+const frontBufferLineLimit = 32
+
+func (cu *ComputeUnit) frontBuffer(simd int) *FrontBufferState {
+	if simd < 0 {
+		return nil
 	}
-	if tags[key] == tag {
-		return false
+	for len(cu.comp.State.FrontBuffers) <= simd {
+		cu.comp.State.FrontBuffers = append(cu.comp.State.FrontBuffers, FrontBufferState{})
 	}
-	tags[key] = tag
-	return true
+	return &cu.comp.State.FrontBuffers[simd]
+}
+
+func (cu *ComputeUnit) frontBufferLookup(
+	wf *Wavefront, addr uint64,
+) ([]byte, bool) {
+	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		return nil, false
+	}
+	fb := cu.frontBuffer(wf.execution().SIMDID)
+	if fb == nil {
+		return nil, false
+	}
+	pid := wf.PID()
+	for i := range fb.Lines {
+		line := &fb.Lines[i]
+		if line.PID != pid || line.Address != addr {
+			continue
+		}
+		data := line.Data
+		if i != len(fb.Lines)-1 {
+			copy(fb.Lines[i:], fb.Lines[i+1:])
+			fb.Lines[len(fb.Lines)-1] = FrontBufferLine{
+				PID: pid, Address: addr, Data: data,
+			}
+		}
+		return data, true
+	}
+	return nil, false
+}
+
+func (cu *ComputeUnit) frontBufferInsert(
+	wf *Wavefront, addr uint64, data []byte,
+) {
+	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		return
+	}
+	fb := cu.frontBuffer(wf.execution().SIMDID)
+	if fb == nil || len(data) == 0 {
+		return
+	}
+	pid := wf.PID()
+	copyData := append([]byte(nil), data...)
+	for i := range fb.Lines {
+		if fb.Lines[i].PID == pid && fb.Lines[i].Address == addr {
+			fb.Lines[i].Data = copyData
+			if i != len(fb.Lines)-1 {
+				copy(fb.Lines[i:], fb.Lines[i+1:])
+				fb.Lines[len(fb.Lines)-1] = FrontBufferLine{
+					PID: pid, Address: addr, Data: copyData,
+				}
+			}
+			return
+		}
+	}
+	if len(fb.Lines) >= frontBufferLineLimit {
+		copy(fb.Lines, fb.Lines[1:])
+		fb.Lines = fb.Lines[:frontBufferLineLimit-1]
+	}
+	fb.Lines = append(fb.Lines, FrontBufferLine{
+		PID: pid, Address: addr, Data: copyData,
+	})
+}
+
+func (cu *ComputeUnit) waveHasFetchInFlight(wf *Wavefront) bool {
+	epoch := wf.execution().FetchEpoch
+	for _, info := range cu.comp.State.InstFetch {
+		if info.WF == wf.handle && info.Epoch == epoch {
+			return true
+		}
+	}
+	return false
 }

@@ -56,11 +56,11 @@ func (a *IssueArbiter) Arbitrate(
 // takes both, so a turn issues two fast VALU instructions or one slow one.
 const simdTurnVALUSlots = 2
 
-// arbitratePool picks the wavefronts of one SIMD that issue, oldest wavefront
-// first within each priority class: one per execution unit, with two exceptions. A
-// special instruction, such as s_nop, runs in no execution unit, so every
-// ready one issues. With rotation, the VALU instructions share the VALU slots
-// of the SIMD's turn.
+// arbitratePool picks the wavefronts of one SIMD that issue. The RDNA 3.5
+// scheduler selects one wave per execution unit by wave priority and then
+// checks the selected instruction's register and pipe hazards. A hazard on the
+// selected wave stalls that unit's slot instead of falling back to a
+// lower-priority wave. Clauses lock their execution unit to the clause owner.
 //
 //nolint:gocognit,gocyclo,funlen
 func (a *IssueArbiter) arbitratePool(
@@ -82,6 +82,7 @@ func (a *IssueArbiter) arbitratePool(
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
 	selectedByType := make([]*Wavefront, 7)
+	ownerByType := make([]*Wavefront, 7)
 	var turn valuTurn
 	for _, handle := range a.issueOrder(wfPool) {
 		wf := wfPool.cu.wave(handle)
@@ -97,7 +98,10 @@ func (a *IssueArbiter) arbitratePool(
 			a.cu.matrixCoreWaits(wf, next) {
 			continue
 		}
-		if a.issueBlocked(wf, next) {
+		if a.rotation && a.issueBlocked(wf, next) {
+			continue
+		}
+		if !a.rotation && a.stage1Blocked(wf, next) {
 			continue
 		}
 		if clauseWave != nil && wf.handle != clauseWave.handle &&
@@ -122,88 +126,56 @@ func (a *IssueArbiter) arbitratePool(
 			if turn.take(next, a.cu.comp.Spec.IssueTiming.AsymmetricVALU) {
 				wfToIssue = append(wfToIssue, wf)
 			}
-		case !typeMask[next.ExeUnit]:
-			if a.rotation {
-				wfToIssue = append(wfToIssue, wf)
-			} else {
+		case !a.rotation:
+			candidate := selectedByType[next.ExeUnit]
+			if candidate == nil || waveHigherPriority(wf, candidate) {
 				selectedByType[next.ExeUnit] = wf
+			}
+			if simdID >= 0 && simdID < len(a.state().UnitOwner) &&
+				int(next.ExeUnit) < len(a.state().UnitOwner[simdID]) &&
+				a.state().UnitOwner[simdID][next.ExeUnit] == wf.handle {
+				ownerByType[next.ExeUnit] = wf
 			}
 			typeMask[next.ExeUnit] = true
+		case !typeMask[next.ExeUnit]:
+			wfToIssue = append(wfToIssue, wf)
+			typeMask[next.ExeUnit] = true
 		default:
-			if a.rotation {
-				break
-			}
-
-			candidate := selectedByType[next.ExeUnit]
-			if next.ExeUnit == insts.ExeUnitScalar {
-				last := a.lastScalarWave(simdID)
-				switch {
-				case candidate == nil:
-					selectedByType[next.ExeUnit] = wf
-				case wf.execution().UserPriority != candidate.execution().UserPriority:
-					if wf.execution().UserPriority > candidate.execution().UserPriority {
-						selectedByType[next.ExeUnit] = wf
-					}
-				case wf.handle == last:
-					selectedByType[next.ExeUnit] = wf
-				case candidate.handle != last && issueBefore(wf, candidate):
-					selectedByType[next.ExeUnit] = wf
-				}
-				continue
-			}
-			if candidate == nil || issueBefore(wf, candidate) {
-				selectedByType[next.ExeUnit] = wf
-			}
+			break
 		}
 	}
 
 	if !a.rotation {
-		if wf := selectedByType[insts.ExeUnitScalar]; wf != nil {
-			selectedByType[insts.ExeUnitScalar] = a.gateScalarSwitch(simdID, wf)
-		}
-		for _, wf := range selectedByType {
-			if wf != nil {
-				wfToIssue = append(wfToIssue, wf)
+		for unit, wf := range selectedByType {
+			if wf == nil || !typeMask[unit] {
+				continue
 			}
+			chosen := wf
+			if owner := ownerByType[unit]; owner != nil &&
+				owner.execution().UserPriority >= wf.execution().UserPriority {
+				chosen = owner
+			}
+			if simdID >= 0 && simdID < len(a.state().UnitOwner) &&
+				unit < len(a.state().UnitOwner[simdID]) {
+				a.state().UnitOwner[simdID][unit] = chosen.handle
+			}
+			next := chosen.NextInst()
+			if next == nil || a.stage2Blocked(chosen, next) {
+				continue
+			}
+			wfToIssue = append(wfToIssue, chosen)
 		}
 	}
 
 	return wfToIssue
 }
 
-func (a *IssueArbiter) lastScalarWave(simdID int) waveHandle {
-	state := a.state()
-	if simdID < 0 || simdID >= len(state.LastScalarWave) {
-		return 0
-	}
-	return state.LastScalarWave[simdID]
-}
-
-// gateScalarSwitch returns the scalar wave that may issue this cycle. Scalar
-// issue is sticky to the last wave served on a SIMD; switching to another wave
-// costs one idle cycle.
-func (a *IssueArbiter) gateScalarSwitch(simdID int, wf *Wavefront) *Wavefront {
-	state := a.state()
-	if simdID < 0 || simdID >= len(state.LastScalarWave) ||
-		simdID >= len(state.ScalarSwitchNotBefore) {
-		return wf
-	}
-	last := state.LastScalarWave[simdID]
-	if last == 0 || last == wf.handle {
-		state.PendingScalarWave[simdID] = 0
-		return wf
-	}
-	now := a.cu.CurrentTime()
-	if state.PendingScalarWave[simdID] == wf.handle {
-		if now < state.ScalarSwitchNotBefore[simdID] {
-			return nil
-		}
-		return wf
-	}
-	state.PendingScalarWave[simdID] = wf.handle
-	state.ScalarSwitchNotBefore[simdID] = a.cu.comp.Spec.Freq.NCyclesLater(1, now)
-	a.cu.comp.TickAt(state.ScalarSwitchNotBefore[simdID])
-	return nil
+// waveHigherPriority implements the RDNA 3.5 priority key
+// {min(3, SysPrio + UserPrio), WaveAge}. The modeled system priority is zero;
+// within a work-group the younger wave slot has the higher age value, matching
+// the observed same-SIMD tie break (slot 1 over slot 0).
+func waveHigherPriority(a, b *Wavefront) bool {
+	return issueBefore(a, b)
 }
 
 // issueBefore reports whether a should issue before b at the same execution
@@ -228,28 +200,87 @@ func issueBefore(a, b *Wavefront) bool {
 }
 
 func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
+	return a.stage1Blocked(wf, next) || a.stage2Blocked(wf, next)
+}
+
+func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
 	exec := wf.execution()
 	if a.cu.CurrentTime() < exec.BranchRedirectNotBefore {
 		return true
 	}
 	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-		next.InstName == "s_getreg_b32" &&
-		a.cu.CurrentTime() < exec.GetregNotBefore {
-		a.cu.comp.TickAt(exec.GetregNotBefore)
-		return true
+		next.InstName == "s_getreg_b32" {
+		notBefore := exec.GetregNotBefore
+		if exec.LastVALUIssueCycle != 0 &&
+			exec.LastIssuedExeUnit == insts.ExeUnitVALU {
+			valuNotBefore := a.cu.comp.Spec.Freq.NCyclesLater(
+				17, a.cu.comp.Spec.Freq.NCyclesLater(
+					int(exec.LastVALUIssueCycle), 0))
+			if valuNotBefore > notBefore {
+				notBefore = valuNotBefore
+			}
+		}
+		if a.cu.CurrentTime() < notBefore {
+			a.cu.comp.TickAt(notBefore)
+			return true
+		}
 	}
 	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
 		return true
 	}
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		if next.ExeUnit == insts.ExeUnitScalar &&
+			a.cu.CurrentTime() < exec.VALUToScalarNotBefore {
+			a.cu.comp.TickAt(exec.VALUToScalarNotBefore)
+			return true
+		}
+	}
 	if a.waveBlockedByDelayALU(wf) {
 		return true
 	}
+	return a.cu.issueDelayed(wf, next)
+}
 
+//nolint:gocognit
+func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
+	exec := wf.execution()
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 && next.ExeUnit == insts.ExeUnitVALU {
+		nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		if wake := exec.VALUStallWakeCycle; wake != 0 {
+			if nowCycle < wake {
+				a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(int(wake-nowCycle), a.cu.CurrentTime()))
+				return true
+			}
+			exec.VALUStallWakeCycle = 0
+		}
+	}
 	if a.scoreboardEnabled && wf.scoreboard() != nil {
 		cReuse := wmmaCReuse(exec, next)
 		if wf.scoreboard().HasHazardWithCReuse(next, cReuse) {
-			return true
+			bypass := a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				next.ExeUnit == insts.ExeUnitVALU &&
+				a.valuEarlyIssueAllowed(wf) &&
+				wf.scoreboard().VALUCanBypassRAW(next)
+			if !bypass {
+				if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+					next.ExeUnit == insts.ExeUnitVALU {
+					if rem := wf.scoreboard().VALUHazardRemaining(next); rem > 0 {
+						nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+						wake := nowCycle + uint64(rem)
+						exec.VALUStallWakeCycle = wake
+						a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(int(wake-nowCycle), a.cu.CurrentTime()))
+					}
+				}
+				return true
+			}
 		}
+	}
+
+	if a.scoreboardEnabled && wf.scoreboard() != nil &&
+		a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitScalar &&
+		wf.scoreboard().AnyVCCBusy() {
+		return true
 	}
 
 	if isWMMAInst(next) {
@@ -267,7 +298,7 @@ func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
 		}
 	}
 
-	return a.cu.issueDelayed(wf, next)
+	return false
 }
 
 // canIssueWave reports whether a wavefront's next instruction may issue now.
@@ -460,6 +491,33 @@ func (a *IssueArbiter) moveToNextSIMD(wfPools []*WavefrontPool) {
 func (a *IssueArbiter) isAllWfPoolsEmpty(wfPools []*WavefrontPool) bool {
 	for _, wfPool := range wfPools {
 		if len(wfPool.ids()) != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// valuEarlyIssueAllowed reports whether the SIMD's shared VALU early-issue
+// window can run ahead for this wave. With another resident wave of equal or
+// higher priority on the same SIMD, the scheduler breaks the burst at RAW
+// hazards (strict writeback-latency spacing); a lone wave or a strictly
+// higher-priority wave keeps the measured issue-ahead burst.
+func (a *IssueArbiter) valuEarlyIssueAllowed(wf *Wavefront) bool {
+	simd := wf.execution().SIMDID
+	if simd < 0 || simd >= len(a.cu.WfPools) {
+		return true
+	}
+	exec := wf.execution()
+	prio := exec.UserPriority
+	for _, peer := range a.cu.WfPools[simd].waves() {
+		if peer.handle == wf.handle {
+			continue
+		}
+		state := peer.execution()
+		if state.State == wavefront.WfCompleted {
+			continue
+		}
+		if state.UserPriority >= prio {
 			return false
 		}
 	}

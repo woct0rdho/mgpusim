@@ -450,6 +450,9 @@ func (cu *ComputeUnit) handleFetchReturn(
 
 func (cu *ComputeUnit) retireFetch(info FetchState) {
 	wf := cu.wave(info.WF)
+	if info.Data != nil && !info.Prefetch {
+		cu.frontBufferInsert(wf, info.Address, info.Data)
+	}
 	wasWaitingForFetch := wf.execution().InFlightInsts == 0 && !cu.hasInstructionReady(wf)
 
 	used := cu.continuesInstBuffer(wf, info)
@@ -494,7 +497,12 @@ func (cu *ComputeUnit) continuesInstBuffer(wf *Wavefront, info FetchState) bool 
 		return false
 	}
 	if !continues {
-		log.Panicf("cu: fetched block 0x%x does not continue the instruction buffer", info.Address)
+		if wf.PC() >= info.Address && wf.PC() < info.Address+uint64(len(info.Data)) {
+			state.InstBufferStartPC = info.Address
+			state.InstBuffer = append(state.InstBuffer[:0], info.Data...)
+			return true
+		}
+		return false
 	}
 
 	return true
@@ -953,9 +961,6 @@ func (cu *ComputeUnit) removeStaleInstBuffer(wf *Wavefront) {
 	}
 
 	maxPrevInstLines := 3
-	if cu.comp.Spec.PrevInstLines > 0 {
-		maxPrevInstLines = cu.comp.Spec.PrevInstLines
-	}
 	unit := cu.fetchUnitByteSize()
 	maxPrevBytes := uint64(maxPrevInstLines) * unit
 	for wf.PC() >= state.InstBufferStartPC+unit && uint64(len(state.InstBuffer)) >= unit {

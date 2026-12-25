@@ -105,6 +105,7 @@ func TestRDNA35ScalarFlagAndGetregRules(t *testing.T) {
 	}
 }
 
+//nolint:funlen
 func TestRDNA35WaitCntDepCtrFieldDeadlines(t *testing.T) {
 	cu := newTestComputeUnit("CU", nil)
 	cu.comp.Spec.ArchitectureType = arch.RDNA35
@@ -161,6 +162,10 @@ func TestRDNA35WaitCntDepCtrFieldDeadlines(t *testing.T) {
 			t.Fatalf("%s released the wave early", tc.name)
 		}
 		tc.set(wf.execution(), 0)
+		// The wait occupies its drain cycle after all deadlines have passed.
+		if progress, completed := sched.evalSWaitCntDepCtr(wf); progress || completed {
+			t.Fatalf("%s completed without the drain cycle", tc.name)
+		}
 		if progress, completed := sched.evalSWaitCntDepCtr(wf); !progress || !completed {
 			t.Fatalf("%s did not complete after its deadline", tc.name)
 		}

@@ -185,7 +185,7 @@ func SpecForArchitecture(archType arch.Type) Spec {
 		// s_cmp and an immediately following s_cbranch_scc0/1. Keep the value
 		// under direct gate measurement in issue-scale-probe.md.
 		spec.RegisterScoreboard = true
-		spec.SCCToBranchCycles = 12
+		spec.SCCToBranchCycles = 9
 	}
 	return spec
 }

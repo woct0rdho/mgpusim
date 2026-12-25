@@ -447,7 +447,7 @@ func (b *Builder) buildSAs() {
 	cuSpec := cu.SpecForArchitecture(arch.RDNA35)
 	// L0V hit latency is the cache path itself; a miss adds the post-L2
 	// warm-MALL tail on the memory controller.
-	cuSpec.VMemResultLatency = 0
+	cuSpec.VMemResultLatency = 6
 	cuSpec.VecMemInstPipelineStages = 1
 	// Each SIMD issues scalar ALU instructions at one per cycle independently
 	// of the other SIMDs in the WGP (issue-scale-probe Study 1a).
@@ -457,8 +457,6 @@ func (b *Builder) buildSAs() {
 	cuSpec.InstBlockByteSize = 128
 	cuSpec.InstBlockFetchCycles = 0
 	cuSpec.InstBufByteSize = 128 * 4
-	cuSpec.InstCacheMissCycles = 95
-	cuSpec.PrevInstLines = 16
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
@@ -476,7 +474,8 @@ func (b *Builder) buildSAs() {
 			Mapping: cache.SetMappingModulo, LineStride: 1,
 		}).
 		WithL1VBankLatency(43).
-		WithL1IBankLatency(10).
+		WithL1IBankLatency(6).
+		WithL1SBankLatency(6).
 		WithLog2CacheLineSize(b.log2CacheLineSize).
 		WithLog2PageSize(b.log2PageSize).
 		WithL1AddressMapper(b.l1AddressMapper).
@@ -505,6 +504,7 @@ func (b *Builder) buildL2Caches() {
 	spec.NumSets = int((byteSize) / (uint64(spec.NumWays) * (1 << spec.Log2BlockSize)))
 	spec.NumMSHREntries = 64
 	spec.NumReqPerCycle = 16
+	spec.BankLatency = 72
 	spec.DirectoryWidth = spec.NumReqPerCycle
 	spec.BankWidth = spec.NumReqPerCycle
 
@@ -543,7 +543,7 @@ func (b *Builder) buildDRAMControllers() {
 
 	spec := idealmemcontroller.DefaultSpec()
 	spec.Freq = b.freq
-	spec.Latency = 279
+	spec.Latency = 217
 	spec.NumReqPerCycle = 16
 
 	for i := 0; i < b.numMemoryBank; i++ {

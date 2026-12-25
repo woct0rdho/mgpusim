@@ -61,7 +61,8 @@ __device__ __forceinline__ bool waveSelected(const uint32_t wave, const uint32_t
     (void)loadRanks;                                                          \
     const uint32_t wave = threadIdx.x >> 5;                                   \
     const uint32_t lane = threadIdx.x & (kWaveSize - 1u);                     \
-    if (lane == 0) {                                                          \
+    const bool writeOut = blockIdx.x == 0;                                    \
+    if (lane == 0 && writeOut) {                                              \
         waveCycles[wave] = 0;                                                 \
         waveChecksums[wave] = 0;                                              \
         waveSinks[wave] = 0;                                                  \
@@ -74,7 +75,7 @@ __device__ __forceinline__ bool waveSelected(const uint32_t wave, const uint32_t
 #define PROBE_EPILOGUE(checksumExpr)                                          \
     const uint64_t probeEnd = clock64();                                      \
     const uint32_t probeChecksum = (checksumExpr);                            \
-    if (lane == 0) {                                                          \
+    if (lane == 0 && writeOut) {                                              \
         waveCycles[wave] = probeEnd - probeStart;                             \
         waveChecksums[wave] = probeChecksum;                                  \
         waveSinks[wave] = wave + 1u;                                          \
@@ -159,7 +160,7 @@ __device__ __forceinline__ uint32_t bodySaluDep(const uint32_t repeat)
 #define DEFINE_CMP_BRANCH_KERNEL(name, fillers)                               \
 __device__ __forceinline__ uint32_t body_##name(const uint32_t repeat)        \
 {                                                                             \
-    uint32_t ctr = 0, limit = repeat, f0 = 0, f1 = 0, f2 = 0, f3 = 0;          \
+    uint32_t ctr = 0, limit = repeat, f0 = 0, f1 = 0, f2 = 0, f3 = 0;         \
     uint32_t f4 = 0, f5 = 0, f6 = 0, f7 = 0;                                  \
     asm volatile(                                                             \
         ".Lloop_%=:\n\t"                                                      \
@@ -301,7 +302,7 @@ __device__ __forceinline__ uint32_t body_##name(const uint32_t repeat)        \
     uint32_t f4 = 0, f5 = 0, f6 = 0, f7 = 0;                                  \
     asm volatile(                                                             \
         ".Lloop_%=:\n\t"                                                      \
-        "s_getreg_b32 %0, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"            \
+        "s_getreg_b32 %0, hwreg(HW_REG_SHADER_CYCLES, 0, 20)\n\t"             \
         fillers                                                               \
         "s_and_b32 %0, %0, 0\n\t"                                             \
         "s_add_u32 %1, %1, %0\n\t"                                            \
@@ -379,6 +380,473 @@ DEFINE_VALU_KERNEL(issue_scale_probe_valu_delay8_kernel,
     "s_delay_alu instid0(NO_DEP)\n\t"
     "s_delay_alu instid0(NO_DEP)\n\t"
     "s_delay_alu instid0(NO_DEP)\n\t")
+
+#define VALU_A1_NO_ASM "v_add_nc_u32" "\n\t"
+__device__ __forceinline__ uint32_t bodyValuA1(const uint32_t repeat) {
+    uint32_t a = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_add_u32 %1, %1, 1\n\t"
+        "s_cmp_lt_u32 %1, %2\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a1_kernel, bodyValuA1(repeatGroups))
+
+#define VALU_A2_NO_ASM "v_add_nc_u32" "\n\t"
+__device__ __forceinline__ uint32_t bodyValuA2(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_add_u32 %2, %2, 1\n\t"
+        "s_cmp_lt_u32 %2, %3\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a2_kernel, bodyValuA2(repeatGroups))
+
+#define VALU_A3_NO_ASM "v_add_nc_u32" "\n\t"
+__device__ __forceinline__ uint32_t bodyValuA3(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, c = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_add_u32 %3, %3, 1\n\t"
+        "s_cmp_lt_u32 %3, %4\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+v"(c), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b + c;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a3_kernel, bodyValuA3(repeatGroups))
+
+#define VALU_A4_NO_ASM "v_add_nc_u32" "\n\t"
+__device__ __forceinline__ uint32_t bodyValuA4(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, c = 0, d = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "s_add_u32 %4, %4, 1\n\t"
+        "s_cmp_lt_u32 %4, %5\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+v"(c), "+v"(d), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b + c + d;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a4_kernel, bodyValuA4(repeatGroups))
+
+#define VALU_A5_NO_ASM "v_add_nc_u32" "\n\t"
+__device__ __forceinline__ uint32_t bodyValuA5(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, c = 0, d = 0, e = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "v_add_nc_u32_e32 %3, 1, %3\n\t"
+        "v_add_nc_u32_e32 %4, 1, %4\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_add_u32 %5, %5, 1\n\t"
+        "s_cmp_lt_u32 %5, %6\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+v"(c), "+v"(d), "+v"(e), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b + c + d + e;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a5_kernel, bodyValuA5(repeatGroups))
+
+__device__ __forceinline__ uint32_t bodyValuA1Delay(const uint32_t repeat) {
+    uint32_t a = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_1)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_add_u32 %1, %1, 1\n\t"
+        "s_cmp_lt_u32 %1, %2\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a1_delay_kernel, bodyValuA1Delay(repeatGroups))
+
+__device__ __forceinline__ uint32_t bodyValuA2Delay(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_2)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_add_u32 %2, %2, 1\n\t"
+        "s_cmp_lt_u32 %2, %3\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a2_delay_kernel, bodyValuA2Delay(repeatGroups))
+
+__device__ __forceinline__ uint32_t bodyValuA3Delay(const uint32_t repeat) {
+    uint32_t a = 0, b = 0, c = 0, ctr = 0;
+    asm volatile(
+        ".Lloop_%=:\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %2, 1, %2\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %0, 1, %0\n\t"
+        "s_delay_alu instid0(VALU_DEP_3)\n\t"
+        "v_add_nc_u32_e32 %1, 1, %1\n\t"
+        "s_add_u32 %3, %3, 1\n\t"
+        "s_cmp_lt_u32 %3, %4\n\t"
+        "s_cbranch_scc1 .Lloop_%=\n\t"
+        : "+v"(a), "+v"(b), "+v"(c), "+s"(ctr)
+        : "s"(repeat)
+        : "memory");
+    return a + b + c;
+}
+DEFINE_KERNEL(issue_scale_probe_valu_a3_delay_kernel, bodyValuA3Delay(repeatGroups))
+
 
 #define SMEM_LOAD_ASM(off)                                                    \
     "s_load_b128 %0, %1, " #off "\n\t"                                        \
@@ -576,6 +1044,27 @@ DEFINE_SLEEP_KERNEL(issue_scale_probe_sleep_2_kernel, 2)
 DEFINE_SLEEP_KERNEL(issue_scale_probe_sleep_4_kernel, 4)
 DEFINE_SLEEP_KERNEL(issue_scale_probe_sleep_8_kernel, 8)
 
+#define DEFINE_SLEEP_LONG_KERNEL(name, units)                                 \
+__device__ __forceinline__ uint32_t body_##name(const uint32_t repeat)        \
+{                                                                             \
+    uint32_t a = 0, b = 0, c = 0, d = 0, ctr = 0;                             \
+    asm volatile(                                                             \
+        ".Lloop_%=:\n\t"                                                      \
+        "s_sleep " #units "\n\t"                                              \
+        VALU_ADD16()                                                          \
+        "s_add_u32 %4, %4, 1\n\t"                                            \
+        "s_cmp_lt_u32 %4, %5\n\t"                                            \
+        "s_cbranch_scc1 .Lloop_%=\n\t"                                       \
+        : "+v"(a), "+v"(b), "+v"(c), "+v"(d), "+s"(ctr)                       \
+        : "s"(repeat)                                                         \
+        : "memory");                                                          \
+    return ctr;                                                               \
+}                                                                             \
+DEFINE_KERNEL(name, body_##name(repeatGroups))
+
+DEFINE_SLEEP_LONG_KERNEL(issue_scale_probe_sleep_0_long_kernel, 0)
+DEFINE_SLEEP_LONG_KERNEL(issue_scale_probe_sleep_1_long_kernel, 1)
+
 extern "C" __global__ void issue_scale_probe_wakeup_kernel(
     ISSUE_SCALE_PROBE_ARGS)
 {
@@ -700,26 +1189,26 @@ DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_va_vcc_f4_kernel, DEP_VCC_FILL4,)
 DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_va_vcc_f8_kernel, DEP_VCC_FILL8,)
 
 #define DEP_SA_FILL0 \
-    "s_add_u32 %0, %0, 1\n\t"                                                  \
+    "s_add_u32 %0, %0, 1\n\t"                                                 \
     "s_waitcnt_depctr depctr_sa_sdst(0)\n\t"                                  \
     "v_add_nc_u32_e32 %1, %0, %1\n\t"
 #define DEP_SA_FILL1 \
-    "s_add_u32 %0, %0, 1\n\t"                                                  \
+    "s_add_u32 %0, %0, 1\n\t"                                                 \
     DEP_VADD0                                                                 \
     "s_waitcnt_depctr depctr_sa_sdst(0)\n\t"                                  \
     "v_add_nc_u32_e32 %1, %0, %1\n\t"
 #define DEP_SA_FILL2 \
-    "s_add_u32 %0, %0, 1\n\t"                                                  \
+    "s_add_u32 %0, %0, 1\n\t"                                                 \
     DEP_VADD0 DEP_VADD1                                                       \
     "s_waitcnt_depctr depctr_sa_sdst(0)\n\t"                                  \
     "v_add_nc_u32_e32 %1, %0, %1\n\t"
 #define DEP_SA_FILL4 \
-    "s_add_u32 %0, %0, 1\n\t"                                                  \
+    "s_add_u32 %0, %0, 1\n\t"                                                 \
     DEP_VADD0 DEP_VADD1 DEP_VADD2 DEP_VADD3                                   \
     "s_waitcnt_depctr depctr_sa_sdst(0)\n\t"                                  \
     "v_add_nc_u32_e32 %1, %0, %1\n\t"
 #define DEP_SA_FILL8 \
-    "s_add_u32 %0, %0, 1\n\t"                                                  \
+    "s_add_u32 %0, %0, 1\n\t"                                                 \
     DEP_VADD0 DEP_VADD1 DEP_VADD2 DEP_VADD3                                   \
     DEP_VADD4 DEP_VADD5 DEP_VADD6 DEP_VADD7                                   \
     "s_waitcnt_depctr depctr_sa_sdst(0)\n\t"                                  \
@@ -782,6 +1271,126 @@ DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_combined_f0_kernel,
 DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_combined_f4_kernel,
                      DEP_COMBINED_FILL4,)
 
+// Extended filler sweeps for depctr producer vs. drain separation (refinement).
+#define DEP_FILL4 DEP_VADD0 DEP_VADD1 DEP_VADD2 DEP_VADD3
+#define DEP_FILL8 DEP_VADD0 DEP_VADD1 DEP_VADD2 DEP_VADD3 DEP_VADD4 DEP_VADD5 DEP_VADD6 DEP_VADD7
+#define DEP_FILL6 DEP_VADD0 DEP_VADD1 DEP_VADD2 DEP_VADD3 DEP_VADD4 DEP_VADD5
+#define DEP_FILL12 DEP_FILL8 DEP_FILL4
+#define DEP_FILL16 DEP_FILL8 DEP_FILL8
+#define DEP_FILL20 DEP_FILL16 DEP_FILL4
+
+#define DEP_BODY_SDST(fill) \
+    "v_readfirstlane_b32 %0, %1\n\t" fill \
+    "s_waitcnt_depctr depctr_va_sdst(0)\n\t" \
+    "s_add_u32 %0, %0, 1\n\t"
+#define DEP_BODY_VCC(fill) \
+    "v_cmp_eq_u32_e32 vcc_lo, %1, %1\n\t" fill \
+    "s_waitcnt_depctr depctr_va_vcc(0)\n\t" \
+    "s_cselect_b32 %0, 1, 0\n\t"
+#define DEP_BODY_SA(fill) \
+    "s_add_u32 %0, %0, 1\n\t" fill \
+    "s_waitcnt_depctr depctr_sa_sdst(0)\n\t" \
+    "v_add_nc_u32_e32 %1, %0, %1\n\t"
+#define DEP_BODY_SSRC(fill) \
+    "v_add_nc_u32_e32 %1, %0, %1\n\t" fill \
+    "s_waitcnt_depctr depctr_va_ssrc(0)\n\t" \
+    "s_add_u32 %0, %0, 1\n\t"
+#define DEP_BODY_VDST(fill) \
+    "v_add_nc_u32_e32 %1, 1, %1\n\t" fill \
+    "s_waitcnt_depctr depctr_va_vdst(0)\n\t" \
+    "s_add_u32 %0, %0, 1\n\t"
+
+// Explicit definitions below avoid macro token pasting ambiguity.
+#define DEFINE_DEP_EXT(metric, metricUpper, fill, fillMacro) \
+    DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_##metric##_f##fill##_kernel, \
+        DEP_BODY_##metricUpper(fillMacro),)
+
+#define DEFINE_DEP_EXT_SET(fill, fillMacro) \
+    DEFINE_DEP_EXT(va_sdst, SDST, fill, fillMacro) \
+    DEFINE_DEP_EXT(va_vcc, VCC, fill, fillMacro) \
+    DEFINE_DEP_EXT(sa_sdst, SA, fill, fillMacro) \
+    DEFINE_DEP_EXT(va_ssrc, SSRC, fill, fillMacro)
+
+DEFINE_DEP_EXT_SET(6, DEP_FILL6)
+DEFINE_DEP_EXT_SET(12, DEP_FILL12)
+DEFINE_DEP_EXT_SET(16, DEP_FILL16)
+DEFINE_DEP_EXT_SET(20, DEP_FILL20)
+
+#define DEFINE_DEP_VDST_SET(fill, fillMacro) \
+    DEFINE_DEPCTR_KERNEL(issue_scale_probe_depctr_va_vdst_f##fill##_kernel, \
+        DEP_BODY_VDST(fillMacro),)
+DEFINE_DEP_VDST_SET(0, )
+DEFINE_DEP_VDST_SET(4, DEP_FILL4)
+DEFINE_DEP_VDST_SET(8, DEP_FILL8)
+DEFINE_DEP_VDST_SET(12, DEP_FILL12)
+DEFINE_DEP_VDST_SET(16, DEP_FILL16)
+DEFINE_DEP_VDST_SET(20, DEP_FILL20)
+
+// SALU-filler variants: s_mov_b32 fillers avoid perturbing VALU counters.
+#define DEFINE_DEPCTR_SALU_KERNEL(name, bodyAsm)                              \
+__device__ __forceinline__ uint32_t body_##name(const uint32_t repeat)        \
+{                                                                             \
+    uint32_t s = 0, v = 0, ctr = 0;                                           \
+    uint32_t f0 = 0, f1 = 0, f2 = 0, f3 = 0;                                  \
+    uint32_t f4 = 0, f5 = 0, f6 = 0, f7 = 0;                                  \
+    uint32_t g0 = 0, g1 = 0, g2 = 0, g3 = 0;                                  \
+    uint32_t g4 = 0, g5 = 0, g6 = 0, g7 = 0;                                  \
+    asm volatile(                                                             \
+        ".Lloop_%=:\n\t"                                                      \
+        bodyAsm                                                               \
+        "s_add_u32 %10, %10, 1\n\t"                                           \
+        "s_cmp_lt_u32 %10, %19\n\t"                                           \
+        "s_cbranch_scc1 .Lloop_%=\n\t"                                        \
+        : "+&s"(s), "+v"(v),                                                  \
+          "+v"(f0), "+v"(f1), "+v"(f2), "+v"(f3),                             \
+          "+v"(f4), "+v"(f5), "+v"(f6), "+v"(f7),                             \
+          "+s"(ctr),                                                          \
+          "+s"(g0), "+s"(g1), "+s"(g2), "+s"(g3),                             \
+          "+s"(g4), "+s"(g5), "+s"(g6), "+s"(g7)                              \
+        : "s"(repeat)                                                         \
+        : "memory");                                                          \
+    asm volatile("" :: "s"(s), "v"(v),                                        \
+        "v"(f0), "v"(f1), "v"(f2), "v"(f3),                                   \
+        "v"(f4), "v"(f5), "v"(f6), "v"(f7),                                   \
+        "s"(g0), "s"(g1), "s"(g2), "s"(g3),                                   \
+        "s"(g4), "s"(g5), "s"(g6), "s"(g7));                                  \
+    return ctr;                                                               \
+}                                                                             \
+DEFINE_KERNEL(name, body_##name(repeatGroups))
+
+#define DEP_SMOV0 "s_mov_b32 %11, 1\n\t"
+#define DEP_SMOV1 "s_mov_b32 %12, 1\n\t"
+#define DEP_SMOV2 "s_mov_b32 %13, 1\n\t"
+#define DEP_SMOV3 "s_mov_b32 %14, 1\n\t"
+#define DEP_SMOV4 "s_mov_b32 %15, 1\n\t"
+#define DEP_SMOV5 "s_mov_b32 %16, 1\n\t"
+#define DEP_SMOV6 "s_mov_b32 %17, 1\n\t"
+#define DEP_SMOV7 "s_mov_b32 %18, 1\n\t"
+#define DEP_SFILL0 ""
+#define DEP_SFILL4 DEP_SMOV0 DEP_SMOV1 DEP_SMOV2 DEP_SMOV3
+#define DEP_SFILL8 DEP_SFILL4 DEP_SMOV4 DEP_SMOV5 DEP_SMOV6 DEP_SMOV7
+#define DEP_SFILL12 DEP_SFILL8 DEP_SFILL4
+#define DEP_SFILL16 DEP_SFILL8 DEP_SFILL8
+#define DEP_SFILL20 DEP_SFILL16 DEP_SFILL4
+
+#define DEFINE_DEP_SALU_SET(fill, fillMacro) \
+    DEFINE_DEPCTR_SALU_KERNEL(issue_scale_probe_depctr_va_sdst_s##fill##_kernel, \
+        DEP_BODY_SDST(fillMacro)) \
+    DEFINE_DEPCTR_SALU_KERNEL(issue_scale_probe_depctr_va_vcc_s##fill##_kernel, \
+        DEP_BODY_VCC(fillMacro)) \
+    DEFINE_DEPCTR_SALU_KERNEL(issue_scale_probe_depctr_sa_sdst_s##fill##_kernel, \
+        DEP_BODY_SA(fillMacro)) \
+    DEFINE_DEPCTR_SALU_KERNEL(issue_scale_probe_depctr_va_ssrc_s##fill##_kernel, \
+        DEP_BODY_SSRC(fillMacro))
+
+DEFINE_DEP_SALU_SET(0, DEP_SFILL0)
+DEFINE_DEP_SALU_SET(4, DEP_SFILL4)
+DEFINE_DEP_SALU_SET(8, DEP_SFILL8)
+DEFINE_DEP_SALU_SET(12, DEP_SFILL12)
+DEFINE_DEP_SALU_SET(16, DEP_SFILL16)
+DEFINE_DEP_SALU_SET(20, DEP_SFILL20)
+
+
 // Study 4: sequential L0I loops. Each iteration executes exactly `bytes` of
 // instruction footprint (VALU body plus the three-instruction loop latch).
 #define IC_VALU(N) "v_add_nc_u32_e32 %" #N ", 1, %" #N "\n\t"
@@ -830,9 +1439,9 @@ DEFINE_KERNEL(name, body_##name(repeatGroups))
     DEFINE_ICACHE_VARIANT(issue_scale_probe_icache_fp##bytes##_pf0_kernel,    \
                           k, "")                                              \
     DEFINE_ICACHE_VARIANT(issue_scale_probe_icache_fp##bytes##_pf1_kernel,    \
-                          k, "s_set_inst_prefetch_distance 1\n\t")          \
+                          k, "s_set_inst_prefetch_distance 1\n\t")            \
     DEFINE_ICACHE_VARIANT(issue_scale_probe_icache_fp##bytes##_pf2_kernel,    \
-                          k, "s_set_inst_prefetch_distance 2\n\t")          \
+                          k, "s_set_inst_prefetch_distance 2\n\t")            \
     DEFINE_ICACHE_VARIANT(issue_scale_probe_icache_fp##bytes##_pf3_kernel,    \
                           k, "s_set_inst_prefetch_distance 3\n\t")
 
@@ -845,6 +1454,10 @@ DEFINE_ICACHE_FOOTPRINT(7, 512)
 DEFINE_ICACHE_FOOTPRINT(15, 1024)
 DEFINE_ICACHE_FOOTPRINT(31, 2048)
 DEFINE_ICACHE_FOOTPRINT(63, 4096)
+DEFINE_ICACHE_FOOTPRINT(39, 2560)
+DEFINE_ICACHE_FOOTPRINT(47, 3072)
+DEFINE_ICACHE_FOOTPRINT(55, 3584)
+DEFINE_ICACHE_FOOTPRINT(127, 8192)
 DEFINE_ICACHE_FOOTPRINT(1023, 65536)
 
 // Host-only dispatch and measurement harness.
@@ -853,6 +1466,7 @@ using LaunchFn = void (*)();
 
 __host__ void launchKernelByName(
     const std::string& name,
+    uint32_t gridX,
     uint64_t* cycles,
     uint32_t* checksums,
     uint32_t* sinks,
@@ -864,7 +1478,7 @@ __host__ void launchKernelByName(
 {
 #define LAUNCH_ONE(kernel)                                                     \
     if (name == #kernel) {                                                     \
-        hipLaunchKernelGGL(kernel, dim3(1, 1, 1), dim3(kWGX, 1, 1), 0,         \
+        hipLaunchKernelGGL(kernel, dim3(gridX, 1, 1), dim3(kWGX, 1, 1), 0,     \
                            nullptr, cycles, checksums, sinks, input,           \
                            nullptr, nullptr, repeat, mask, role, param0, 0u,   \
                            0u, 0u);                                            \
@@ -886,6 +1500,14 @@ __host__ void launchKernelByName(
     LAUNCH_ONE(issue_scale_probe_getreg_f16_kernel)
     LAUNCH_ONE(issue_scale_probe_valu_only_kernel)
     LAUNCH_ONE(issue_scale_probe_valu_delay8_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a1_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a2_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a3_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a4_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a5_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a1_delay_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a2_delay_kernel)
+    LAUNCH_ONE(issue_scale_probe_valu_a3_delay_kernel)
     LAUNCH_ONE(issue_scale_probe_smem_latency_kernel)
     LAUNCH_ONE(issue_scale_probe_smem_burst4_kernel)
     LAUNCH_ONE(issue_scale_probe_clause_off_kernel)
@@ -898,6 +1520,8 @@ __host__ void launchKernelByName(
     LAUNCH_ONE(issue_scale_probe_prio_salu_kernel)
     LAUNCH_ONE(issue_scale_probe_sleep_0_kernel)
     LAUNCH_ONE(issue_scale_probe_sleep_1_kernel)
+    LAUNCH_ONE(issue_scale_probe_sleep_0_long_kernel)
+    LAUNCH_ONE(issue_scale_probe_sleep_1_long_kernel)
     LAUNCH_ONE(issue_scale_probe_sleep_2_kernel)
     LAUNCH_ONE(issue_scale_probe_sleep_4_kernel)
     LAUNCH_ONE(issue_scale_probe_sleep_8_kernel)
@@ -916,6 +1540,10 @@ __host__ void launchKernelByName(
     LAUNCH_ICACHE(1024)
     LAUNCH_ICACHE(2048)
     LAUNCH_ICACHE(4096)
+    LAUNCH_ICACHE(2560)
+    LAUNCH_ICACHE(3072)
+    LAUNCH_ICACHE(3584)
+    LAUNCH_ICACHE(8192)
     LAUNCH_ICACHE(65536)
 #undef LAUNCH_ICACHE
 #define LAUNCH_DEP(metric, fill)                                               \
@@ -940,9 +1568,58 @@ __host__ void launchKernelByName(
     LAUNCH_DEP(va_ssrc, 2)
     LAUNCH_DEP(va_ssrc, 4)
     LAUNCH_DEP(va_ssrc, 8)
+    LAUNCH_DEP(va_sdst, 6)
+    LAUNCH_DEP(va_sdst, 12)
+    LAUNCH_DEP(va_sdst, 16)
+    LAUNCH_DEP(va_sdst, 20)
+    LAUNCH_DEP(va_vcc, 6)
+    LAUNCH_DEP(va_vcc, 12)
+    LAUNCH_DEP(va_vcc, 16)
+    LAUNCH_DEP(va_vcc, 20)
+    LAUNCH_DEP(sa_sdst, 6)
+    LAUNCH_DEP(sa_sdst, 12)
+    LAUNCH_DEP(sa_sdst, 16)
+    LAUNCH_DEP(sa_sdst, 20)
+    LAUNCH_DEP(va_ssrc, 6)
+    LAUNCH_DEP(va_ssrc, 12)
+    LAUNCH_DEP(va_ssrc, 16)
+    LAUNCH_DEP(va_ssrc, 20)
+    LAUNCH_DEP(va_vdst, 0)
+    LAUNCH_DEP(va_vdst, 4)
+    LAUNCH_DEP(va_vdst, 8)
+    LAUNCH_DEP(va_vdst, 12)
+    LAUNCH_DEP(va_vdst, 16)
+    LAUNCH_DEP(va_vdst, 20)
+#define LAUNCH_DEP_SALU(metric, fill)                                          \
+    LAUNCH_ONE(issue_scale_probe_depctr_##metric##_s##fill##_kernel)
+    LAUNCH_DEP_SALU(va_sdst, 0)
+    LAUNCH_DEP_SALU(va_sdst, 4)
+    LAUNCH_DEP_SALU(va_sdst, 8)
+    LAUNCH_DEP_SALU(va_sdst, 12)
+    LAUNCH_DEP_SALU(va_sdst, 16)
+    LAUNCH_DEP_SALU(va_sdst, 20)
+    LAUNCH_DEP_SALU(va_vcc, 0)
+    LAUNCH_DEP_SALU(va_vcc, 4)
+    LAUNCH_DEP_SALU(va_vcc, 8)
+    LAUNCH_DEP_SALU(va_vcc, 12)
+    LAUNCH_DEP_SALU(va_vcc, 16)
+    LAUNCH_DEP_SALU(va_vcc, 20)
+    LAUNCH_DEP_SALU(sa_sdst, 0)
+    LAUNCH_DEP_SALU(sa_sdst, 4)
+    LAUNCH_DEP_SALU(sa_sdst, 8)
+    LAUNCH_DEP_SALU(sa_sdst, 12)
+    LAUNCH_DEP_SALU(sa_sdst, 16)
+    LAUNCH_DEP_SALU(sa_sdst, 20)
+    LAUNCH_DEP_SALU(va_ssrc, 0)
+    LAUNCH_DEP_SALU(va_ssrc, 4)
+    LAUNCH_DEP_SALU(va_ssrc, 8)
+    LAUNCH_DEP_SALU(va_ssrc, 12)
+    LAUNCH_DEP_SALU(va_ssrc, 16)
+    LAUNCH_DEP_SALU(va_ssrc, 20)
     LAUNCH_DEP(combined, 0)
     LAUNCH_DEP(combined, 4)
 #undef LAUNCH_DEP
+#undef LAUNCH_DEP_SALU
 #undef LAUNCH_ONE
 
     fail("unknown kernel: " + name);
@@ -973,6 +1650,9 @@ uint32_t expectedChecksum(const std::string& kernel, uint32_t repeat,
     }
     if (has("getreg")) {
         return repeat + wave;
+    }
+    if (has("valu_a")) {
+        return 32u * repeat + wave;
     }
     if (has("valu_only") || has("valu_delay8")) {
         return 16u * repeat + wave;
@@ -1011,6 +1691,7 @@ int main(int argc, char** argv)
 {
     std::string kernel = "issue_scale_probe_salu_indep_kernel";
     uint32_t repeat = 256;
+    uint32_t gridX = 1;
     uint32_t mask = 0x01;
     uint32_t role = 0;
     uint32_t param0 = 1;
@@ -1025,6 +1706,8 @@ int main(int argc, char** argv)
             kernel = argv[++i];
         } else if (std::strcmp(argv[i], "--repeat") == 0) {
             repeat = parseUint(argv, i, argc);
+        } else if (std::strcmp(argv[i], "--grid-x") == 0) {
+            gridX = parseUint(argv, i, argc);
         } else if (std::strcmp(argv[i], "--mask") == 0) {
             mask = parseUint(argv, i, argc);
         } else if (std::strcmp(argv[i], "--role") == 0) {
@@ -1058,13 +1741,20 @@ int main(int argc, char** argv)
     checkHip(hipMalloc(&deviceCycles, kWavesPerWG * sizeof(uint64_t)), "cycles");
     checkHip(hipMalloc(&deviceChecksums, kWavesPerWG * sizeof(uint32_t)), "checksums");
     checkHip(hipMalloc(&deviceSinks, kWavesPerWG * sizeof(uint32_t)), "sinks");
-    checkHip(hipMemcpy(deviceInput, hostInput.data(),
-                       hostInput.size() * sizeof(uint32_t), hipMemcpyHostToDevice),
-             "copy input");
+    if (kernel.find("smem") != std::string::npos) {
+        // Only scalar-memory kernels read the input buffer. Skipping the copy
+        // for register/front-end kernels avoids an internal copy-buffer
+        // dispatch before the target kernel, which would otherwise consume the
+        // first-dispatch ATT capture.
+        checkHip(hipMemcpy(deviceInput, hostInput.data(),
+                           hostInput.size() * sizeof(uint32_t), hipMemcpyHostToDevice),
+                 "copy input");
+    }
 
     for (uint32_t i = 0; i < warmup + iters; ++i) {
-        launchKernelByName(kernel, deviceCycles, deviceChecksums, deviceSinks,
-                           deviceInput, repeat, mask, role, param0);
+        launchKernelByName(kernel, gridX, deviceCycles, deviceChecksums,
+                           deviceSinks, deviceInput, repeat, mask, role, param0);
+        checkHip(hipGetLastError(), "kernel launch");
         checkHip(hipDeviceSynchronize(), "synchronize");
         if (i >= warmup) {
             checkHip(hipMemcpy(hostCycles.data(), deviceCycles,
@@ -1091,7 +1781,7 @@ int main(int argc, char** argv)
     }
 
     std::cout << "issue_scale_probe: kernel=" << kernel
-              << " repeat=" << repeat << " mask=" << mask
+              << " grid_x=" << gridX << " repeat=" << repeat << " mask=" << mask
               << " role=" << role << " param0=" << param0 << "\n";
     for (uint32_t w = 0; w < kWavesPerWG; ++w) {
         if ((mask & (1u << w)) == 0) {

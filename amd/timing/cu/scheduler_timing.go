@@ -12,11 +12,12 @@ import (
 // conservative drain time when its mask is satisfied. They are not calibration
 // values.
 const (
-	waitCntDepCtrVaVdstLatency = 8
-	depCtrVaSdstCycles         = 19
-	depCtrVaVccCycles          = 17
-	depCtrSaSdstCycles         = 14
-	depCtrVaSsrcCycles         = 8
+	waitCntDepCtrVaVdstLatency = 12
+	depCtrWaitDrainCycles      = 1
+	depCtrVaSdstCycles         = 18
+	depCtrVaVccCycles          = 16
+	depCtrSaSdstCycles         = 7
+	depCtrVaSsrcCycles         = 7
 )
 
 // evalSWaitCntDepCtr handles the RDNA3.5 dependency-counter wait. A wait that
@@ -64,11 +65,17 @@ func (s *SchedulerImpl) evalSWaitCntDepCtr(
 			exec.WaitCntDepCtrDelay = waitCntDepCtrVaVdstLatency
 			return false, false
 		}
+	} else if exec.WaitCntDepCtrDelay == 0 {
+		// RDNA3.5 dependency-counter waits occupy their issue/retire slot
+		// for at least the drain cycle even when every producer has already
+		// reached its deadline.
+		exec.WaitCntDepCtrDelay = depCtrWaitDrainCycles
+		return false, false
+	}
 
-		exec.WaitCntDepCtrDelay--
-		if exec.WaitCntDepCtrDelay > 0 {
-			return false, false
-		}
+	exec.WaitCntDepCtrDelay--
+	if exec.WaitCntDepCtrDelay > 0 {
+		return false, false
 	}
 
 	exec.WaitCntDepCtrDelay = 0
@@ -193,8 +200,10 @@ func (s *SchedulerImpl) recordWaveIssue(
 	exec.HasIssued = true
 	s.noteDepCtrProducer(wf, inst)
 
+	exec.LastIssuedExeUnit = inst.ExeUnit
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
+		exec.LastVALUIssueCycle = currentCycle
 		s.recordVALUIssueCycle(wf, readyCycle)
 	case insts.ExeUnitScalar:
 		exec.LastScalarIssueCycle = currentCycle
@@ -275,7 +284,10 @@ func (s *SchedulerImpl) recordVALUIssueCycle(
 func (s *SchedulerImpl) decodeDelayALURules(
 	wf *Wavefront,
 ) []wavefront.DelayALURule {
-	inst := wf.Inst()
+	return decodeDelayALURulesForInst(wf.Inst())
+}
+
+func decodeDelayALURulesForInst(inst *insts.Inst) []wavefront.DelayALURule {
 	if inst == nil || inst.SImm16 == nil {
 		return nil
 	}

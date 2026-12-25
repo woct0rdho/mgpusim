@@ -51,6 +51,10 @@ type ExecutionState struct {
 	// BranchRedirectNotBefore is the earliest time at which a taken branch
 	// whose target is already in the instruction buffer may issue again.
 	BranchRedirectNotBefore timing.VTimeInPicoSec
+	// FetchWaitNotBefore bounds the SQ_WAIT_IFETCH attribution of a kept
+	// branch redirect; its issue bubble is one cycle longer than the counted
+	// fetch wait.
+	FetchWaitNotBefore timing.VTimeInPicoSec
 	// PrefetchPC is the next line to read ahead into the instruction cache in
 	// the current stream. Zero when the stream has prefetched nothing yet.
 	PrefetchPC                 uint64
@@ -98,6 +102,8 @@ type ExecutionState struct {
 	RecentVALUIssueCount  int
 	LastScalarIssueCycle  uint64
 	HasScalarIssue        bool
+	LastVALUIssueCycle    uint64
+	LastIssuedExeUnit     insts.ExeUnit
 
 	// WMMA C-reuse: adjacent WMMAs into the same accumulator forward the C
 	// fragment in the WMMA pipe and do not wait for the previous result. The
@@ -113,6 +119,12 @@ type ExecutionState struct {
 	LastIssueCycle uint64
 	HasIssued      bool
 
+	// VALUStallWakeCycle is the cycle at which an un-delayed VALU RAW
+	// hazard releases after the extra ALU-pipe stall cycle.
+	VALUStallWakeCycle uint64
+	// VALUToScalarNotBefore holds off scalar issue after a VALU that read an
+	// SGPR source, matching the measured VALU->SALU read hazard window.
+	VALUToScalarNotBefore timing.VTimeInPicoSec
 	// WaitCntDepCtrDelay counts down the dependency-counter wait.
 	WaitCntDepCtrDelay int
 	// DepCtr*Ready are the producer-ready deadlines for s_waitcnt_depctr.
