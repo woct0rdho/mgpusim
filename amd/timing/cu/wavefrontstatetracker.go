@@ -75,6 +75,14 @@ func (t *WavefrontStateTracker) classifyReadyWavefront(
 		return t.classifyIssueWait(wf)
 	}
 
+	redirectUntil := wf.execution().BranchRedirectNotBefore
+	if wf.execution().FetchWaitNotBefore != 0 {
+		redirectUntil = wf.execution().FetchWaitNotBefore
+	}
+	if t.cu.CurrentTime() < redirectUntil {
+		return "fetch_wait"
+	}
+
 	switch classifyFrontEndState(wf) {
 	case "fetch_inflight", "fetch_pending_issue":
 		return "fetch_wait"
@@ -120,6 +128,13 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 
 	if t.waveBlockedByVALUPipe(wf) {
 		return "issue_wait_valu"
+	}
+
+	if t.cu.comp.Spec.ArchitectureType == arch.RDNA35 && isSALUFIFOInst(next) {
+		now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+		if scalar := t.cu.scalarUnit(wf.execution().SIMDID); scalar != nil && !scalar.canAcceptSALU(now) {
+			return "issue_wait_scalar"
+		}
 	}
 
 	if t.hasScoreboardHazard(wf) {

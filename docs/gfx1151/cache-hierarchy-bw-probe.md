@@ -7,7 +7,7 @@ Planned after `load-wmma-dualwave-scheduler.md`, before multi-WGP persistent GEM
 ## Purpose
 
 `load-use-delay-probe.md` owns single-WGP VMEM ports, the two 32 KiB per-CU L0V caches (including 32 KiB L0V retention, `71.0`-cycle L0V hit wait, directional `0x03` same-CU spill, and single-WGP `1..8`-wave warm-MALL burst scaling once `log2PageSize = 21` removes cold 4 KiB page walks), and the flat post-L2 warm-MALL miss baseline (`~367` cycles on `idealmemcontroller`). Exact GL1/GL2 spill hit latency (such as `0x03` `ring=64`'s `199` body cycles/load / `133` `vmcnt` wait/load) and all off-WGP cache tiers, capacity cliffs, cache-control policies, stores, coalescing, and multi-WGP (`grid-x = 1..20`) memory bandwidth belong to this microkernel:
-- 256 KiB GL1 per shader array shared across 10 WGPs (`2` shader arrays x `10` WGPs = `20` WGPs)
+- 256 KiB GL1 per shader array shared across 10 WGPs (`2` shader arrays x `10` WGPs = `20` WGPs), including the ATT-verified L0I -> GL1/GL2 next-line instruction prefetch pair (`~144`-cycle even-line GL2 hit + `47`-cycle odd-line GL1 prefetch hit) that explains the deferred `fp65536-0xff` `SQ_WAIT_IFETCH` residual from `issue-scale-probe.md`
 - 2 MiB GL2 hit latency/capacity and 32 MiB memory-side MALL capacity eviction to LPDDR5X, plus cache-control modifiers (`GLC`, `SLC`, `DLC`, non-temporal/no-allocate hints)
 - 256-bit LPDDR5X-8000 (`~221-234 GB/s` measured) DRAM latency (`~532` `vmcnt` wait cycles unloaded) and multi-WGP bandwidth saturation (`GCEA_SARB_*`)
 - Vector store / atomic writeback acknowledgement (`s_waitcnt_vscnt`) and read/write turnaround
@@ -35,7 +35,7 @@ Implement deterministic kernels under `amd/tests/deterministic/gfx1151/cache_hie
 ## Exit gate
 
 Before persistent multi-WGP GEMM and `FeatherAttn` full-grid timing claims:
-- Zero regressions on `wmma_dualwave_scheduler`, `load_use_delay_probe`, `issue_scale_probe`, `lds_fragment_probe`, and `load_wmma_dualwave_scheduler`.
+- Zero regressions on `wmma_dualwave_scheduler`, `load_use_delay_probe`, `issue_scale_probe` (including re-verifying `fp65536-0xff` `SQ_WAIT_IFETCH` once GL1 + next-line instruction prefetch are wired), `lds_fragment_probe`, and `load_wmma_dualwave_scheduler`.
 - Study 1 pointer-chase latencies match each resident tier (`L0V`, `GL1`, `GL2`, `MALL`, `DRAM`) within 7%, with matching `GL1C`/`GL2C` hit-rate regimes.
 - Study 2 single-WGP to 20-WGP read bandwidth curves match hardware within 10% at `GL1`, `GL2`, `MALL`, and `LPDDR5X` (`~221-234 GB/s` DRAM ceiling).
 - Study 3 store/copy bandwidth and `s_waitcnt_vscnt` slopes match within 10%.

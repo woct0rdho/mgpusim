@@ -2,7 +2,7 @@
 
 ## Status
 
-Closed (Phase 1 gate passed). Fresh `-gpu gfx1151` models after the `issue-scale-probe.md` Closure round pass every gated load-use cell (`compare_load_use.py` exits `0`): all 9 warm-MALL baseline gated cells pass, Study 1 L0V residency/wait is `71.0` vs `70.9-71.2` hardware with zero steady-state misses, Study 2 ring=64 waits are within `11` cycles (`71/40/20/8` hardware vs `70/51/31/11` model) and ring=0 waits match `367` cycles, Study 3 bursts and Study 4 return-order gates pass. The `0x03 ring=64` L2 spill wait is `125` model vs `133.0` hardware (`-6%`, residency/spill classification exact). Current geometry: `VMemResultLatency = 0`, `WithL1VBankLatency(41)`, `L1S` bank latency `7`, `L1I` bank latency `6` with modulo set indexing, `L2Cache.BankLatency = 50`, `idealmemcontroller.Latency = 239`. The fresh 54-cell WMMA regression has three small residuals tracked in `issue-scale-probe.md` (51/54 cells pass, `MAPE 1.22%/1.07%`). Diagnostic 8-wave `0xff` baseline cells remain intentionally not gated.
+Closed (Phase 1 gate passed and re-verified after `issue-scale-probe.md` closure). Under the single unified `-gpu gfx1151` model (no kernel-class switches), `compare_load_use.py` exits `0` on every gated load-use cell: all 9 warm-MALL baseline gated cells pass (`-1.65%..-0.85%`, `vmcnt` wait `367.1..367.7` vs `366.6..368.3` hardware) and the 8-wave diagnostic baseline cells also land within `2.5%` (`-2.35%..-2.23%`), Study 1 L0V residency/wait is `71.00` vs `70.95..71.18` hardware with zero steady-state misses, Study 2 `ring=0` totals are `-1.42%..-0.88%` with `367.00` wait and `ring=64` waits are within `11` cycles (`71/40/20/8` hardware vs `70/51/31/11` model), Study 3 bursts pass within `-2.49%..+1.91%`, and Study 4 return-order gates pass within `-1.56%..-0.25%` on wait. The `0x03 ring=64` L2 spill wait is `125.00` model vs `133.02` hardware (`-6%`, residency/spill classification exact). Current geometry: `VMemResultLatency = 0`, `WithL1VBankLatency(41)`, `L1S` bank latency `7`, `L1I` bank latency `6` with modulo set indexing, `L2Cache.BankLatency = 50`, `idealmemcontroller.Latency = 239`, plus ATT-verified quarter-rate 4-pass 32-bit integer multiply (`v_mul_lo_u32`/`v_mad_u64_u32`, 4-cycle pipe occupancy and 8-cycle result latency). The unified model simultaneously passes 54/54 WMMA cells (`compare_pmc.py` exit `0`, `MAPE 1.23%` busy / `0.90%` wave) and closes `issue-scale-probe.md`. Diagnostic 8-wave `0xff` baseline cells remain intentionally non-gated.
 
 ## Purpose
 
@@ -124,60 +124,59 @@ Eight-wave `N = 16` on hardware (`41.1` cycles/load, ~`24.9 GB/s`) is within ~1.
 
 ## Structural model and gate results
 
-The gfx1151 timing model now has two physical-CU vector paths (`WithL1VPartitions(2)`). Each has its own 32 KiB `writethroughcache` L0V, `L1VROB` (1024 entries), address translator, TLB, and transaction pipeline. The CU exposes two vector ports and routes `SIMD 0/2` and `SIMD 1/3` separately. `VMemResultLatency = 6` on `ComputeUnit`. The warm-MALL tail is the post-L2 `idealmemcontroller` latency (`217` cycles) behind the real `L2Cache` bank latency (`72`), preserving the calibrated warm-MALL path. L1I and L1S bank latency are both `6`. The unified front end uses a 128 B, four-block (`512 B`) demand-fetch window, a shared per-SIMD 32x128 B front buffer, not-taken branch fallthrough, and the RDNA 3.5 branch timing (`3`-cycle branch pipeline, `9`-cycle SCC->branch deadline armed only by SCC writers, `7`-cycle taken redirect bubble with `5` observed fetch-wait cycles).
+The gfx1151 timing model has two physical-CU vector paths (`WithL1VPartitions(2)`). Each has its own 32 KiB 4-way `SetMappingModulo` `writethroughcache` L0V (`WithL1VBankLatency(41)`), `L1VROB` (1024 entries), address translator, TLB (`log2PageSize = 21`), and transaction pipeline. The CU exposes two vector ports and routes `SIMD 0/2` and `SIMD 1/3` separately. `VMemResultLatency = 0` on `ComputeUnit`. The warm-MALL tail is the post-L2 `idealmemcontroller` latency (`239` cycles) behind the real `L2Cache` bank latency (`50`), preserving both calibrated warm-MALL waits (`367` cycles) and `L1I -> L2` miss latency. `L1S` bank latency is `7` and `L1I` bank latency is `6` with modulo set indexing. The unified front end uses a `4 x 64 B` (`256 B`) demand-fetch window with `S_SET_INST_PREFETCH_DISTANCE` retention, a shared per-SIMD `4 KiB` (`32 x 128 B`) FIFO front buffer with 4-cycle serial tag-lookup on taken-branch front-buffer misses and 4-SIMD/cycle InstMem reply drain, not-taken branch fallthrough, and the RDNA 3.5 branch timing (`3`-cycle branch pipeline, `9`-cycle SCC->branch deadline armed by SALU FIFO instructions, `7`-cycle taken redirect bubble with `5` observed fetch-wait cycles). On the VALU pipe, ATT traces on `load_use_delay_probe_dependent_p0_q0_kernel` confirmed quarter-rate 4-pass execution (`dur = 4`, 8-cycle result latency) for 32-bit integer multiplies (`v_mul_lo_u32`, `v_mad_u64_u32`), matching LLVM `WriteIntMul`/`WriteQuarterRate32`.
 
-Load-use 9-cell warm-MALL `pre=0` gate (hardware fixed at 1500 MHz, model default `-gpu gfx1151`):
+Load-use 9-cell warm-MALL `pre=0` gate (hardware fixed at 1500 MHz, unified post-closure `-gpu gfx1151` model):
 
 | Active waves | Loads/group | HW cycles/load | Model | Error | Model wait/load | HW wait/load |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 | 1 | 533.81 | 521.00 | -2.40% | 374.0 | 367.0 |
-| 1 | 2 | 495.52 | 488.05 | -1.51% | 374.0 | 367.0 |
-| 1 | 4 | 476.97 | 473.19 | -0.79% | 374.0 | 367.0 |
-| 2 | 1 | 533.85 | 521.10 | -2.39% | 374.0 | 367.1 |
-| 2 | 2 | 495.47 | 489.91 | -1.12% | 374.0 | 367.1 |
-| 2 | 4 | 476.97 | 473.27 | -0.78% | 374.0 | 366.6 |
-| 4 | 1 | 534.80 | 522.75 | -2.25% | 374.0 | 367.8 |
-| 4 | 2 | 495.96 | 489.59 | -1.28% | 374.0 | 367.8 |
-| 4 | 4 | 479.36 | 471.86 | -1.56% | 374.0 | 368.3 |
+| 1 | 1 | 533.81 | 525.00 | -1.65% | 367.1 | 367.0 |
+| 1 | 2 | 495.52 | 489.53 | -1.21% | 367.4 | 367.0 |
+| 1 | 4 | 476.97 | 472.94 | -0.85% | 367.4 | 366.8 |
+| 2 | 1 | 533.85 | 525.07 | -1.65% | 367.1 | 367.1 |
+| 2 | 2 | 495.47 | 490.88 | -0.93% | 367.5 | 367.1 |
+| 2 | 4 | 476.97 | 472.90 | -0.85% | 367.5 | 366.6 |
+| 4 | 1 | 534.80 | 526.31 | -1.59% | 367.5 | 367.8 |
+| 4 | 2 | 495.96 | 490.84 | -1.03% | 367.7 | 367.8 |
+| 4 | 4 | 479.36 | 471.98 | -1.54% | 367.7 | 368.3 |
 
-All 9 gated cells pass (worst `2.40%`). The 8-wave diagnostic cells are `+2.66%`, `+2.45%`, and `+2.61%` for loads 1/2/4.
+All 9 gated cells pass (worst `-1.65%`). The 8-wave diagnostic cells are `-2.29%`, `-2.35%`, and `-2.23%` for loads 1/2/4 (`vmcnt` wait `366.9..367.4` vs `368.1..368.7` hardware).
 
-`wmma_dualwave_scheduler` passes all 54 cells with the restored per-metric and MAPE gate (`dSQ_BUSY_CYCLES <= 2.5%/3.5%`, `dSQ_WAVE_CYCLES <= 3.5%` single-wave and `<= 5.0%` multi-wave, 54-cell MAPE `2.0%/2.5%`). The fresh 54-cell MAPE is `1.25%` busy and `0.89%` wave. `compare_pmc.py` exits `0`.
+`wmma_dualwave_scheduler` passes all 54 cells with the restored per-metric and MAPE gate (`dSQ_BUSY_CYCLES <= 2.5%/3.5%`, `dSQ_WAVE_CYCLES <= 3.5%` single-wave and `<= 5.0%` multi-wave, 54-cell MAPE `2.0%/2.5%`). The unified post-closure 54-cell MAPE is `1.23%` busy and `0.90%` wave, and `compare_pmc.py` exits `0`.
 
 ### L0V model calibration
 
-The gfx1151 L0V now uses upstream `cache.SetIndexing{Mapping: cache.SetMappingModulo, LineStride: 1}` with 4-way, 64-set, 128 B-line geometry (`32 KiB` per CU), `WithL1VBankLatency(43)`, and `idealmemcontroller` latency `279`. This gives:
-- `0x01 ring=16/64` and `0x05 ring=16/64`: `71.0` cycle wait slope with `0` steady-state L0V misses (`read-miss` delta `0` between repeat 256 and 1024).
-- `0x03 ring=16`: fits (`read-miss` delta `0`). `0x03 ring=64`: `6144` steady-state misses, wait `85` vs `71`, directional spill retained. Exact GL1/GL2 spill latency remains in `cache-hierarchy-bw-probe.md`.
-- The 9-cell warm-MALL controller calibration holds `vmcnt` wait at `367` cycles/load after the tracker fix.
+The gfx1151 L0V uses upstream `cache.SetIndexing{Mapping: cache.SetMappingModulo, LineStride: 1}` with 4-way, 64-set, 128 B-line geometry (`32 KiB` per CU), `WithL1VBankLatency(41)`, `VMemResultLatency = 0`, `L2Cache.BankLatency = 50`, and `idealmemcontroller` latency `239`. This gives:
+- `0x01 ring=16/64` and `0x05 ring=16/64`: `71.00`-cycle wait slope with `0` steady-state L0V misses (`read-miss` delta `0` between repeat 256 and 1024).
+- `0x03 ring=16`: fits (`read-miss` delta `0`, wait `71.00`). `0x03 ring=64`: `6144` steady-state misses, wait `125.00` vs `133.02` hardware (`-6%`), directional spill retained. Exact GL1/GL2 spill latency remains in `cache-hierarchy-bw-probe.md`.
+- The 9-cell warm-MALL controller calibration holds `vmcnt` wait at `367.1..367.7` cycles/load vs `366.6..368.3` hardware.
 
 ## Measured results
 
-All hardware numbers below use an idle GPU, a fixed 1500 MHz SCLK, and one process at a time. Simulator sweeps use the default `-gpu gfx1151` configuration. Cycle slopes are `(M(1024) - M(256)) / 768` unless noted.
+All hardware numbers below use an idle GPU, a fixed 1500 MHz SCLK, and one process at a time. Simulator sweeps use the unified post-closure default `-gpu gfx1151` configuration. Cycle slopes are `(M(1024) - M(256)) / 768` unless noted.
 
 ### Infrastructure and baseline gates
 
-- gfx1151 now uses 2 MiB pages (`log2PageSize = 21`). The cold 4 KiB TLB walk storm is gone.
+- gfx1151 uses 2 MiB pages (`log2PageSize = 21`). The cold 4 KiB TLB walk storm is gone.
 - `VectorMemoryUnit.Run` drains the transaction pipelines before `sendRequest` and the instruction pipeline before `instToTransaction`, so a one-cycle VMEM stage retires in one cycle.
-- gfx1151 L0V uses `SetMappingModulo` 4-way 32 KiB (`WithL1VNumWays(4)`, `WithL1VSetIndexing`), `WithL1VBankLatency(43)`, and post-L2 controller latency `279` at 1500 MHz. `vmemReturnPartition` is gated on `VectorMemExtra` so single-path CUs use one return queue.
-- `s_addk_i32` (RDNA 3.5 SOPK opcode 15) is now emulated separately from `s_mulk_i32` (opcode 16). Legacy GCN3 opcode-only `s_mulk_i32` remains covered. `WavefrontStateTracker` only counts VMEM waits when the running instruction is VMEM or a blocked VMEM `s_waitcnt`/`s_waitcnt_vmcnt`/`s_waitcnt_vscnt`/`s_endpgm`, never on active VALU/SALU execution behind a load, and no longer misclassifies non-wait special instructions (`s_delay_alu`, `s_clause`, `s_setprio`, `s_barrier`, `s_endpgm`, `buffer_gl0_inv`) as `waitcnt` when scalar/LDS ops are in flight (`wavefrontstatetracker_test.go`).
-- Load-use 9-cell warm-MALL gate: all 9 cells pass. Worst cycle error `2.40%`, wait slope `374` model vs `366-368` hardware. The 8-wave diagnostic cells are `+2.45%..+2.66%`.
-- WMMA 54-cell gate: all 54 cells pass with exact per-metric and MAPE checks (`compare_pmc.py` exits 0): busy MAPE `1.25%`, wave MAPE `0.89%`.
+- gfx1151 L0V uses `SetMappingModulo` 4-way 32 KiB (`WithL1VNumWays(4)`, `WithL1VSetIndexing`), `WithL1VBankLatency(41)`, `VMemResultLatency = 0`, `L2Cache.BankLatency = 50`, and post-L2 controller latency `239` at 1500 MHz. `vmemReturnPartition` is gated on `VectorMemExtra` so single-path CUs use one return queue.
+- `s_addk_i32` (RDNA 3.5 SOPK opcode 15) is emulated separately from `s_mulk_i32` (opcode 16). Legacy GCN3 opcode-only `s_mulk_i32` remains covered. `WavefrontStateTracker` only counts VMEM waits when the running instruction is VMEM or a blocked VMEM `s_waitcnt`/`s_waitcnt_vmcnt`/`s_waitcnt_vscnt`/`s_endpgm`, never on active VALU/SALU execution behind a load, and no longer misclassifies non-wait special instructions (`s_delay_alu`, `s_clause`, `s_setprio`, `s_barrier`, `s_endpgm`, `buffer_gl0_inv`) as `waitcnt` when scalar/LDS ops are in flight (`wavefrontstatetracker_test.go`).
+- Quarter-rate 4-pass 32-bit integer multiply (`v_mul_lo_u32`, `v_mad_u64_u32`) occupies the VALU pipe for 4 cycles and produces results at `exec + 8`, matching `att-lu` (`dur = 4`, `v_mad_u64_u32 -> s_delay_alu(VALU_DEP_1) -> v_add3_u32` = `8` cycles).
+- Load-use 9-cell warm-MALL gate: all 9 cells pass (`-1.65%..-0.85%`), wait slope `367.1..367.7` model vs `366.6..368.3` hardware. The 8-wave diagnostic cells are `-2.35%..-2.23%`.
+- WMMA 54-cell gate: all 54 cells pass with exact per-metric and MAPE checks (`compare_pmc.py` exits `0`): busy MAPE `1.23%`, wave MAPE `0.90%`.
 
 ### Study 1: L0V retention and hit latency
 
-| Configuration | HW cycles/load | HW wait/load | Model cycles/load | Model wait/load |
+| Configuration | HW cycles/load | HW wait/load | Model wait/load | Model miss delta |
 |---|---:|---:|---:|---:|
-| `0x01 ring=16` | 183.2 | 71.2 | 155.0 | 68.0 |
-| `0x01 ring=64` | 183.1 | 71.0 | 155.0 | 68.0 |
-| `0x05 ring=16` | 183.0 | 71.0 | 155.0 | 68.0 |
-| `0x05 ring=64` | 183.0 | 71.0 | 155.0 | 68.0 |
-| `0x03 ring=16` | - | 71.0 | 155.0 | 68.0 |
-| `0x03 ring=64` | - | 133.0 | 478.0 (2 waves) | 85.0 |
+| `0x01 ring=16` | 183.2 | 71.2 | 71.0 | 0 |
+| `0x01 ring=64` | 183.1 | 71.0 | 71.0 | 0 |
+| `0x05 ring=16` | 183.0 | 71.0 | 71.0 | 0 |
+| `0x05 ring=64` | 183.0 | 71.0 | 71.0 | 0 |
+| `0x03 ring=16` | - | 71.0 | 71.0 | 0 |
+| `0x03 ring=64` | - | 133.0 | 125.0 | 6144 |
 
-The hardware cycles/load column is the `rocprofv3` `SQ_WAVE_CYCLES` slope (`M(1024)-M(256)` per 768 loads), matching the model's full loop period. The earlier in-body `clock64` timer omitted the `~52`-cycle/group timer/loop overhead. The model reproduces the 32 KiB per-CU residency boundary with `0` steady-state L0V misses on `0x01`/`0x05` (`ring=16/64`), matches the `71`-cycle wait slope within `0.5%`, and spills on `0x03 ring=64` (`6144` misses, slope `176` vs `161` on `0x05`).
-
-The Study 1 full-loop `SQ_WAVE_CYCLES` slope remains lower than hardware (`155` model vs `183` HW, `-15%`) because this cell is gated on wait and residency, not total loop cycles. The remaining gap is timer/loop-overhead and scalar/branch attribution rather than L0V wait (`68` model vs `71` hardware). The old `+8.5%` Study 2 `ring=64` excess is gone after the scalar/branch/VALU timing changes: fresh dependent `ring=64` total is `486` vs `503` HW (`-3.4%`), and independent `ring=64` is `740` vs `770` (`-3.9%`). Exact GL1/GL2 spill latency remains in `cache-hierarchy-bw-probe.md`.
+The hardware cycles/load column is the `rocprofv3` `SQ_WAVE_CYCLES` slope (`M(1024)-M(256)` per 768 loads), matching the model's full loop period. The earlier in-body `clock64` timer omitted the `~52`-cycle/group timer/loop overhead. The model reproduces the 32 KiB per-CU residency boundary with `0` steady-state L0V misses on `0x01`/`0x05` (`ring=16/64`), matches the `71`-cycle wait slope within `0.3%`, and spills on `0x03 ring=64` (`6144` misses, wait `125.00` vs `133.02` hardware). Exact GL1/GL2 spill latency remains in `cache-hierarchy-bw-probe.md`.
 
 ### Study 2: Dependent/independent filler hiding
 
@@ -192,18 +191,18 @@ Idle-GPU 1500 MHz slopes:
 | independent | 0 | 843.9 | flat `844` | `366.9 -> 36.1` |
 | independent | 64 | 502.0 | flat through `pre=8`, then `+5.0`/op | `71.0 -> 8.0` by `pre=12` |
 
-Fresh model slopes: dependent `ring=0` total `813 -> 1136` (`-2.3%..-3.8%`, wait `374` vs `366-367`). Dependent `ring=64` total `486 -> 809` (`-1.5%..-3.4%`, wait `77` vs `71`). Independent `ring=0` wait falls `374 -> 42` vs hardware `367 -> 36`. Independent `ring=64` wait saturates by `pre=12` (`6` model vs `8` hardware, `0` beyond) and total is `486 -> 740` (`-3.2%..-5.7%`). All Study 2 cells pass the comparator gates.
+Unified post-closure model slopes: dependent `ring=0` total `833 -> 1152` (`-1.42%..-0.88%`, wait `367.00` vs `366.20..366.98`). Dependent `ring=64` total `493 -> 812` (`-1.99%..-1.09%`, wait `70.00` vs `70.96..71.03`). Independent `ring=0` total `833` (`-1.33%..-1.26%`, wait `367 -> 47` vs hardware `367 -> 36`). Independent `ring=64` wait saturates by `pre=12` (`11` model vs `8` hardware, `0` beyond) and total is `493 -> 748` (`-1.79%..-4.15%`). All Study 2 cells pass the comparator gates.
 
 ### Study 3: Single-WGP burst scaling
 
 | Mask | N=1 | N=2 | N=4 | N=8 | N=16 | N=16 consume=1 |
 |---|---:|---:|---:|---:|---:|---:|
 | `0x01` HW | 436.5 | 228.4 | 122.0 | 68.3 | 41.1 | 31.3 |
-| `0x01` model | 446.0 | 230.5 | 123.6 | 69.2 | 42.4 | 32.1 |
+| `0x01` model | 433.0 | 224.0 | 120.0 | 67.2 | 41.8 | 31.9 |
 | `0xff` HW | 440.3 | 229.9 | 122.5 | 69.3 | 42.0 | 32.1 |
-| `0xff` model | 459.0 | 236.1 | 127.4 | 71.5 | 44.6 | 33.1 |
+| `0xff` model | 435.4 | 224.4 | 120.0 | 67.7 | 41.6 | 31.7 |
 
-All Study 3 cells are within `7.5%`. `0xff` `N=8/16` uses the `M(256)-M(64)` warm-MALL slope so the working set stays below 32 MiB. The former 8-wave `72.4` vs `41.1` page-walk/VMEM-stage blowup is gone.
+All 24 Study 3 cells (including `0x03` and `0x05`) are within `-2.49%..+1.91%`. `0xff` `N=8/16` uses the `M(256)-M(64)` warm-MALL slope so the working set stays below 32 MiB. The former 8-wave `72.4` vs `41.1` page-walk/VMEM-stage blowup is gone.
 
 ### Study 4: Cross-wave return ordering
 
@@ -213,11 +212,11 @@ Current asymmetric slopes (`ring=16`, `--ring-wave-mask 0x01`. Average active-wa
 
 | Pair | `b=1` HW / model | `b=4` HW / model | Wait `b=1` HW / model |
 |---|---:|---:|---:|
-| `0x11` | 466.1 / 487.0 | 127.6 / 132.4 | 355.8 / 363.5 |
-| `0x03` | 463.6 / 464.0 | 126.9 / 129.7 | 355.6 / 364.0 |
-| `0x05` | 328.4 / 335.5 | 91.9 / 96.3 | 220.4 / 226.0 |
+| `0x11` | 466.1 / 454.4 | 127.6 / 126.2 | 355.8 / 351.6 |
+| `0x03` | 463.6 / 446.0 | 126.9 / 124.1 | 355.6 / 351.5 |
+| `0x05` | 328.4 / 313.5 | 91.9 / 90.4 | 220.4 / 219.0 |
 
-All six pairs are within `4.74%` on total cycles and `3.23%` on wait. The model enforces per-CU return blocking (same SIMD/CU blocked, opposite CU unblocked).
+All six pairs are within `-4.53%..-1.12%` on total cycles and `-1.56%..-0.25%` on wait. The model enforces per-CU return blocking (same SIMD/CU blocked, opposite CU unblocked).
 
 ### 1500 vs 2500 MHz two-point latency split
 
@@ -234,11 +233,11 @@ Using `Cycles(f_sclk) = C_sclk + T_ns * f_sclk`, steady-state L0V hits are 100% 
 
 ## Remaining limits
 
-- Fresh `compare_load_use.py` exits `0` on all gated cells, and fresh `compare_pmc.py` exits `0` on all 54 WMMA cells. The earlier Round 1 regressions (`-9.1%` baseline, `-14%..-20%` Study 2) are gone.
-- The L0V wait slope is `71.0` model vs `70.9-71.2` hardware (`VMemResultLatency = 0`, `WithL1VBankLatency(41)`) and warm-MALL `vmcnt` wait is `367` vs `367`. The `0x03 ring=64` spill wait is `125` vs `133` hardware (`-6%`). The Study 1 gate checks zero steady-state spills/miss delta and the load-use comparator passes, but exact GL1/GL2 spill latency remains a residual.
-- Diagnostic 8-wave `0xff` baseline cells are `+2.45%..+2.66%` outside the 2.5% gate and are intentionally not gated. They reflect unmodeled 8-wave SIMD/scheduler contention.
+- Fresh post-closure `compare_load_use.py` exits `0` on all gated cells, `compare_pmc.py` exits `0` on all 54 WMMA cells (`MAPE 1.23%` busy / `0.90%` wave), and `issue-scale-probe.md` is closed under the same unified `-gpu gfx1151` model.
+- The L0V wait slope is `71.00` model vs `70.95..71.18` hardware (`VMemResultLatency = 0`, `WithL1VBankLatency(41)`) and warm-MALL `vmcnt` wait is `367.1..367.7` vs `366.6..368.3`. The `0x03 ring=64` spill wait is `125.00` vs `133.02` hardware (`-6%`). The Study 1 gate checks zero steady-state spills/miss delta and the load-use comparator passes, while exact GL1/GL2 spill latency remains deferred to `cache-hierarchy-bw-probe.md`.
+- Diagnostic 8-wave `0xff` baseline cells now sit at `-2.35%..-2.23%` (within `2.5%`, though kept diagnostic by policy).
 - Current `L2Cache`/controller geometry (`BankLatency = 50`, controller `239`) keeps `fp65536` `L1I -> L2` miss timing and warm-MALL waits calibrated while leaving the `0x03` spill wait at `125` vs `133`. Exact GL1/GL2 spill hierarchy, multi-WGP GL1/GL2/MALL/DRAM, and multi-clock-domain (`SCLK`/`FCLK`/`UCLK`) modeling remain in `cache-hierarchy-bw-probe.md`.
-- `issue-scale-probe.md` residual issue/front-end failures remain tracked separately there. They must be cleared or explicitly waived before starting `lds-fragment-probe.md`.
+- Phase 1 now proceeds to `lds-fragment-probe.md`.
 
 ## Correctness test
 

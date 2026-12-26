@@ -363,9 +363,12 @@ func (cu *ComputeUnit) isAllWfInWGCompleted(wg *WorkGroup) bool {
 	return true
 }
 
-// simdHasPeerWave reports whether another live wavefront shares the SIMD
-// with wf. The resident peer determines scalar-memory arbitration overhead.
-func (cu *ComputeUnit) simdHasPeerWave(wf *Wavefront) bool {
+// hasPeerSMEMInFlight reports whether another wavefront on the same SIMD
+// currently has an outstanding scalar memory transaction. Hardware ATT and
+// mask-0x7f sweeps show the per-SIMD SMEM path adds two cycles of turnaround
+// only when two waves on the same SIMD overlap SMEM activity (lone waves on
+// another SIMD and non-SMEM peers are unaffected).
+func (cu *ComputeUnit) hasPeerSMEMInFlight(wf *Wavefront) bool {
 	simd := wf.execution().SIMDID
 	if simd < 0 || simd >= len(cu.WfPools) {
 		return false
@@ -374,13 +377,26 @@ func (cu *ComputeUnit) simdHasPeerWave(wf *Wavefront) bool {
 		if handle == wf.handle {
 			continue
 		}
-		other := cu.wave(handle)
-		state := other.execution().State
-		if state != wavefront.WfCompleted && state != wavefront.WfDraining {
+		if cu.wave(handle).execution().OutstandingScalarMemAccess > 0 {
 			return true
 		}
 	}
 	return false
+}
+
+func (cu *ComputeUnit) scalarUnit(simdID int) *ScalarUnit {
+	if len(cu.ScalarUnits) > 0 {
+		idx := simdID
+		if idx < 0 {
+			idx = 0
+		}
+		idx %= len(cu.ScalarUnits)
+		if u, ok := cu.ScalarUnits[idx].(*ScalarUnit); ok {
+			return u
+		}
+	}
+	u, _ := cu.ScalarUnit.(*ScalarUnit)
+	return u
 }
 
 func (cu *ComputeUnit) hasMoreWfsToRun() bool {
@@ -416,21 +432,30 @@ func (cu *ComputeUnit) processInputFromInstPrefetch() bool {
 }
 
 func (cu *ComputeUnit) processInputFromInstMem() bool {
-	rsp, ok := cu.instMemPort().RetrieveIncoming()
-	if !ok {
-		return false
+	maxReplies := 1
+	if cu.comp.Spec.ArchitectureType == arch.RDNA35 && len(cu.WfPools) > 1 {
+		// Mirror RDNA 3.5's 4-SIMD/cycle L0I request bandwidth on the return
+		// path so coalesced MSHR replies to all four SIMDs do not serialize
+		// behind a single-reply port bottleneck.
+		maxReplies = len(cu.WfPools)
 	}
+	madeProgress := false
+	for i := 0; i < maxReplies; i++ {
+		rsp, ok := cu.instMemPort().RetrieveIncoming()
+		if !ok {
+			break
+		}
 
-	switch rsp.Payload.(type) {
-	case memprotocol.DataReadyRsp:
-
-		cu.handleFetchReturn(rsp)
-	default:
-
-		log.Panicf("cannot handle request of type %s from InstMem port",
-			reflect.TypeOf(rsp))
+		switch rsp.Payload.(type) {
+		case memprotocol.DataReadyRsp:
+			cu.handleFetchReturn(rsp)
+		default:
+			log.Panicf("cannot handle request of type %s from InstMem port",
+				reflect.TypeOf(rsp))
+		}
+		madeProgress = true
 	}
-	return true
+	return madeProgress
 }
 
 func (cu *ComputeUnit) handleFetchReturn(

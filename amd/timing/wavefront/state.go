@@ -123,18 +123,10 @@ type ExecutionState struct {
 	LastWMMADstReg      int
 	LastWMMADstRegCount int
 
-	// WaveAge is the 4-bit RDNA 3.5 wave-age priority field. It advances on a
-	// two-cycle clock while the wave owns the selected issue slot, giving a
-	// 32-cycle dominance burst per counter wrap.
+	// WaveAge is the 4-bit RDNA 3.5 wave-age priority field (0..15) in the
+	// priority key {min(3, SysPrio + UserPrio), WaveAge[3:0]}.
 	WaveAge uint8
-	// WaveAgeWraps counts age-counter wraps. After each 32-wrap fairness
-	// epoch the two wave-slot quadrants exchange age bands so a SIMD pair
-	// cannot keep a permanent issue bias over long loops.
-	WaveAgeWraps uint8
-	// WaveAgeTick is the simulation cycle at which WaveAge last advanced.
-	WaveAgeTick uint64
-	// HasWMMA records that the wave has issued a WMMA instruction.
-	HasWMMA bool
+
 	// LastIssueCycle is the cycle at which the wavefront last had an
 	// instruction accepted for execution. The issue arbiter uses it to serve
 	// the wavefront that has waited longest, rather than always the oldest

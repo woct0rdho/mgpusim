@@ -85,10 +85,6 @@ func (s *SchedulerImpl) blockFetchCandidateInPool(
 				s.cu.comp.TickAt(state.BlockFetchNotBefore)
 				continue
 			}
-			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-				s.cu.waveHasOtherLineFetchInFlight(wf) {
-				continue
-			}
 			if toFetch == nil || fetchesBlockBefore(wf, toFetch) {
 				toFetch = wf
 			}
@@ -210,6 +206,7 @@ func (s *SchedulerImpl) sendFrontBufferBlockFetch(
 			hold = state.BranchRedirectNotBefore
 		} else {
 			state.BranchRedirectNotBefore = hold
+			state.FetchWaitNotBefore = 0
 		}
 		s.cu.comp.TickAt(hold)
 	}
@@ -269,41 +266,6 @@ func (cu *ComputeUnit) prefetchAheadBlocks(wf *Wavefront) int {
 		pf = 1
 	}
 	return pf
-}
-
-func (s *SchedulerImpl) canFetchBlockNow(wf *Wavefront) bool {
-	cu := s.cu
-	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
-		return true
-	}
-	blockSize := cu.fetchUnitByteSize()
-	addr := s.nextBlockPC(wf)
-	pcBlock := wf.PC() &^ (blockSize - 1)
-	lineSize := cu.instLineByteSize()
-	lineBase := addr &^ (lineSize - 1)
-	if pcBlock >= addr || !cu.hasCompleteInstruction(wf) ||
-		cu.frontBufferHasLine(wf, lineBase) ||
-		cu.hasPendingFetchLine(wf, lineBase) {
-		return true
-	}
-	return false
-}
-
-func (cu *ComputeUnit) frontBufferHasLine(wf *Wavefront, lineBase uint64) bool {
-	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
-		return false
-	}
-	fb := cu.frontBuffer(wf.execution().SIMDID)
-	if fb == nil {
-		return false
-	}
-	pid := wf.PID()
-	for i := range fb.Lines {
-		if fb.Lines[i].PID == pid && fb.Lines[i].Address == lineBase {
-			return true
-		}
-	}
-	return false
 }
 
 func (cu *ComputeUnit) hasPendingFetchLine(wf *Wavefront, lineBase uint64) bool {
@@ -420,8 +382,9 @@ func (cu *ComputeUnit) lineInFlight(pid vm.PID, line uint64) bool {
 }
 
 // frontBufferLineLimit is the per-SIMD front buffer capacity in 128 B L1I
-// lines (4 KiB). The shared buffer serves two waves on the same SIMD and
-// coalesces pending line fills between them.
+// lines (4 KiB, FIFO replacement). Hardware sweeps show 3584 B (29 aligned
+// lines) fits with zero L1I traffic while 4096 B (33 aligned lines) overflows
+// on every iteration across both single-wave (0x01) and dual-wave (0x11/0xff).
 const frontBufferLineLimit = 32
 
 func (cu *ComputeUnit) frontBuffer(simd int) *FrontBufferState {
@@ -432,6 +395,24 @@ func (cu *ComputeUnit) frontBuffer(simd int) *FrontBufferState {
 		cu.comp.State.FrontBuffers = append(cu.comp.State.FrontBuffers, FrontBufferState{})
 	}
 	return &cu.comp.State.FrontBuffers[simd]
+}
+
+func (cu *ComputeUnit) frontBufferHasAddr(wf *Wavefront, addr uint64) bool {
+	if cu.comp.Spec.ArchitectureType != arch.RDNA35 {
+		return false
+	}
+	fb := cu.frontBuffer(wf.execution().SIMDID)
+	if fb == nil {
+		return false
+	}
+	lineBase := addr &^ (cu.instLineByteSize() - 1)
+	pid := wf.PID()
+	for i := range fb.Lines {
+		if fb.Lines[i].PID == pid && fb.Lines[i].Address == lineBase {
+			return true
+		}
+	}
+	return false
 }
 
 func (cu *ComputeUnit) frontBufferLookup(
@@ -458,14 +439,7 @@ func (cu *ComputeUnit) frontBufferLookup(
 		if offset+blockSize > uint64(len(lineData)) {
 			return nil, false
 		}
-		data := lineData[offset : offset+blockSize]
-		if i != len(fb.Lines)-1 {
-			copy(fb.Lines[i:], fb.Lines[i+1:])
-			fb.Lines[len(fb.Lines)-1] = FrontBufferLine{
-				PID: pid, Address: lineBase, Data: lineData,
-			}
-		}
-		return data, true
+		return lineData[offset : offset+blockSize], true
 	}
 	return nil, false
 }
@@ -503,28 +477,6 @@ func (cu *ComputeUnit) frontBufferInsert(
 	fb.Lines = append(fb.Lines, FrontBufferLine{
 		PID: pid, Address: lineBase, Data: copyData,
 	})
-}
-
-func (cu *ComputeUnit) waveHasOtherLineFetchInFlight(wf *Wavefront) bool {
-	state := wf.execution()
-	blockSize := cu.fetchUnitByteSize()
-	lineSize := cu.instLineByteSize()
-	next := state.NextFetchPC
-	if next == 0 {
-		next = wf.PC()
-	}
-	next &= ^(blockSize - 1)
-	line := next &^ (lineSize - 1)
-	for _, info := range cu.comp.State.InstFetch {
-		if info.WF != wf.handle || info.Epoch != state.FetchEpoch ||
-			info.Prefetch || info.Line == 0 {
-			continue
-		}
-		if info.Line != line {
-			return true
-		}
-	}
-	return false
 }
 
 func (cu *ComputeUnit) waveHasFetchInFlight(wf *Wavefront) bool {

@@ -119,28 +119,37 @@ func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
 // canAcceptVALU reports whether the SIMD's post-issue FIFO has a free credit
 // for a non-WMMA VALU or VOPD instruction at the given cycle.
 func (u *SIMDUnit) canAcceptVALU(now uint64) bool {
+	u.pruneWMMACompletions(now)
 	u.pruneVALUCredits(now)
 	u.pruneVALUFIFO(now)
+	if len(u.state().VALUCreditFree) >= valuPostIssueDepth {
+		return false
+	}
+	if len(u.state().WMMACompletions) > 0 && u.state().WMMAPipeReady > now {
+		// While the shared pipe is servicing a WMMA, VALU/VOPD instructions
+		// share the 8-credit post-issue queue (VALUCreditFree) rather than
+		// being double-gated by the 5-entry ordinary-VALU RAW backlog.
+		return true
+	}
 	pending := 0
 	for _, entry := range u.state().VALUFIFO {
 		if entry.ExecCycle > now {
 			pending++
 		}
 	}
-	return len(u.state().VALUCreditFree) < valuPostIssueDepth &&
-		pending < valuFIFODepth
+	return pending < valuFIFODepth
 }
 
 // pruneVALUFIFO releases entries whose result is ready at or before now.
 func (u *SIMDUnit) pruneVALUFIFO(now uint64) {
 	fifo := u.state().VALUFIFO
-	n := 0
-	for n < len(fifo) && fifo[n].ReadyCycle <= now {
-		n++
+	kept := fifo[:0]
+	for _, entry := range fifo {
+		if entry.ReadyCycle > now {
+			kept = append(kept, entry)
+		}
 	}
-	if n > 0 {
-		u.state().VALUFIFO = fifo[n:]
-	}
+	u.state().VALUFIFO = kept
 }
 
 // waveVALUFIFOReady returns the latest result-ready cycle among the in-flight
@@ -158,20 +167,31 @@ func (u *SIMDUnit) waveVALUFIFOReady(wf waveHandle, now uint64) uint64 {
 // chargeVALUInstruction admits an ordinary VALU or VOPD instruction into the
 // per-SIMD post-issue FIFO. Stage 1 may issue dependent VALU instructions
 // ahead of their producer; Stage 2 enforces the in-order pipe, operand
-// readiness, and 5-cycle result latency. The existing shared WMMA/VALU pipe
-// credit tracking is retained for instructions queued behind a WMMA.
+// readiness, and 5-cycle result latency. Behind an active WMMA, the shared
+// WMMA/VALU pipe (WMMAPipeReady / VALUCreditFree) governs execution order and
+// completion while VALUFIFO records the wave's drain cycle for s_getreg_b32.
 func (u *SIMDUnit) chargeVALUInstruction(
 	wf *Wavefront, inst *insts.Inst, now uint64,
 ) (ready uint64, delayReady uint64, ok bool) {
 	if !u.canAcceptVALU(now) {
 		return 0, 0, false
 	}
-	wasQueued := u.state().WMMAPipeReady > now
+	wasQueued := len(u.state().WMMACompletions) > 0 && u.state().WMMAPipeReady > now
 	legacyReady := u.chargeVALU(now)
+	if wasQueued {
+		u.state().VALUFIFO = append(u.state().VALUFIFO, VALUFIFOEntry{
+			WF: wf.handle, Inst: wf.InstID(), ExecCycle: now, ReadyCycle: legacyReady,
+		})
+		return now + valuFIFOLatency, legacyReady, true
+	}
 
 	depReady := now
 	if sb := wf.scoreboard(); sb != nil {
 		depReady = sb.VALUDependencyCycle(inst, now)
+	}
+	passes := uint64(1)
+	if isQuarterRateVALU(inst) {
+		passes = 4
 	}
 	exec := now
 	if fifo := u.state().VALUFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
@@ -180,13 +200,11 @@ func (u *SIMDUnit) chargeVALUInstruction(
 	if depReady > exec {
 		exec = depReady
 	}
-	ready = exec + valuFIFOLatency
-	if wasQueued {
-		ready = legacyReady
-	}
+	execEnd := exec + passes - 1
+	ready = execEnd + valuFIFOLatency
 	delayReady = ready
 	u.state().VALUFIFO = append(u.state().VALUFIFO, VALUFIFOEntry{
-		WF: wf.handle, Inst: wf.InstID(), ExecCycle: exec, ReadyCycle: ready,
+		WF: wf.handle, Inst: wf.InstID(), ExecCycle: execEnd, ReadyCycle: ready,
 	})
 	return ready, delayReady, true
 }

@@ -22,10 +22,12 @@ type Scoreboard struct {
 	VGPRBusyUntil     [512]int  // cycle counter for each VGPR
 	VGPRFromVALU      [512]bool // busy entry was set by an ordinary VALU
 	SGPRBusyUntil     [102]int  // cycle counter for each SGPR
+	SGPRFromSALU      [102]bool // busy entry was set by a scalar ALU instruction
 	// SGPRVALUUntil tracks scalar results that a VALU source port cannot
 	// consume yet; SALU consumers use the shorter SGPRBusyUntil latency.
 	SGPRVALUUntil [102]int
 	SCCBusyUntil  int
+	SCCFromSALU   bool
 	VCCBusyUntil  int
 	EXECBusyUntil int
 	// MaxBusy is the largest of the counters above.
@@ -58,6 +60,9 @@ func (s *Scoreboard) Tick() {
 	for i := range s.SGPRBusyUntil {
 		if s.SGPRBusyUntil[i] > 0 {
 			s.SGPRBusyUntil[i]--
+			if s.SGPRBusyUntil[i] == 0 {
+				s.SGPRFromSALU[i] = false
+			}
 		}
 	}
 	for i := range s.SGPRVALUUntil {
@@ -68,6 +73,9 @@ func (s *Scoreboard) Tick() {
 
 	if s.SCCBusyUntil > 0 {
 		s.SCCBusyUntil--
+		if s.SCCBusyUntil == 0 {
+			s.SCCFromSALU = false
+		}
 	}
 
 	if s.VCCBusyUntil > 0 {
@@ -88,11 +96,15 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	}
 
 	fromVALU := inst.ExeUnit == insts.ExeUnitVALU && !isWMMAInst(inst)
-	s.markOperandBusy(destination(inst), latency, fromVALU)
-	s.markOperandBusy(inst.SDst, latency, false)
+	fromSALU := isSALUFIFOInst(inst)
+	s.markOperandBusy(destination(inst), latency, fromVALU, fromSALU)
+	s.markOperandBusy(inst.SDst, latency, false, fromSALU)
 
 	// Scalar ALU instructions that set flags implicitly write SCC.
 	if inst.ExeUnit == insts.ExeUnitScalar && writesSCC(inst) {
+		if latency >= s.SCCBusyUntil {
+			s.SCCFromSALU = fromSALU
+		}
 		s.raise(&s.SCCBusyUntil, latency)
 	}
 
@@ -113,7 +125,9 @@ func (s *Scoreboard) raise(counter *int, latency int) {
 	s.MaxBusy = max(s.MaxBusy, latency)
 }
 
-func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int, fromVALU bool) {
+func (s *Scoreboard) markOperandBusy(
+	op *insts.Operand, latency int, fromVALU, fromSALU bool,
+) {
 	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
 		return
 	}
@@ -145,6 +159,9 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int, fromVALU bo
 	if reg.IsSReg() {
 		base := reg.RegIndex()
 		for i := 0; i < regCount && base+i < 102; i++ {
+			if latency >= s.SGPRBusyUntil[base+i] {
+				s.SGPRFromSALU[base+i] = fromSALU
+			}
 			s.raise(&s.SGPRBusyUntil[base+i], latency)
 		}
 		return
@@ -152,6 +169,9 @@ func (s *Scoreboard) markOperandBusy(op *insts.Operand, latency int, fromVALU bo
 
 	switch reg.RegType {
 	case insts.SCC:
+		if latency >= s.SCCBusyUntil {
+			s.SCCFromSALU = fromSALU
+		}
 		s.raise(&s.SCCBusyUntil, latency)
 	case insts.VCC, insts.VCCLO, insts.VCCHI:
 		s.raise(&s.VCCBusyUntil, latency)
@@ -489,12 +509,115 @@ func writesSCC(inst *insts.Inst) bool {
 // isScalarALU reports whether the instruction runs on the scalar ALU, which
 // covers every instruction that writes SCC. Scalar memory instructions do not.
 func isScalarALU(inst *insts.Inst) bool {
+	if inst == nil || inst.Format == nil {
+		return false
+	}
 	switch inst.FormatType {
 	case insts.SOP1, insts.SOP2, insts.SOPK, insts.SOPC:
 		return true
 	default:
 		return false
 	}
+}
+
+// isSALUFIFOInst reports whether an instruction enters the RDNA 3.5 per-SIMD
+// post-issue SALU FIFO. s_getreg_b32 drains prior work instead of queuing.
+func isSALUFIFOInst(inst *insts.Inst) bool {
+	return isScalarALU(inst) && inst.InstName != "s_getreg_b32"
+}
+
+// hazardOnlyFromSALU reports whether the scalar ALU instruction's scoreboard
+// hazard is restricted to in-flight SALU SGPR/SCC writebacks that can forward
+// inside the per-SIMD SALU FIFO.
+//
+//nolint:gocognit,gocyclo
+func (s *Scoreboard) hazardOnlyFromSALU(inst *insts.Inst) bool {
+	if !isSALUFIFOInst(inst) {
+		return false
+	}
+	if instReadsVCC(inst) && s.VCCBusyUntil > 0 {
+		return false
+	}
+	if instReadsEXEC(inst) && s.EXECBusyUntil > 0 {
+		return false
+	}
+	foundSALU := false
+	if instReadsSCC(inst) && s.SCCBusyUntil > 0 {
+		if !s.SCCFromSALU {
+			return false
+		}
+		foundSALU = true
+	}
+	for _, op := range []*insts.Operand{inst.Src0, inst.Src1, inst.Src2} {
+		if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+			continue
+		}
+		reg := op.Register
+		cnt := max(op.RegCount, 1)
+		if reg.IsSReg() {
+			base := reg.RegIndex()
+			for i := 0; i < cnt && base+i < len(s.SGPRBusyUntil); i++ {
+				if s.SGPRBusyUntil[base+i] > 0 {
+					if !s.SGPRFromSALU[base+i] {
+						return false
+					}
+					foundSALU = true
+				}
+			}
+			continue
+		}
+		if reg.IsVReg() {
+			return false
+		}
+		switch reg.RegType {
+		case insts.SCC:
+			if s.SCCBusyUntil > 0 {
+				if !s.SCCFromSALU {
+					return false
+				}
+				foundSALU = true
+			}
+		case insts.VCC, insts.VCCLO, insts.VCCHI:
+			if s.VCCBusyUntil > 0 {
+				return false
+			}
+		case insts.EXEC, insts.EXECLO, insts.EXECHI:
+			if s.EXECBusyUntil > 0 {
+				return false
+			}
+		}
+	}
+	return foundSALU
+}
+
+// maxSALUSourceBusy returns the maximum remaining cycles before any scalar
+// source operand (SGPR or SCC) of inst becomes ready.
+func (s *Scoreboard) maxSALUSourceBusy(inst *insts.Inst) int {
+	if inst == nil {
+		return 0
+	}
+	maxWait := 0
+	if instReadsSCC(inst) && s.SCCBusyUntil > maxWait {
+		maxWait = s.SCCBusyUntil
+	}
+	for _, op := range []*insts.Operand{inst.Src0, inst.Src1, inst.Src2} {
+		if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+			continue
+		}
+		reg := op.Register
+		cnt := max(op.RegCount, 1)
+		if reg.IsSReg() {
+			base := reg.RegIndex()
+			for i := 0; i < cnt && base+i < len(s.SGPRBusyUntil); i++ {
+				if s.SGPRBusyUntil[base+i] > maxWait {
+					maxWait = s.SGPRBusyUntil[base+i]
+				}
+			}
+		} else if reg.RegType == insts.SCC && s.SCCBusyUntil > maxWait {
+			maxWait = s.SCCBusyUntil
+		}
+	}
+	return maxWait
 }
 
 // scoreboardLatency returns the number of cycles an instruction keeps its
@@ -544,6 +667,9 @@ func rdna35ScoreboardLatency(inst *insts.Inst) int {
 
 	switch inst.ExeUnit {
 	case insts.ExeUnitVALU:
+		if isQuarterRateVALU(inst) {
+			return valuDelayLatency + 3
+		}
 		return valuDelayLatency
 	case insts.ExeUnitScalar:
 		return saluResultLatency
@@ -552,6 +678,30 @@ func rdna35ScoreboardLatency(inst *insts.Inst) int {
 	default:
 		return 0
 	}
+}
+
+// isQuarterRateVALU reports whether inst executes on the RDNA 3.5 quarter-rate
+// (4-pass, 8-lane) VALU/trans pipe: 32-bit integer multiplies, 64-bit FP
+// mul/fma, and transcendentals. ATT traces (att-lu) confirm dur=4 and 8-cycle
+// result latency on v_mul_lo_u32 and v_mad_u64_u32 (matching LLVM SISchedule).
+func isQuarterRateVALU(inst *insts.Inst) bool {
+	if inst == nil {
+		return false
+	}
+	switch inst.InstName {
+	case "v_mul_lo_u32", "v_mul_hi_u32", "v_mul_hi_i32",
+		"v_mad_u64_u32", "v_mad_i64_i32",
+		"v_mul_f64", "v_fma_f64":
+		return true
+	}
+	for _, prefix := range []string{
+		"v_exp_", "v_log_", "v_rcp_", "v_rsq_", "v_sqrt_", "v_sin_", "v_cos_",
+	} {
+		if strings.HasPrefix(inst.InstName, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func instReadsSCC(inst *insts.Inst) bool {

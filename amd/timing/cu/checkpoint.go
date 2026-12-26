@@ -106,7 +106,6 @@ func (cu *ComputeUnit) allocateWave(group *WorkGroup, index int, value WaveState
 			panic("cu: wave slot generation exhausted")
 		}
 		value.Generation, value.Group, value.Index = generation, group.slot, index
-		value.Execution.WaveAge = uint8(slot & 0x0f)
 		*old = value
 		handle := makeWaveHandle(slot, generation)
 		group.state().Waves = append(group.state().Waves, handle)

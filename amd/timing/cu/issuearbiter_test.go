@@ -55,14 +55,14 @@ var _ = Describe("IssueArbiter", func() {
 		Expect(len(issueCandidate)).To(Equal(6))
 		Expect(issueCandidate).NotTo(ContainElement(Equal(wfs[0])))
 		Expect(issueCandidate).To(ContainElement(Equal(wfs[1])))
-		Expect(issueCandidate).NotTo(ContainElement(Equal(wfs[2])))
-		Expect(issueCandidate).To(ContainElement(Equal(wfs[9])))
+		Expect(issueCandidate).To(ContainElement(Equal(wfs[2])))
 		Expect(issueCandidate).NotTo(ContainElement(Equal(wfs[3])))
 		Expect(issueCandidate).To(ContainElement(Equal(wfs[4])))
 		Expect(issueCandidate).To(ContainElement(Equal(wfs[5])))
 		Expect(issueCandidate).NotTo(ContainElement(Equal(wfs[6])))
 		Expect(issueCandidate).To(ContainElement(Equal(wfs[7])))
 		Expect(issueCandidate).To(ContainElement(Equal(wfs[8])))
+		Expect(issueCandidate).NotTo(ContainElement(Equal(wfs[9])))
 	})
 
 	Context("with rotation", func() {

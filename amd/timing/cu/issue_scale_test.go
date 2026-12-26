@@ -255,30 +255,250 @@ func TestRDNA35VALUFIFOCapacityAndDrain(t *testing.T) {
 	}
 }
 
-func TestRDNA35WaveAgeAdvancesOnTwoCycleClock(t *testing.T) {
+func setupFourWaveRDNA35Pool(t *testing.T) (*fakeEngine, *IssueArbiter, *WavefrontPool, []*Wavefront) {
+	t.Helper()
 	engine := newFakeEngine()
 	cu := newTestComputeUnit("CU", engine)
 	cu.comp.Spec.ArchitectureType = arch.RDNA35
-	arbiter := NewIssueArbiter(cu)
+	cu.SIMDUnit = []SubComponent{NewSIMDUnit(cu, "SIMD0", nil)}
+	cu.comp.State.SIMDs = make([]SIMDState, 1)
+	pool := NewWavefrontPool(cu, 0, 10)
+
+	waves := make([]*Wavefront, 4)
+	for i := range waves {
+		wf := newTestWave()
+		registerTestWave(cu, wf)
+		wf.execution().SIMDID = 0
+		wf.execution().State = wavefront.WfReady
+		valu := insts.NewInst()
+		valu.ExeUnit = insts.ExeUnitVALU
+		valu.FormatType = insts.VOP1
+		valu.InstName = "v_add_nc_u32_e32"
+		valu.ByteSize = 4
+		wf.setTestNextInst(testInst(testIDs.NewID(), valu))
+		testAddWave(pool, wf)
+		waves[i] = wf
+	}
+	return engine, NewIssueArbiter(cu), pool, waves
+}
+
+func TestRDNA35FourCycleQuantumLFSRArbiterFairness(t *testing.T) {
+	engine, arbiter, pool, waves := setupFourWaveRDNA35Pool(t)
+
+	// Within the 4-cycle quantum, the selected wave retains the unit.
+	engine.now = timing.VTimeInPicoSec(1000)
+	first := arbiter.Arbitrate([]*WavefrontPool{pool})
+	if len(first) != 1 {
+		t.Fatalf("initial pick count = %d, want 1", len(first))
+	}
+	for cyc := uint64(2); cyc <= 4; cyc++ {
+		engine.now = timing.VTimeInPicoSec(cyc * 1000)
+		got := arbiter.Arbitrate([]*WavefrontPool{pool})
+		if len(got) != 1 || got[0].UID != first[0].UID {
+			t.Fatalf("cycle %d mid-quantum pick = %v, want %v", cyc, got, first[0])
+		}
+	}
+
+	// Over many 4-cycle quanta, all 4 equal-priority waves receive balanced
+	// shares (no static slot starvation across 4-wave SIMDs).
+	counts := make(map[uint64]int, 4)
+	for q := uint64(1); q <= 400; q++ {
+		engine.now = timing.VTimeInPicoSec((1 + q*4) * 1000)
+		got := arbiter.Arbitrate([]*WavefrontPool{pool})
+		if len(got) != 1 {
+			t.Fatalf("quantum %d pick count = %d, want 1", q, len(got))
+		}
+		counts[got[0].UID]++
+	}
+	for i, wf := range waves {
+		if counts[wf.UID] < 60 || counts[wf.UID] > 140 {
+			t.Fatalf("wave %d won %d/400 quanta, expected balanced share (~100)", i, counts[wf.UID])
+		}
+	}
+
+	// Higher UserPriority strictly preempts equal-WaveAge peers immediately.
+	waves[3].execution().UserPriority = 2
+	engine.now = timing.VTimeInPicoSec((1 + 400*4 + 1) * 1000)
+	got := arbiter.Arbitrate([]*WavefrontPool{pool})
+	if len(got) != 1 || got[0].UID != waves[3].UID {
+		t.Fatalf("high-priority pick = %v, want wave 3", got)
+	}
+}
+
+func TestRDNA35SALUFIFODepthAndCrossWaveOverlap(t *testing.T) {
+	cu := newTestComputeUnit("CU", newFakeEngine())
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	su := NewScalarUnit(cu, nil)
+	w0 := newTestWave()
+	w1 := newTestWave()
+	registerTestWave(cu, w0)
+	registerTestWave(cu, w1)
+
+	// Dependent s_add_u32 chain: 8 instructions issue at 1/cycle (cycles 0..7)
+	// while 4 execute at 2 cyc/op (0, 2, 4, 6), leaving 4 queued entries
+	// (8, 10, 12, 14) so cycle 8 stalls until cycle 9 (matches salu_dep_ff ATT).
+	var ready uint64
+	for cyc := uint64(0); cyc < 8; cyc++ {
+		opReady := ready
+		if opReady < cyc {
+			opReady = cyc
+		}
+		exec, nextReady, ok := su.chargeSALU(w0, cyc, opReady, saluResultLatency)
+		if !ok {
+			t.Fatalf("dependent SALU %d rejected prematurely", cyc)
+		}
+		if exec != cyc*2 {
+			t.Fatalf("dependent SALU %d exec=%d, want %d", cyc, exec, cyc*2)
+		}
+		ready = nextReady
+	}
+	if su.canAcceptSALU(8) {
+		t.Fatal("4-entry SALU FIFO accepted a 5th queued entry at cycle 8")
+	}
+	if free := su.nextSALUFIFOFreeCycle(8); free != 9 {
+		t.Fatalf("next free cycle = %d, want 9", free)
+	}
+
+	// At cycle 9, w0's cycle-8 op retires; an independent peer wave w1 enters
+	// and executes 1 cycle after w0's last op (exec=15, eliminating the RAW
+	// bubble at the cross-wave boundary).
+	execW1, _, ok := su.chargeSALU(w1, 9, 9, saluResultLatency)
+	if !ok || execW1 != 15 {
+		t.Fatalf("peer wave w1 exec=(%d,%v), want (15,true)", execW1, ok)
+	}
+}
+
+func TestRDNA35HasPeerSMEMInFlight(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	p0 := NewWavefrontPool(cu, 0, 10)
+	p1 := NewWavefrontPool(cu, 1, 10)
+	cu.WfPools = []*WavefrontPool{p0, p1}
+
+	w0 := newTestWave()
+	w1 := newTestWave()
+	w2 := newTestWave()
+	registerTestWave(cu, w0)
+	registerTestWave(cu, w1)
+	registerTestWave(cu, w2)
+	w0.execution().SIMDID = 0
+	w1.execution().SIMDID = 0
+	w2.execution().SIMDID = 1
+	testAddWave(p0, w0)
+	testAddWave(p0, w1)
+	testAddWave(p1, w2)
+
+	// Idle/VALU peer on same SIMD and active SMEM peer on another SIMD must
+	// not trigger per-SIMD SMEM contention.
+	w2.execution().OutstandingScalarMemAccess = 1
+	if cu.hasPeerSMEMInFlight(w0) {
+		t.Fatal("different-SIMD SMEM peer should not trigger contention")
+	}
+
+	// Active SMEM peer on the same SIMD triggers per-SIMD SMEM contention.
+	w1.execution().OutstandingScalarMemAccess = 1
+	if !cu.hasPeerSMEMInFlight(w0) {
+		t.Fatal("same-SIMD SMEM peer with in-flight load was not detected")
+	}
+}
+
+func TestRDNA35VALUFIFOBehindWMMANoDoubleGate(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	simd := NewSIMDUnit(cu, "SIMD0", nil)
+	cu.SIMDUnit = []SubComponent{simd}
+	cu.comp.State.SIMDs = make([]SIMDState, 1)
+
 	wf := newTestWave()
 	registerTestWave(cu, wf)
-	wf.execution().WaveAge = 3
-	wf.execution().WaveAgeTick = 0
+	wf.execution().SIMDID = 0
 
-	engine.now = timing.VTimeInPicoSec(1000)
-	arbiter.advanceWaveAge(wf)
-	if wf.execution().WaveAge != 3 {
-		t.Fatalf("age advanced on first timestamp: %d", wf.execution().WaveAge)
+	if _, ok := simd.reserveWMMA(0, false); !ok {
+		t.Fatal("failed to reserve WMMA")
 	}
-	engine.now = timing.VTimeInPicoSec(2000)
-	arbiter.advanceWaveAge(wf)
-	if wf.execution().WaveAge != 3 {
-		t.Fatalf("age advanced before two cycles: %d", wf.execution().WaveAge)
+	vopd := insts.NewInst()
+	vopd.ExeUnit = insts.ExeUnitVALU
+	vopd.FormatType = insts.VOPD
+	vopd.InstName = "v_dual_fmaak_f32"
+	// With 1 WMMA occupying 1 of 8 shared credits, 7 subsequent VOPDs must be
+	// admitted without being prematurely blocked at valuFIFODepth (5).
+	for i := uint64(1); i <= 7; i++ {
+		if _, _, ok := simd.chargeVALUInstruction(wf, vopd, i); !ok {
+			t.Fatalf("VOPD %d behind active WMMA was blocked early (credits=%d)",
+				i, len(simd.state().VALUCreditFree))
+		}
 	}
-	engine.now = timing.VTimeInPicoSec(3000)
-	arbiter.advanceWaveAge(wf)
-	if wf.execution().WaveAge != 4 {
-		t.Fatalf("age = %d, want 4 after two-cycle step", wf.execution().WaveAge)
+	if simd.canAcceptVALU(8) {
+		t.Fatal("9th instruction exceeded 8-credit shared WMMA/VALU queue")
+	}
+}
+
+func TestRDNA35QuarterRateVALUExecution(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	simd := NewSIMDUnit(cu, "SIMD0", nil)
+	cu.SIMDUnit = []SubComponent{simd}
+	cu.comp.State.SIMDs = make([]SIMDState, 1)
+
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	wf.execution().SIMDID = 0
+
+	mul := insts.NewInst()
+	mul.ExeUnit = insts.ExeUnitVALU
+	mul.Format = insts.FormatTable[insts.VOP3a]
+	mul.InstName = "v_mul_lo_u32"
+
+	add := insts.NewInst()
+	add.ExeUnit = insts.ExeUnitVALU
+	add.Format = insts.FormatTable[insts.VOP2]
+	add.InstName = "v_add_nc_u32"
+
+	ready1, delay1, ok := simd.chargeVALUInstruction(wf, mul, 10)
+	if !ok || ready1 != 18 || delay1 != 18 {
+		t.Fatalf("first quarter-rate mul: ready=%d delay=%d ok=%v, want 18/18/true",
+			ready1, delay1, ok)
+	}
+	// Next instruction issued at cycle 11 waits for the 4-pass pipe (cycles 10..13)
+	// and starts at cycle 14, completing at 14 + 5 = 19.
+	ready2, _, ok := simd.chargeVALUInstruction(wf, add, 11)
+	if !ok || ready2 != 19 {
+		t.Fatalf("VALU after quarter-rate mul: ready=%d ok=%v, want 19/true",
+			ready2, ok)
+	}
+}
+
+func TestRDNA35TakenBranchFrontBufferMissDelaysL1IFetch(t *testing.T) {
+	engine := newFakeEngine()
+	engine.now = timing.VTimeInPicoSec(10000)
+	cu := newTestComputeUnit("CU", engine)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.InstBlockByteSize = 64
+	bu := NewBranchUnit(cu, nil)
+
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	wf.execution().SIMDID = 0
+	wf.execution().State = wavefront.WfRunning
+	br := insts.NewInst()
+	br.ExeUnit = insts.ExeUnitBranch
+	br.FormatType = insts.SOPP
+	br.InstName = "s_cbranch_scc1"
+	br.ByteSize = 4
+	wf.setTestInst(testInst(testIDs.NewID(), br))
+	wf.SetPC(0x4000)
+	bu.state().BranchTaken = true
+	bu.completeBranch(wf)
+
+	wantBlockDelay := cu.comp.Spec.Freq.NCyclesLater(frontBufferHitCycles, engine.now)
+	if wf.execution().BlockFetchNotBefore != wantBlockDelay {
+		t.Fatalf("BlockFetchNotBefore = %v, want %v on front-buffer miss",
+			wf.execution().BlockFetchNotBefore, wantBlockDelay)
+	}
+	wantFetchWait := cu.comp.Spec.Freq.NCyclesLater(rdna35BranchRedirectCycles-1, engine.now)
+	if wf.execution().FetchWaitNotBefore != wantFetchWait {
+		t.Fatalf("FetchWaitNotBefore = %v, want %v",
+			wf.execution().FetchWaitNotBefore, wantFetchWait)
 	}
 }
 

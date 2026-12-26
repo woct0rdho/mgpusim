@@ -42,6 +42,74 @@ func NewScalarUnit(
 	return u
 }
 
+// saluFIFODepth is the RDNA 3.5 per-SIMD post-issue SALU FIFO depth observed
+// directly in gfx1151 salu_dep ATT traces (8 dependent s_add_u32 issues at
+// 1/cycle while 4 execute at 2 cyc/op, leaving 4 queued entries before full).
+const saluFIFODepth = 4
+
+func (u *ScalarUnit) pruneSALUFIFO(now uint64) {
+	fifo := u.state().SALUFIFO
+	if len(fifo) == 0 {
+		return
+	}
+	kept := fifo[:0]
+	for _, entry := range fifo {
+		if entry.ExecCycle >= now {
+			kept = append(kept, entry)
+		}
+	}
+	u.state().SALUFIFO = kept
+}
+
+func (u *ScalarUnit) canAcceptSALU(now uint64) bool {
+	u.pruneSALUFIFO(now)
+	return len(u.state().SALUFIFO) < saluFIFODepth
+}
+
+func (u *ScalarUnit) nextSALUFIFOFreeCycle(now uint64) uint64 {
+	u.pruneSALUFIFO(now)
+	if len(u.state().SALUFIFO) < saluFIFODepth {
+		return now
+	}
+	return u.state().SALUFIFO[0].ExecCycle + 1
+}
+
+func (u *ScalarUnit) waveSALUFIFOReady(wf waveHandle, now uint64) uint64 {
+	u.pruneSALUFIFO(now)
+	ready := now
+	for _, entry := range u.state().SALUFIFO {
+		if entry.WF == wf && entry.ReadyCycle > ready {
+			ready = entry.ReadyCycle
+		}
+	}
+	return ready
+}
+
+// chargeSALU admits one RDNA 3.5 scalar ALU instruction into the per-SIMD
+// in-order 4-entry SALU FIFO. Independent or cross-wave ops execute back-to-back
+// at 1 op/cycle; same-wave RAW-dependent ops wait until opReady in the pipe.
+func (u *ScalarUnit) chargeSALU(
+	wf *Wavefront, now, opReady, lat uint64,
+) (execCycle, readyCycle uint64, ok bool) {
+	if !u.canAcceptSALU(now) {
+		return 0, 0, false
+	}
+	exec := now
+	if opReady > exec {
+		exec = opReady
+	}
+	if fifo := u.state().SALUFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
+		exec = fifo[len(fifo)-1].ExecCycle + 1
+	}
+	ready := exec + lat
+	u.state().SALUFIFO = append(u.state().SALUFIFO, SALUFIFOEntry{
+		WF:         wf.handle,
+		ExecCycle:  exec,
+		ReadyCycle: ready,
+	})
+	return exec, ready, true
+}
+
 // CanAcceptWave checks if the buffer of the read stage is occupied or not
 func (u *ScalarUnit) CanAcceptWave() bool {
 	return u.state().Stages.Read == 0
@@ -267,10 +335,10 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 
 		readyAt := u.cu.CurrentTime()
 		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
-			u.cu.simdHasPeerWave(u.cu.wave(u.state().Stages.Exec)) {
-			// The two active waves on a SIMD share the scalar-memory issue
-			// path; ATT shows the lgkmcnt wait growing by two cycles per
-			// transaction when a peer wave is resident.
+			u.cu.hasPeerSMEMInFlight(u.cu.wave(u.state().Stages.Exec)) {
+			// Concurrent scalar-memory transactions from two waves sharing a
+			// SIMD contend on the per-SIMD SMEM path (ATT and 0x11/0x7f/0xff
+			// hardware sweeps measure +2 cycles per overlapping L0S load).
 			readyAt = u.cu.comp.Spec.Freq.NCyclesLater(3, readyAt)
 		}
 		u.state().Reads = append(u.state().Reads, req)

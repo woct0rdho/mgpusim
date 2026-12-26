@@ -132,6 +132,15 @@ type StageState struct {
 	Idle              bool
 	BranchTaken       bool
 }
+// SALUFIFOEntry is one scalar ALU instruction in the per-SIMD post-issue
+// execution FIFO. ExecCycle is the in-order pipe execution cycle; ReadyCycle
+// is when its scalar result is ready for same-wave forwarding.
+type SALUFIFOEntry struct {
+	WF         waveHandle
+	ExecCycle  uint64
+	ReadyCycle uint64
+}
+
 type ScalarUnitState struct {
 	Stages StageState
 	Reads  []messaging.Msg
@@ -140,10 +149,17 @@ type ScalarUnitState struct {
 	ReadReadyAt []timing.VTimeInPicoSec
 	// Tasks holds scalar address/read-request issue subtasks until admission.
 	Tasks map[uint64]uint64
+	// SALUFIFO holds RDNA 3.5 scalar ALU instructions buffered between issue
+	// and in-order execution (capacity saluFIFODepth).
+	SALUFIFO []SALUFIFOEntry
 }
 type SchedulerState struct {
 	Internal, Barrier    []waveHandle
 	NoProgress, LastSIMD int
+	// RDNA 3.5 equal-priority 4-cycle arbitration state per SIMD and unit.
+	UnitOwner        [][7]waveHandle
+	UnitQuantumUntil [][7]uint64
+	ArbitrationLFSR  []uint32
 }
 type VectorUnitState struct {
 	Instructions, Transactions uint64
@@ -234,7 +250,11 @@ func (s *State) Initialize(c *Comp) {
 		Groups:                    make([]WorkGroupState, numWfPools*c.Spec.WfPoolSize),
 		Waves:                     make([]WaveState, numWfPools*c.Spec.WfPoolSize),
 		BranchUnits:               make([]StageState, max(1, c.Spec.SIMDCount)),
-		Scheduler:                 SchedulerState{},
+		Scheduler: SchedulerState{
+			UnitOwner:        make([][7]waveHandle, max(1, c.Spec.SIMDCount)),
+			UnitQuantumUntil: make([][7]uint64, max(1, c.Spec.SIMDCount)),
+			ArbitrationLFSR:  make([]uint32, max(1, c.Spec.SIMDCount)),
+		},
 		Instructions:              make(map[uint64]InstructionState),
 		WFTimes:                   make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
 		SRegisters: make([]byte, c.Spec.SGPRCount*4), VRegisters: make([][]byte, c.Spec.SIMDCount),
@@ -242,6 +262,9 @@ func (s *State) Initialize(c *Comp) {
 	}
 	for i := range s.VRegisters {
 		s.VRegisters[i] = make([]byte, c.Spec.VGPRCounts[i]*4)
+	}
+	for i := range s.Scheduler.ArbitrationLFSR {
+		s.Scheduler.ArbitrationLFSR[i] = rdna35ArbLFSRResetSeed
 	}
 	for i := range s.Decoders {
 		s.Decoders[i].Tasks = make(map[uint64]uint64)

@@ -130,6 +130,16 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 			return true
 		}
 	}
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		for i := range s.cu.ScalarUnits {
+			if scalar, ok := s.cu.ScalarUnits[i].(*ScalarUnit); ok {
+				scalar.pruneSALUFIFO(cycle)
+				if len(scalar.state().SALUFIFO) > 0 {
+					return true
+				}
+			}
+		}
+	}
 
 	return false
 }
@@ -410,7 +420,7 @@ func (s *SchedulerImpl) DoIssue() bool {
 		}
 
 		now := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
-		sbReadyCycle, delayReadyCycle, ok := s.reserveReadyCycle(wf, inst, now)
+		execCycle, sbReadyCycle, delayReadyCycle, ok := s.reserveReadyCycle(wf, inst, now)
 		if !ok {
 			continue
 		}
@@ -437,11 +447,11 @@ func (s *SchedulerImpl) DoIssue() bool {
 			}
 			if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 				inst.ExeUnit == insts.ExeUnitScalar {
-				wf.scoreboard().MarkSGPRVALUHazard(inst, 8)
+				wf.scoreboard().MarkSGPRVALUHazard(inst, int(execCycle-now)+8)
 			}
 		}
 
-		s.recordIssueBookkeeping(wf, inst)
+		s.recordIssueBookkeeping(wf, inst, execCycle, now)
 
 		s.cu.noteIssue(wf, inst)
 		unit.AcceptWave(wf)
@@ -452,12 +462,14 @@ func (s *SchedulerImpl) DoIssue() bool {
 	return madeProgress
 }
 
-func (s *SchedulerImpl) recordIssueBookkeeping(wf *Wavefront, inst *insts.Inst) {
+func (s *SchedulerImpl) recordIssueBookkeeping(
+	wf *Wavefront, inst *insts.Inst, execCycle, now uint64,
+) {
 	if s.sccToBranchCycles > 0 &&
 		(writesSCC(inst) || (s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 			isScalarALU(inst))) {
 		wf.execution().SCCBranchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
-			s.sccToBranchCycles, s.cu.CurrentTime())
+			int(execCycle-now)+s.sccToBranchCycles, s.cu.CurrentTime())
 	}
 	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 		inst.InstName == "s_getreg_b32" {
@@ -480,7 +492,8 @@ func (s *SchedulerImpl) recordIssueBookkeeping(wf *Wavefront, inst *insts.Inst) 
 // spacing, while s_delay_alu observes their actual post-FIFO retirement cycle.
 func (s *SchedulerImpl) reserveReadyCycle(
 	wf *Wavefront, inst *insts.Inst, now uint64,
-) (sbReady uint64, delayReady uint64, ok bool) {
+) (execCycle uint64, sbReady uint64, delayReady uint64, ok bool) {
+	execCycle = now
 	sbReady = now + s.resultLatency(inst)
 	delayReady = sbReady
 	if !isWMMAInst(inst) {
@@ -489,20 +502,33 @@ func (s *SchedulerImpl) reserveReadyCycle(
 			simd := s.cu.simdUnit(wf.execution().SIMDID)
 			ready, delay, ok := simd.chargeVALUInstruction(wf, inst, now)
 			if !ok {
-				return 0, 0, false
+				return 0, 0, 0, false
 			}
 			sbReady, delayReady = ready, delay
+		} else if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			isSALUFIFOInst(inst) {
+			if scalar := s.cu.scalarUnit(wf.execution().SIMDID); scalar != nil {
+				opReady := now
+				if s.scoreboardEnabled && wf.scoreboard() != nil {
+					opReady += uint64(wf.scoreboard().maxSALUSourceBusy(inst))
+				}
+				exec, ready, ok := scalar.chargeSALU(
+					wf, now, opReady, s.resultLatency(inst))
+				if !ok {
+					return 0, 0, 0, false
+				}
+				execCycle, sbReady, delayReady = exec, ready, ready
+			}
 		}
-		return sbReady, delayReady, true
+		return execCycle, sbReady, delayReady, true
 	}
 
 	cReuse := wmmaCReuse(wf.execution(), inst)
-	wf.execution().HasWMMA = true
 	distinctOperands := !cReuse && wmmaHasDistinctMatrixOperands(inst)
 	simd := s.cu.simdUnit(wf.execution().SIMDID)
 	completion, ok := simd.reserveWMMA(now, distinctOperands)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 
 	sbReady = completion
@@ -510,7 +536,7 @@ func (s *SchedulerImpl) reserveReadyCycle(
 		sbReady = now + wmmaResultLatency
 	}
 
-	return sbReady, sbReady, true
+	return execCycle, sbReady, sbReady, true
 }
 
 func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {

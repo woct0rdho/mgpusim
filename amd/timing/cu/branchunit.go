@@ -142,9 +142,17 @@ func (u *BranchUnit) completeBranch(wave *Wavefront) {
 		u.setReadyAtNextPC(wave)
 		u.cu.redirectFetch(wave)
 		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
-			wave.execution().FetchWaitNotBefore = 0
 			wave.execution().BranchRedirectNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
 				rdna35BranchRedirectCycles, u.cu.CurrentTime())
+			wave.execution().FetchWaitNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
+				rdna35BranchRedirectCycles-1, u.cu.CurrentTime())
+			if !u.cu.frontBufferHasAddr(wave, wave.PC()) {
+				// Serial L0 front-buffer tag lookup precedes the L1I fetch
+				// after a taken-branch redirect miss.
+				wave.execution().BlockFetchNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
+					frontBufferHitCycles, u.cu.CurrentTime())
+				u.cu.comp.TickAt(wave.execution().BlockFetchNotBefore)
+			}
 			u.cu.comp.TickAt(wave.execution().BranchRedirectNotBefore)
 		}
 		u.delayIndirectTarget(wave)
@@ -195,6 +203,7 @@ func (u *BranchUnit) keepBufferedBranchTarget(wave *Wavefront) bool {
 		rdna35BranchRedirectCycles, u.cu.CurrentTime())
 	wave.execution().FetchWaitNotBefore = u.cu.comp.Spec.Freq.NCyclesLater(
 		rdna35BranchRedirectCycles-1, u.cu.CurrentTime())
+	u.cu.comp.TickAt(wave.execution().BranchRedirectNotBefore)
 	u.cu.removeStaleInstBuffer(wave)
 
 	return true
