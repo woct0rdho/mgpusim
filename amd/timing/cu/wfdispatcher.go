@@ -56,11 +56,11 @@ func (d *WfDispatcherImpl) setWfInfo(
 	if d.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
 		waveIndex := wf.raw().FirstWiFlatID / wf.raw().LaneCount()
 		simdCount := d.cu.comp.Spec.SIMDCount
-		if simdCount <= 0 {
-			simdCount = 1
-		}
+		cuMode := co != nil && co.HasMeta && co.Meta.CUWorkgroupMode
+		_, waveSlot := arch.WaveSIMDAndSlotForIndex(
+			arch.RDNA35, waveIndex, simdCount, cuMode)
 		placement := arch.WavePlacement{
-			WaveID:         uint32(waveIndex / simdCount),
+			WaveID:         uint32(waveSlot),
 			SIMDID:         uint32(location.SIMDID),
 			WGPID:          uint32(d.cu.comp.Spec.HardwareWGPID),
 			ShaderArrayID:  uint32(d.cu.comp.Spec.HardwareShaderArrayID),

@@ -92,8 +92,11 @@ func (s *SchedulerImpl) Run() bool {
 // make the scheduler runnable later. The no-progress cutoff must not stop the
 // clock while such work is outstanding, or the event that would wake the
 // scheduler never arrives.
+//
+//nolint:gocyclo // Each pending hold is checked directly against the clock.
 func (s *SchedulerImpl) hasPendingWork() bool {
 	now := s.cu.CurrentTime()
+	cycle := s.cu.comp.Spec.Freq.Cycle(now)
 
 	for _, pool := range s.cu.WfPools {
 		for _, handle := range pool.ids() {
@@ -112,13 +115,18 @@ func (s *SchedulerImpl) hasPendingWork() bool {
 				state.DepCtrVaSsrcReady > now ||
 				(s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 					state.SCCBranchNotBefore > now) ||
-				state.BranchRedirectNotBefore > now {
+				state.BranchRedirectNotBefore > now ||
+				wf.state().BarrierEnterCycle > cycle ||
+				wf.state().BarrierReleaseCycle > cycle ||
+				wf.state().BarrierWakeNotBefore > cycle ||
+				wf.state().WMMAWritebackNotBefore > cycle ||
+				wf.state().LDSVALUNotBefore > cycle ||
+				state.State == wavefront.WfAtBarrier {
 				return true
 			}
 		}
 	}
 
-	cycle := s.cu.comp.Spec.Freq.Cycle(now)
 	for i := range s.cu.SIMDUnit {
 		simd := s.cu.simdUnit(i)
 		simd.pruneWMMACompletions(cycle)
@@ -176,6 +184,13 @@ func (s *SchedulerImpl) hasIssuableInst(wfPool *WavefrontPool) bool {
 
 		if s.cu.issueDelayed(wf, inst) {
 			continue
+		}
+		if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			inst.ExeUnit == insts.ExeUnitLDS {
+			now := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+			if s.cu.ldsIssueReadyCycleForWave(wf, now) > now {
+				continue
+			}
 		}
 
 		if inst.ExeUnit == insts.ExeUnitSpecial ||
@@ -490,6 +505,23 @@ func (s *SchedulerImpl) recordIssueBookkeeping(
 // retirement cycle for an issuing instruction. Ordinary VALU instructions
 // buffered in order behind WMMAs forward in-pipe after their normal scoreboard
 // spacing, while s_delay_alu observes their actual post-FIFO retirement cycle.
+func (cu *ComputeUnit) ldsIssueReadyCycleForWave(
+	wf *Wavefront, now uint64,
+) uint64 {
+	ready := now
+	if wf.execution().SIMDID >= 0 && wf.execution().SIMDID < len(cu.SIMDUnit) {
+		if simd := cu.simdUnit(wf.execution().SIMDID); simd != nil {
+			if r := simd.ldsIssueReadyCycle(now); r > ready {
+				ready = r
+			}
+		}
+	}
+	if wf.state().WMMAWritebackNotBefore > ready {
+		ready = wf.state().WMMAWritebackNotBefore
+	}
+	return ready
+}
+
 func (s *SchedulerImpl) reserveReadyCycle(
 	wf *Wavefront, inst *insts.Inst, now uint64,
 ) (execCycle uint64, sbReady uint64, delayReady uint64, ok bool) {
@@ -530,6 +562,9 @@ func (s *SchedulerImpl) reserveReadyCycle(
 	if !ok {
 		return 0, 0, 0, false
 	}
+	if hold := completion + wmmaWritebackHoldoffCycles; hold > wf.state().WMMAWritebackNotBefore {
+		wf.state().WMMAWritebackNotBefore = hold
+	}
 
 	sbReady = completion
 	if !cReuse && now+wmmaResultLatency > sbReady {
@@ -540,6 +575,14 @@ func (s *SchedulerImpl) reserveReadyCycle(
 }
 
 func (s *SchedulerImpl) issueToInternal(wf *Wavefront) bool {
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		if inst := wf.NextInst(); inst != nil && specialInstName(inst) == "s_barrier" {
+			nowCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+			active := uint64(max(0, s.cu.comp.Spec.RDNA35LDSBarrierActiveCycles))
+			wf.state().BarrierEnterCycle = nowCycle + active
+			wf.state().BarrierReleaseCycle = 0
+		}
+	}
 	wf.issueNext()
 	s.state().Internal = append(s.state().Internal, s.cu.useWave(wf))
 	if inst := wf.Inst(); inst != nil && specialInstName(inst) == "s_sleep" {
@@ -797,17 +840,64 @@ func (s *SchedulerImpl) evalSWakeup(wf *Wavefront) {
 	}
 }
 
-// evalSBarrier brings the wavefront to the barrier. When every wavefront of
-// its work-group that still runs is there, the barrier opens: the wavefront's
-// s_barrier completes, and the caller releases the others. Otherwise the
-// wavefront waits in the barrier buffer, with its s_barrier completed, or, if
-// the buffer is full, stays in the scheduler with its s_barrier pending.
+// evalSBarrier brings the wavefront to the barrier. On RDNA 3.5 a multi-wave
+// s_barrier spends an active pipeline stage before entering barrier wait; the
+// barrier then releases the work-group's waves a fixed release latency after
+// the last live wave arrives. Single-wave work-groups bypass the barrier.
+//
+//nolint:gocognit // Arrival, active stage, release, and bypass states are explicit.
 func (s *SchedulerImpl) evalSBarrier(
 	wf *Wavefront,
 ) (madeProgress bool, instCompleted bool, opensBarrier bool) {
-	wf.execution().State = wavefront.WfAtBarrier
+	nowCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+	isRDNA35 := s.cu.comp.Spec.ArchitectureType == arch.RDNA35
+	if isRDNA35 && s.cu.comp.Spec.SingleWaveWGBypassBarrier &&
+		s.liveWaveCountInWG(wf.group()) <= 1 {
+		wf.state().BarrierEnterCycle = 0
+		wf.state().BarrierReleaseCycle = 0
+		wf.execution().State = wavefront.WfAtBarrier
+		return true, true, true
+	}
+	if isRDNA35 && nowCycle < wf.state().BarrierEnterCycle {
+		return true, false, false
+	}
 
+	wf.execution().State = wavefront.WfAtBarrier
 	if s.areAllLiveWfInWGAtBarrier(wf.group()) {
+		rel := wf.state().BarrierReleaseCycle
+		if rel == 0 {
+			release := uint64(max(0, s.cu.comp.Spec.RDNA35LDSBarrierReleaseCycles))
+			if isRDNA35 {
+				activeSIMDs, maxWavesPerSIMD := s.barrierWaveShape(wf.group())
+				if activeSIMDs > 2 {
+					release += uint64(activeSIMDs - 2)
+				} else if activeSIMDs == 1 && release > 0 {
+					release--
+				}
+				if maxWavesPerSIMD > 1 {
+					release += uint64(2 * (maxWavesPerSIMD - 1))
+				}
+			} else {
+				release = 0
+			}
+			rel = nowCycle + release
+			for _, other := range wf.group().waves() {
+				if executionEnded(other.execution().State) {
+					continue
+				}
+				if other.execution().State == wavefront.WfAtBarrier {
+					other.state().BarrierReleaseCycle = rel
+				}
+			}
+			wf.state().BarrierReleaseCycle = rel
+			if rel > nowCycle {
+				s.cu.comp.TickAt(s.cu.comp.Spec.Freq.NCyclesLater(
+					int(rel-nowCycle), s.cu.CurrentTime()))
+			}
+		}
+		if nowCycle < rel {
+			return true, false, false
+		}
 		return true, true, true
 	}
 
@@ -817,6 +907,38 @@ func (s *SchedulerImpl) evalSBarrier(
 	}
 
 	return false, false, false
+}
+
+// liveWaveCountInWG counts wavefronts of a work-group that have not ended.
+func (s *SchedulerImpl) liveWaveCountInWG(wg *WorkGroup) int {
+	count := 0
+	for _, wf := range wg.waves() {
+		if !executionEnded(wf.execution().State) {
+			count++
+		}
+	}
+	return count
+}
+
+// barrierWaveShape returns how many SIMDs and how many live waves on the
+// busiest SIMD participate in a work-group barrier. The hardware release
+// broadcast fans out across participating SIMDs and wave slots, so both
+// counts extend the release latency.
+func (s *SchedulerImpl) barrierWaveShape(wg *WorkGroup) (int, int) {
+	perSIMD := map[int]int{}
+	for _, wf := range wg.waves() {
+		if executionEnded(wf.execution().State) {
+			continue
+		}
+		perSIMD[wf.execution().SIMDID]++
+	}
+	maxPerSIMD := 0
+	for _, n := range perSIMD {
+		if n > maxPerSIMD {
+			maxPerSIMD = n
+		}
+	}
+	return len(perSIMD), maxPerSIMD
 }
 
 // areAllLiveWfInWGAtBarrier reports whether every wavefront of the work-group
@@ -843,9 +965,27 @@ func (s *SchedulerImpl) areAllLiveWfInWGAtBarrier(wg *WorkGroup) bool {
 // whose execution has ended are left alone.
 func (s *SchedulerImpl) openBarrier(opener *Wavefront, released map[waveHandle]bool) {
 	wg := opener.group()
+	wg.state().BarrierCount++
+	nowCycle := s.cu.comp.Spec.Freq.Cycle(s.cu.CurrentTime())
+	var wake uint64
+	if s.cu.comp.Spec.ArchitectureType == arch.RDNA35 && s.liveWaveCountInWG(wg) > 1 {
+		_, maxWavesPerSIMD := s.barrierWaveShape(wg)
+		if maxWavesPerSIMD > 1 {
+			// Multi-wave release fanout across co-resident waves on one SIMD:
+			// the release broadcast and next issue references add 2W cycles
+			// before normal issue resumes.
+			wake = uint64(2 * maxWavesPerSIMD)
+		}
+	}
 	for _, wf := range wg.waves() {
+		wf.state().BarrierEnterCycle = 0
+		wf.state().BarrierReleaseCycle = 0
+		wf.state().BarrierWakeNotBefore = 0
 		if wf.execution().State != wavefront.WfAtBarrier {
 			continue
+		}
+		if wake > 0 {
+			wf.state().BarrierWakeNotBefore = nowCycle + wake
 		}
 
 		buffered := slices.Contains(s.state().Barrier, wf.handle)

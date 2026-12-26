@@ -96,8 +96,9 @@ type cuSchedulerPopulationTracker struct {
 }
 
 type cuWavefrontStateTracker struct {
-	cu      naming.Named
-	tracker *cu.WavefrontStateTracker
+	cu        naming.Named
+	component *cu.Comp
+	tracker   *cu.WavefrontStateTracker
 }
 
 type cuTimingSpecRecord struct {
@@ -241,8 +242,9 @@ func (r *reporter) injectWavefrontStateTracker(s *simulation.Simulation) {
 			computeUnit.WavefrontStateTracker = tracker
 			r.cuWavefrontStates = append(r.cuWavefrontStates,
 				&cuWavefrontStateTracker{
-					cu:      component.(naming.Named),
-					tracker: tracker,
+					cu:        component.(naming.Named),
+					component: cuComponent,
+					tracker:   tracker,
 				})
 		})
 	}
@@ -1137,6 +1139,16 @@ func (r *reporter) reportWavefrontStates() {
 				"WavefrontStatePct."+state,
 				float64(count)/float64(total),
 				"ratio")
+		}
+		if tracker.component != nil {
+			m := tracker.component.State.RDNA35LDS.Metrics
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.inst_count", float64(m.Instructions), "instructions")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.wave32_inst_count", float64(m.Wave32Instructions), "instructions")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.inst_cycles", float64(m.InstCycles), "cycles")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.active_cycles", float64(m.ActiveCycles), "cycles")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.bank_conflict", float64(m.BankConflictCycles), "cycles")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.unaligned_stall", float64(m.UnalignedStall), "cycles")
+			r.recordMetric(tracker.cu.Name(), "LDSMetrics.mem_violations", float64(m.MemViolations), "events")
 		}
 	}
 }

@@ -304,10 +304,20 @@ func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
 	return a.stage1Blocked(wf, next) || a.stage2Blocked(wf, next)
 }
 
+//nolint:gocognit // Stage-1 holdoffs are enumerated per architecture in issue order.
 func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
 	exec := wf.execution()
 	if a.cu.CurrentTime() < exec.BranchRedirectNotBefore {
 		return true
+	}
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		if nowCycle < wf.state().BarrierWakeNotBefore {
+			at := a.cu.comp.Spec.Freq.NCyclesLater(
+				int(wf.state().BarrierWakeNotBefore-nowCycle), a.cu.CurrentTime())
+			a.cu.comp.TickAt(at)
+			return true
+		}
 	}
 	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
 		next.InstName == "s_getreg_b32" {
@@ -354,7 +364,7 @@ func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
 	return a.cu.issueDelayed(wf, next)
 }
 
-//nolint:gocognit
+//nolint:gocognit,gocyclo,funlen
 func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
 	exec := wf.execution()
 	if a.scoreboardEnabled && wf.scoreboard() != nil {
@@ -378,6 +388,16 @@ func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
 		return true
 	}
 
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitLDS {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		if ready := a.cu.ldsIssueReadyCycleForWave(wf, now); ready > now {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+				int(ready-now), a.cu.CurrentTime()))
+			return true
+		}
+	}
+
 	if isWMMAInst(next) {
 		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
 		simd := a.cu.simdUnit(exec.SIMDID)
@@ -388,7 +408,12 @@ func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
 		next.ExeUnit == insts.ExeUnitVALU {
 		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
 		simd := a.cu.simdUnit(exec.SIMDID)
-		if !simd.canAcceptVALU(now) {
+		if ready := wf.state().LDSVALUNotBefore; ready > now {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+				int(ready-now), a.cu.CurrentTime()))
+			return true
+		}
+		if simd == nil || !simd.canAcceptVALU(now) {
 			return true
 		}
 	} else if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
@@ -578,7 +603,12 @@ func isOneVReg(o *insts.Operand) bool {
 // and the wake-ups for issue turns both ask it.
 func (cu *ComputeUnit) sccBranchWaits(wf *Wavefront, next *insts.Inst) bool {
 	notBefore := wf.execution().SCCBranchNotBefore
-	if !readsScalarALUResult(next) || cu.CurrentTime() >= notBefore {
+	reads := readsScalarALUResult(next)
+	if !reads && cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		// RDNA 3.5 scalar EXEC/VCC writes also feed conditional branches.
+		reads = instReadsVCC(next) || instReadsEXEC(next)
+	}
+	if !reads || cu.CurrentTime() >= notBefore {
 		return false
 	}
 

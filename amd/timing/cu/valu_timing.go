@@ -38,6 +38,22 @@ const (
 	// non-C-reuse WMMA reads three distinct 8-VGPR operands (A != B plus C).
 	wmmaDistinctOperandCycles = 1
 
+	// wmmaWritebackHoldoffCycles is the measured interval from a WMMA's
+	// matrix-pipe completion to the next LDS instruction issue on the same
+	// SIMD. A wave32 FP32x8 WMMA writes 8 VGPRs per lane (1024 B); the
+	// writeback burst plus the LDS issue-to-writeback reservation keeps LDS
+	// issue off the SIMD for 18 cycles after WMMAPipeReady.
+	wmmaWritebackHoldoffCycles = 18
+	// vopdLDSWritebackHoldoffCycles is the measured interval from a VOPD
+	// issue to the next LDS issue on the same SIMD. The dual-VALU result
+	// burst occupies the writeback path before an LDS instruction can
+	// reserve its destination burst.
+	vopdLDSWritebackHoldoffCycles = 16
+	// ldsLoadVALUIssueCycles is the VALU issue holdoff after an LDS load on
+	// the same wave. ATT shows a 7-cycle load-to-VALU spacing, i.e. six
+	// blocked cycles before the normal next-cycle issue edge.
+	ldsLoadVALUIssueCycles = 6
+
 	// vopdExecutionCycles is the issue occupancy of a dual-VALU VOPD
 	// instruction. A VOPD is one issue slot for two independent operations,
 	// not two separate VALU instructions.

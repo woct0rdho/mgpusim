@@ -163,9 +163,11 @@ func (p *cuProcessor) initPlacement(comp *Comp, wf *Wavefront) {
 	}
 
 	waveIndex := wf.FirstWiFlatID / wf.LaneCount()
-	simdID := arch.WaveSIMDForIndex(comp.Spec.Architecture, waveIndex, 4)
+	cuMode := wf.CodeObject != nil && wf.CodeObject.CUWorkgroupMode
+	simdID, slot := arch.WaveSIMDAndSlotForIndex(
+		comp.Spec.Architecture, waveIndex, 4, cuMode)
 	placement := arch.WavePlacement{
-		WaveID: uint32(waveIndex / 4),
+		WaveID: uint32(slot),
 		SIMDID: uint32(simdID),
 	}
 	block := wf.WG.IDX

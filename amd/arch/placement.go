@@ -38,3 +38,20 @@ func WaveSIMDForIndex(archType Type, waveIndex, simdCount int) int {
 
 	return waveIndex % simdCount
 }
+
+// WaveSIMDAndSlotForIndex maps a wave's index in a workgroup to its SIMD and
+// per-SIMD wave slot. On RDNA 3.5 CU mode the workgroup occupies one CU half:
+// two SIMDs (0/2 or 1/3) with four wave slots each, rather than four SIMDs
+// with two slots each.
+func WaveSIMDAndSlotForIndex(
+	archType Type, waveIndex, simdCount int, cuMode bool,
+) (simd, slot int) {
+	if archType == RDNA35 && cuMode && simdCount == 4 {
+		return [...]int{0, 2}[waveIndex%2], waveIndex / 2
+	}
+	if simdCount <= 0 {
+		return 0, 0
+	}
+	return WaveSIMDForIndex(archType, waveIndex, simdCount),
+		waveIndex / simdCount
+}

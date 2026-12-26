@@ -19,6 +19,19 @@ type InstructionState struct {
 	ExecutionPending bool
 }
 type WaveState struct {
+	BarrierEnterCycle   uint64
+	BarrierReleaseCycle uint64
+	// BarrierWakeNotBefore is the cycle after a multi-wave barrier release
+	// before the wave may resume issuing, accounting for the post-release
+	// wake/issue fanout across co-resident waves on the same SIMD.
+	BarrierWakeNotBefore uint64
+	// WMMAWritebackNotBefore is the earliest cycle at which this wave may
+	// issue an LDS instruction after its last WMMA result writeback burst.
+	WMMAWritebackNotBefore uint64
+	// LDSVALUNotBefore is the earliest cycle at which this wave may issue a
+	// VALU instruction after its own LDS load issue. ATT shows a 7-cycle
+	// ds_load_b32 -> VALU issue spacing.
+	LDSVALUNotBefore    uint64
 	AtomicPackets       []atomicPacket
 	CoherentIssue       struct{ Inst, Remaining uint64 } // active through the final ordered VMEM reply
 	SleepUntil          timing.VTimeInPicoSec            // wake time of an issued S_SLEEP
@@ -34,11 +47,12 @@ type WaveState struct {
 	Issue               IssueTimingState
 }
 type WorkGroupState struct {
-	Occupied bool
-	Raw      kernels.WorkGroupValue
-	Request  messaging.Msg
-	LDS      []byte
-	Waves    []waveHandle
+	Occupied     bool
+	BarrierCount uint32
+	Raw          kernels.WorkGroupValue
+	Request      messaging.Msg
+	LDS          []byte
+	Waves        []waveHandle
 }
 
 // FrontBufferLine is one cached 128 B L1I line in a SIMD front buffer.
@@ -132,6 +146,7 @@ type StageState struct {
 	Idle              bool
 	BranchTaken       bool
 }
+
 // SALUFIFOEntry is one scalar ALU instruction in the per-SIMD post-issue
 // execution FIFO. ExecCycle is the in-order pipe execution cycle; ReadyCycle
 // is when its scalar result is ready for same-wave forwarding.
@@ -222,6 +237,11 @@ type SIMDState struct {
 	// cycle every third WMMA, an average of 33.33 cycles, without a
 	// sub-cycle clock.
 	WMMAPipeSequence uint64
+	// VOPDLDSNotBefore is the earliest cycle at which an LDS instruction may
+	// issue after a VOPD. A dual-VALU result burst occupies the same SIMD
+	// writeback path before an LDS destination can reserve its writeback
+	// slots.
+	VOPDLDSNotBefore uint64
 
 	// VALUCreditFree holds the cycles at which in-flight SIMD vector
 	// instructions (WMMA, VOPD, and ordinary VALU) return their post-issue
@@ -255,10 +275,13 @@ func (s *State) Initialize(c *Comp) {
 			UnitQuantumUntil: make([][7]uint64, max(1, c.Spec.SIMDCount)),
 			ArbitrationLFSR:  make([]uint32, max(1, c.Spec.SIMDCount)),
 		},
-		Instructions:              make(map[uint64]InstructionState),
-		WFTimes:                   make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
+		Instructions: make(map[uint64]InstructionState),
+		WFTimes:      make(map[uint64]timing.VTimeInPicoSec), Pools: make([][]waveHandle, numWfPools),
 		SRegisters: make([]byte, c.Spec.SGPRCount*4), VRegisters: make([][]byte, c.Spec.SIMDCount),
 		Decoders: make([]DecoderState, 4), SIMDs: make([]SIMDState, c.Spec.SIMDCount),
+		RDNA35LDS: RDNA35LDSState{
+			WaveFree: make([]uint64, numWfPools*c.Spec.WfPoolSize),
+		},
 	}
 	for i := range s.VRegisters {
 		s.VRegisters[i] = make([]byte, c.Spec.VGPRCounts[i]*4)

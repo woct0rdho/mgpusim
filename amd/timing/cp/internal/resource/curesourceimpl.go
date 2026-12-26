@@ -2,6 +2,7 @@ package resource
 
 import (
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 )
 
@@ -30,20 +31,27 @@ func (r *CUResourceImpl) ReserveResourceForWG(wg *kernels.WorkGroup) (
 		locations[i].WavefrontID = wf.UID
 	}
 
-	if !r.withinSGPRLimitation(wg, locations) {
-		ok = false
-	}
-
 	if ok && !r.withinBarrierLimitation(wg) {
 		ok = false
 	}
 
-	if ok && !r.withinLDSLimitation(wg, locations) {
-		ok = false
-	}
-
-	if ok && !r.matchWfWithSIMDs(wg, locations) {
-		ok = false
+	if ok && r.isCUWorkgroup(wg) {
+		if !r.withinSGPRLimitation(wg, locations) {
+			ok = false
+		}
+		if ok && !r.matchCUWorkgroup(wg, locations) {
+			ok = false
+		}
+	} else {
+		if ok && !r.withinSGPRLimitation(wg, locations) {
+			ok = false
+		}
+		if ok && !r.withinLDSLimitation(wg, locations) {
+			ok = false
+		}
+		if ok && !r.matchWfWithSIMDs(wg, locations) {
+			ok = false
+		}
 	}
 
 	if ok {
@@ -183,6 +191,113 @@ func (r *CUResourceImpl) matchWfWithSIMDs(
 	}
 
 	return true
+}
+
+func (r *CUResourceImpl) isCUWorkgroup(wg *kernels.WorkGroup) bool {
+	if r.config.Architecture != arch.RDNA35 || len(r.state().FreeWavefronts) != 4 {
+		return false
+	}
+	co := wg.CodeObject
+	return co != nil && co.KernelCodeObjectMeta != nil && co.CUWorkgroupMode
+}
+
+// matchCUWorkgroup places a CU-mode workgroup entirely on one of the two
+// physical CU halves of the WGP (two SIMDs and one 64 KiB LDS partition).
+//
+//nolint:funlen // CU-half placement computes VGPR ranges and rollback together.
+func (r *CUResourceImpl) matchCUWorkgroup(
+	wg *kernels.WorkGroup,
+	locations []WfLocation,
+) bool {
+	co := wg.CodeObject
+	granularity := r.config.LDSGranularity
+	if granularity <= 0 {
+		granularity = 1024
+	}
+	requiredLDS := r.unitsOccupy(int(co.GroupSegmentByteSize), granularity)
+	halfUnits := len(r.state().LDS.Bits) / 2
+	if halfUnits == 0 || requiredLDS > halfUnits {
+		return false
+	}
+	vgprGranularity := r.config.VectorGranularity
+	if vgprGranularity <= 0 {
+		vgprGranularity = 4
+	}
+	requiredVGPR := r.unitsOccupy(int(co.WIVgprCount), vgprGranularity)
+	order := r.config.SIMDAllocationOrder
+	if len(order) != 4 {
+		order = []int{0, 1, 2, 3}
+	}
+	type placed struct {
+		simd, offset, units int
+	}
+	halfOrder := []int{0, 1}
+	c0, c1 := r.reservedCUsInHalf(halfUnits)
+	if c1 < c0 {
+		halfOrder = []int{1, 0}
+	}
+	for _, half := range halfOrder {
+		startUnit, ok := r.state().LDS.nextRegionRange(
+			half*halfUnits, (half+1)*halfUnits, requiredLDS, allocStatusFree)
+		if !ok {
+			continue
+		}
+		simds := []int{order[2*half], order[2*half+1]}
+		usedWf := map[int]int{}
+		var allocations []placed
+		failed := false
+		for i := range locations {
+			simd := simds[i%len(simds)]
+			if usedWf[simd] >= r.state().FreeWavefronts[simd] {
+				failed = true
+				break
+			}
+			offset, ok := r.state().Vector[simd].nextRegion(
+				requiredVGPR, allocStatusFree)
+			if !ok {
+				failed = true
+				break
+			}
+			r.state().Vector[simd].setStatus(
+				offset, requiredVGPR, allocStatusToReserve)
+			allocations = append(allocations, placed{
+				simd: simd, offset: offset, units: requiredVGPR,
+			})
+			usedWf[simd]++
+			locations[i].SIMDID = simd
+			locations[i].VGPROffset = offset * vgprGranularity * 4
+			locations[i].LDSOffset = startUnit * granularity
+		}
+		if failed {
+			for _, a := range allocations {
+				r.state().Vector[a.simd].setStatus(a.offset, a.units, allocStatusFree)
+			}
+			continue
+		}
+		r.state().LDS.setStatus(startUnit, requiredLDS, allocStatusToReserve)
+		return true
+	}
+	return false
+}
+
+// reservedCUsInHalf counts reserved work-groups whose LDS assignment lies in
+// each 64 KiB CU half.
+func (r *CUResourceImpl) reservedCUsInHalf(halfUnits int) (int, int) {
+	var counts [2]int
+	for _, locations := range r.state().Reserved {
+		if len(locations) == 0 || halfUnits == 0 {
+			continue
+		}
+		// Find which half the allocation starts in. Locations of one
+		// work-group share the same LDSOffset.
+		off := locations[0].LDSOffset
+		half := 0
+		if lsu := r.config.LDSGranularity; lsu > 0 && off/lsu >= halfUnits {
+			half = 1
+		}
+		counts[half]++
+	}
+	return counts[0], counts[1]
 }
 
 // simdIDAtAllocationIndex maps the round-robin allocation cursor to a SIMD

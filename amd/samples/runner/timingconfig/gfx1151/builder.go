@@ -458,6 +458,11 @@ func (b *Builder) buildSAs() {
 	cuSpec.InstBlockByteSize = 64
 	cuSpec.InstBlockFetchCycles = 0
 	cuSpec.InstBufByteSize = 64 * 4
+	// RDNA 3.5 LDS latency/service constants from lds-fragment-probe.md.
+	cuSpec.RDNA35LDSReturnCycles = 28
+	cuSpec.RDNA35LDSStoreExtraCycles = 2
+	cuSpec.RDNA35LDSBarrierActiveCycles = 4
+	cuSpec.RDNA35LDSBarrierReleaseCycles = 9
 	saBuilder := shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).

@@ -1289,8 +1289,12 @@ func (d *Disassembler) decodeDS(inst *Inst, buf []byte) error {
 		return fmt.Errorf("unsupported DS_SWIZZLE_B32 rotate or FFT offset %#x", inst.Offset0)
 	}
 
-	gdsBit := extractBit(bytesLo, 16)
-	if gdsBit != 0 {
+	gdsBitPos := uint8(16)
+	if d.ArchType == arch.RDNA35 {
+		// RDNA 3.5 Table 59 places GDS at bit 17 and opcode at [25:18].
+		gdsBitPos = 17
+	}
+	if extractBit(bytesLo, gdsBitPos) != 0 {
 		inst.GDS = true
 	}
 
@@ -1376,7 +1380,13 @@ func (d *Disassembler) Decode(buf []byte) (*Inst, error) {
 		return inst, nil
 	}
 
-	opcode := format.retrieveOpcode(binary.LittleEndian.Uint32(buf))
+	firstWord := binary.LittleEndian.Uint32(buf)
+	opcode := format.retrieveOpcode(firstWord)
+	if d.ArchType == arch.RDNA35 && format.FormatType == DS {
+		// RDNA 3.5 Table 59: OP is bits [25:18], GDS is bit 17, bit 16
+		// is reserved. Legacy GCN/CDNA keeps OP at [24:17], GDS at 16.
+		opcode = Opcode(extractBits(firstWord, 18, 25))
+	}
 	instType, err := d.lookUp(format, opcode)
 	if err != nil {
 		return nil, err

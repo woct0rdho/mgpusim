@@ -296,7 +296,9 @@ func (b *Builder) equipLDSUnit(cu *ComputeUnit) {
 	cu.LDSDecoder = ldsDecoder
 
 	cu.LDSUnit = NewLDSUnit(cu, b.resources.ALU)
-	if b.spec.IsCDNA3 || b.spec.IsCDNA4 {
+	if b.spec.ArchitectureType == arch.RDNA35 {
+		cu.LDSUnit = &rdna35LDSUnit{cu: cu}
+	} else if b.spec.IsCDNA3 || b.spec.IsCDNA4 {
 		cu.LDSUnit = &cdna3LDSUnit{cu: cu, alu: b.resources.ALU}
 	}
 

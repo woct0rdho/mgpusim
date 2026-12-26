@@ -1095,6 +1095,15 @@ func (cu *ComputeUnit) handleVectorDataStoreRsp(
 	}
 }
 
+// waveHasOutstandingLDS reports whether an RDNA 3.5 LDS access of the wave
+// is still waiting to complete.
+func (cu *ComputeUnit) waveHasOutstandingLDS(wf *Wavefront) bool {
+	if u, ok := cu.LDSUnit.(*rdna35LDSUnit); ok {
+		return u.waveHasOutstandingLDS(handleOf(wf))
+	}
+	return false
+}
+
 // UpdatePCAndSetReady is self explained
 func (cu *ComputeUnit) UpdatePCAndSetReady(wf *Wavefront) {
 	wf.execution().State = wavefront.WfReady

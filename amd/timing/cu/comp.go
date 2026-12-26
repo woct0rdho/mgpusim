@@ -139,6 +139,24 @@ type Spec struct {
 	// port transfer and serial bank replays. GCN3 uses its legacy pipeline.
 	LDSReturnCycles int `json:"lds_return_cycles"`
 
+	// RDNA35LDSReturnCycles is the fixed post-service latency of an RDNA 3.5
+	// LDS instruction, measured with the lds-fragment-probe single-wave
+	// latency sweep after subtracting the transfer phases.
+	RDNA35LDSReturnCycles int `json:"rdna35_lds_return_cycles"`
+
+	// RDNA35LDSStoreExtraCycles is the extra completion delay of an RDNA 3.5
+	// DS store relative to a same-width load, measured from the store/load
+	// single-wave probes and SQ_INST_CYCLES_LDS.
+	RDNA35LDSStoreExtraCycles int `json:"rdna35_lds_store_extra_cycles"`
+
+	// RDNA35LDSBarrierActiveCycles is the active/issue pipeline time of an
+	// s_barrier before the wave enters barrier wait on a multi-wave
+	// work-group.
+	RDNA35LDSBarrierActiveCycles int `json:"rdna35_lds_barrier_active_cycles"`
+	// RDNA35LDSBarrierReleaseCycles is the fixed release latency added after
+	// the last live wave of a multi-wave work-group arrives at s_barrier.
+	RDNA35LDSBarrierReleaseCycles int `json:"rdna35_lds_barrier_release_cycles"`
+
 	// Log2CachelineSize is the cacheline size as a power of 2. It is also the
 	// line size of the instruction cache: with block fetch, a block lies in
 	// one line, and a prefetch reads one whole line.
@@ -330,6 +348,7 @@ type State struct {
 	// BranchTaken records whether the branch in the write stage changed the PC.
 	BranchTaken bool
 	BankedLDS   BankedLDSState
+	RDNA35LDS   RDNA35LDSState
 	ScalarUnit  ScalarUnitState
 	// ScalarUnits holds the additional scalar pipelines. ScalarUnit remains
 	// the first pipeline for checkpoint and legacy tests.

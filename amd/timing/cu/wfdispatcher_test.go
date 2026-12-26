@@ -132,4 +132,31 @@ var _ = Describe("WfDispatcher", func() {
 		Expect(wf.execution().HardwareID1).To(Equal(wantID1))
 		Expect(wf.PC()).To(Equal(uint64(65536 + 256)))
 	})
+	It("uses two-SIMD CU-half wave slots in CU workgroup mode", func() {
+		rawWf := kernels.NewWavefront(testIDs.NewID())
+		rawWG := kernels.NewWorkGroup(testIDs.NewID())
+		rawWf.WG = rawWG
+		rawWf.WavefrontSize = 32
+		rawWf.FirstWiFlatID = 4 * 64
+		cu.comp.Spec.ArchitectureType = arch.RDNA35
+		rawWG.SizeX = 256
+		rawWG.SizeY, rawWG.SizeZ = 1, 1
+		wfDispatchInfo := protocol.WfDispatchLocation{
+			WavefrontID: rawWf.UID,
+			SIMDID:      2,
+		}
+		co := &insts.KernelCodeObject{KernelCodeObjectMeta: &insts.KernelCodeObjectMeta{
+			CUWorkgroupMode: true,
+		}}
+		packet := new(kernels.HsaKernelDispatchPacket)
+		wf := newTestRawWave(rawWf)
+		wg := newTestRawGroup(rawWG, messaging.Msg{Payload: protocol.MapWGReq{}})
+		setTestGroup(wf, wg)
+		setTestCodeObject(wf.group(), co)
+		setTestPacket(wf.group(), packet)
+		wfDispatcher.DispatchWf(wf, wfDispatchInfo)
+
+		Expect(wf.execution().SIMDID).To(Equal(2))
+		Expect(wf.execution().HardwareID1 & 0x1f).To(Equal(uint32(2)))
+	})
 })

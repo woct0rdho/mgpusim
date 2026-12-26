@@ -93,6 +93,7 @@ func (t *WavefrontStateTracker) classifyReadyWavefront(
 	return "issue_wait_unknown"
 }
 
+//nolint:funlen // The wait-state classifier checks each pipeline hold in order.
 func (t *WavefrontStateTracker) classifyIssueWait(
 	wf *Wavefront,
 ) string {
@@ -111,6 +112,12 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 
 	// Stage 1 (pre-issue sequencer holds, SQ_WAIT_ANY) precedes Stage 2
 	// (post-selection SIMD FIFO and operand stalls, SQ_WAIT_INST_VALU).
+	if t.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		nowCycle := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+		if nowCycle < wf.state().BarrierWakeNotBefore {
+			return "stage1_wait"
+		}
+	}
 	if t.cu.CurrentTime() < wf.execution().VALUToScalarNotBefore {
 		return "stage1_wait"
 	}
@@ -124,6 +131,14 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 
 	if t.waveBlockedByWMMAPipe(wf) {
 		return "issue_wait_wmma"
+	}
+
+	if t.waveBlockedByLDSWriteback(wf) {
+		now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+		if now < wf.state().WMMAWritebackNotBefore {
+			return "issue_wait_wmma"
+		}
+		return "issue_wait_valu"
 	}
 
 	if t.waveBlockedByVALUPipe(wf) {
@@ -145,6 +160,11 @@ func (t *WavefrontStateTracker) classifyIssueWait(
 		return "stage1_wait"
 	}
 
+	if next.ExeUnit == insts.ExeUnitLDS {
+		// A selected LDS instruction normally issues on this edge; this is
+		// active issue state, not Stage-2 SQ_WAIT_INST_LDS backpressure.
+		return "issue_ready_lds"
+	}
 	return "issue_wait_" + instMetricName(next)
 }
 
@@ -161,6 +181,9 @@ func (t *WavefrontStateTracker) classifySpecialWait(wf *Wavefront, inst *insts.I
 			return "vmem_wait"
 		}
 		if exec.OutstandingScalarMemAccess > inst.LKGMCNT {
+			if t.cu.waveHasOutstandingLDS(wf) {
+				return "lgkm_wait"
+			}
 			return "waitcnt"
 		}
 	case "s_waitcnt_vmcnt":
@@ -174,6 +197,9 @@ func (t *WavefrontStateTracker) classifySpecialWait(wf *Wavefront, inst *insts.I
 		}
 	case "s_waitcnt_lgkmcnt":
 		if exec.OutstandingScalarMemAccess > inst.LKGMCNT {
+			if t.cu.waveHasOutstandingLDS(wf) {
+				return "lgkm_wait"
+			}
 			return "waitcnt"
 		}
 	case "s_waitcnt_expcnt":
@@ -262,6 +288,20 @@ func (t *WavefrontStateTracker) waveBlockedByWMMAPipe(
 	return !simd.canAcceptWMMA(now)
 }
 
+func (t *WavefrontStateTracker) waveBlockedByLDSWriteback(
+	wf *Wavefront,
+) bool {
+	next := wf.NextInst()
+	if t.cu == nil || t.cu.comp == nil || next == nil ||
+		t.cu.comp.Spec.ArchitectureType != arch.RDNA35 ||
+		next.ExeUnit != insts.ExeUnitLDS {
+		return false
+	}
+
+	now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+	return t.cu.ldsIssueReadyCycleForWave(wf, now) > now
+}
+
 func (t *WavefrontStateTracker) waveBlockedByVALUPipe(
 	wf *Wavefront,
 ) bool {
@@ -273,8 +313,11 @@ func (t *WavefrontStateTracker) waveBlockedByVALUPipe(
 	}
 
 	now := t.cu.comp.Spec.Freq.Cycle(t.cu.CurrentTime())
+	if wf.state().LDSVALUNotBefore > now {
+		return true
+	}
 	simd := t.cu.simdUnit(wf.execution().SIMDID)
-	return !simd.canAcceptVALU(now)
+	return simd != nil && !simd.canAcceptVALU(now)
 }
 
 func (t *WavefrontStateTracker) waveBlockedByDelayALU(
@@ -342,6 +385,11 @@ func classifySpecialInst(inst *insts.Inst, wf *Wavefront) string {
 		"s_waitcnt_vscnt", "s_waitcnt_expcnt":
 		return "waitcnt"
 	case "s_barrier":
+		if wf.state().BarrierEnterCycle != 0 {
+			// Running s_barrier in its active pipeline stage, before
+			// entering WfAtBarrier barrier wait.
+			return "exec_special"
+		}
 		return "barrier_wait"
 	case "s_endpgm":
 		if wf.execution().OutstandingScalarMemAccess > 0 ||

@@ -53,6 +53,9 @@ type KernelCodeObjectMeta struct {
 	KernargSegmentAlign    uint64
 	GroupSegmentByteSize   uint32
 	PrivateSegmentByteSize uint32
+	// CUWorkgroupMode records .workgroup_processor_mode == 0: workgroup
+	// waves are confined to one CU half (two SIMDs and its 64 KiB LDS half).
+	CUWorkgroupMode bool
 
 	// Kernel entry point offset (from start of code object)
 	// For V2/V3: typically 256 (instructions after header)

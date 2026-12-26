@@ -98,6 +98,8 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	fromVALU := inst.ExeUnit == insts.ExeUnitVALU && !isWMMAInst(inst)
 	fromSALU := isSALUFIFOInst(inst)
 	s.markOperandBusy(destination(inst), latency, fromVALU, fromSALU)
+	s.markOperandBusy(inst.VOPDDstX, latency, fromVALU, fromSALU)
+	s.markOperandBusy(inst.VOPDDstY, latency, fromVALU, fromSALU)
 	s.markOperandBusy(inst.SDst, latency, false, fromSALU)
 
 	// Scalar ALU instructions that set flags implicitly write SCC.
@@ -274,6 +276,7 @@ func (s *Scoreboard) hasHazard(inst *insts.Inst, skip *insts.Operand) bool {
 	}
 	operands := []*insts.Operand{
 		inst.Src0, inst.Src1, inst.Src2,
+		inst.VOPDSrc0X, inst.VOPDSrc1X, inst.VOPDSrc0Y, inst.VOPDSrc1Y,
 		inst.Addr, data, inst.Data1, inst.Base, inst.Offset,
 	}
 
@@ -397,6 +400,7 @@ func (s *Scoreboard) hazardOnlyFromVALUVGPR(inst *insts.Inst) bool {
 	}
 	ops := []*insts.Operand{
 		inst.Src0, inst.Src1, inst.Src2,
+		inst.VOPDSrc0X, inst.VOPDSrc1X, inst.VOPDSrc0Y, inst.VOPDSrc1Y,
 		inst.Addr, data, inst.Data1, inst.Base, inst.Offset,
 	}
 	foundVALU := false

@@ -178,6 +178,12 @@ func (u *SIMDUnit) chargeVALUInstruction(
 	}
 	wasQueued := len(u.state().WMMACompletions) > 0 && u.state().WMMAPipeReady > now
 	legacyReady := u.chargeVALU(now)
+	if isVOPDInst(inst) {
+		readyAt := now + vopdLDSWritebackHoldoffCycles
+		if readyAt > u.state().VOPDLDSNotBefore {
+			u.state().VOPDLDSNotBefore = readyAt
+		}
+	}
 	if wasQueued {
 		u.state().VALUFIFO = append(u.state().VALUFIFO, VALUFIFOEntry{
 			WF: wf.handle, Inst: wf.InstID(), ExecCycle: now, ReadyCycle: legacyReady,
@@ -416,3 +422,18 @@ func (u *SIMDUnit) CurrentTime() timing.VTimeInPicoSec {
 func (u *SIMDUnit) TaskTracker() *tasks.Tracker { return u.cu.comp.TaskTracker() }
 
 func (u *SIMDUnit) state() *SIMDState { return &u.cu.comp.State.SIMDs[u.index] }
+
+// ldsIssueBlocked reports whether an LDS instruction on this SIMD must wait
+// for a preceding VOPD result writeback burst.
+func (u *SIMDUnit) ldsIssueBlocked(now uint64) bool {
+	return now < u.state().VOPDLDSNotBefore
+}
+
+// ldsIssueReadyCycle returns the earliest cycle at which an LDS instruction
+// may issue on this SIMD due to the VOPD writeback holdoff.
+func (u *SIMDUnit) ldsIssueReadyCycle(now uint64) uint64 {
+	if st := u.state(); st.VOPDLDSNotBefore > now {
+		return st.VOPDLDSNotBefore
+	}
+	return now
+}

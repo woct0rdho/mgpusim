@@ -23,6 +23,10 @@ type amdGPUKernelMetadata struct {
 	// KernargAlign is .kernarg_segment_align: the alignment of the kernarg
 	// segment in bytes, a power of two.
 	KernargAlign uint64 `msgpack:".kernarg_segment_align"`
+	// WorkgroupProcessorMode is .workgroup_processor_mode: 1 for WGP mode
+	// (waves span both CU halves of a WGP), 0 for CU mode (waves stay on one
+	// CU half and its 64 KiB LDS partition).
+	WorkgroupProcessorMode *uint32 `msgpack:".workgroup_processor_mode"`
 }
 
 // describes reports whether a kernel's metadata is that of the kernel whose
@@ -89,6 +93,9 @@ func kernelMetadataNote(name string, file *elf.File, machID uint32) (amdGPUKerne
 func applyAMDGPUNotes(meta *KernelCodeObjectMeta, kernel amdGPUKernelMetadata, machID uint32) {
 	if align := kernel.KernargAlign; align != 0 && align&(align-1) == 0 {
 		meta.KernargSegmentAlign = align
+	}
+	if kernel.WorkgroupProcessorMode != nil {
+		meta.CUWorkgroupMode = *kernel.WorkgroupProcessorMode == 0
 	}
 	if isCDNAMachine(machID) {
 		applyKernargSize(meta, kernel)

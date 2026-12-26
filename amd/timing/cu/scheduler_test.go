@@ -1,10 +1,13 @@
 package cu
 
 import (
+	"fmt"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
+	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
@@ -507,6 +510,85 @@ var _ = Describe("Scheduler", func() {
 				Expect(cu.WfPools[0].waves()).To(HaveLen(0))
 			})
 		})
+	})
+
+	It("models RDNA35 multi-wave barrier release fanout and wake offset", func() {
+		cu.comp.Spec.ArchitectureType = arch.RDNA35
+		cu.comp.Spec.RDNA35LDSBarrierActiveCycles = 4
+		cu.comp.Spec.RDNA35LDSBarrierReleaseCycles = 9
+		cu.comp.Spec.SingleWaveWGBypassBarrier = true
+		cu.comp.Spec.Freq = 1 * timing.GHz
+		engine.now = cu.comp.Spec.Freq.NCyclesLater(100, 0)
+
+		wg := newTestRawGroup(kernels.NewWorkGroup(testIDs.NewID()), messaging.Msg{})
+		co := &insts.KernelCodeObject{KernelCodeObjectMeta: &insts.KernelCodeObjectMeta{}}
+		waves := make([]*Wavefront, 4)
+		for i := range waves {
+			wf := newTestRawWave(kernels.NewWavefront(testIDs.NewID()))
+			setTestCodeObject(wf.group(), co)
+			inst := insts.NewInst()
+			inst.FormatType = insts.SOPP
+			inst.Opcode = 10
+			inst.ByteSize = 4
+			wf.setTestInst(testInst(testIDs.NewID(), inst))
+			wf.execution().State = wavefront.WfRunning
+			wf.execution().SIMDID = []int{0, 2, 0, 2}[i]
+			setTestGroup(wf, wg)
+			setTestWaves(wg, append(wg.waves(), wf))
+			waves[i] = wf
+		}
+		for _, wf := range waves {
+			testWaveID(cu, wf)
+		}
+
+		nowCycle := cu.comp.Spec.Freq.Cycle(cu.CurrentTime())
+		for _, wf := range waves[:3] {
+			progress, completed, opens := scheduler.evalSBarrier(wf)
+			if !progress || !completed || opens {
+				Fail(fmt.Sprintf(
+					"early barrier arrival = (%v,%v,%v), want (true,true,false)",
+					progress, completed, opens))
+			}
+			if wf.state().BarrierReleaseCycle != 0 {
+				Fail("release cycle set before last arrival")
+			}
+		}
+
+		progress, completed, opens := scheduler.evalSBarrier(waves[3])
+		if !progress || completed || opens {
+			Fail(fmt.Sprintf(
+				"last barrier arrival = (%v,%v,%v), want (true,false,false)",
+				progress, completed, opens))
+		}
+		wantRelease := nowCycle + 9 + 2 // 2 SIMDs, 2 co-resident waves/SIMD
+		for _, wf := range waves {
+			if wf.state().BarrierReleaseCycle != wantRelease {
+				Fail(fmt.Sprintf("release cycle = %d, want %d",
+					wf.state().BarrierReleaseCycle, wantRelease))
+			}
+		}
+
+		engine.now = cu.comp.Spec.Freq.NCyclesLater(int(wantRelease), 0)
+		progress, completed, opens = scheduler.evalSBarrier(waves[3])
+		if !progress || !completed || !opens {
+			Fail(fmt.Sprintf(
+				"barrier release = (%v,%v,%v), want (true,true,true)",
+				progress, completed, opens))
+		}
+		scheduler.openBarrier(waves[3], map[waveHandle]bool{})
+		if wg = waves[0].group(); wg.state().BarrierCount != 1 {
+			Fail(fmt.Sprintf("barrier count = %d, want 1", wg.state().BarrierCount))
+		}
+		wantWake := wantRelease + 2*2 // 2W wake fanout
+		for _, wf := range waves {
+			if wf.state().BarrierWakeNotBefore != wantWake {
+				Fail(fmt.Sprintf("wake cycle = %d, want %d",
+					wf.state().BarrierWakeNotBefore, wantWake))
+			}
+			if wf.execution().State != wavefront.WfReady {
+				Fail(fmt.Sprintf("wave state = %v, want ready", wf.execution().State))
+			}
+		}
 	})
 
 	It("should put wavefront in barrier buffer", func() {

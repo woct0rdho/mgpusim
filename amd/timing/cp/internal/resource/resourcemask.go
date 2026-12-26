@@ -85,3 +85,39 @@ func (m *Mask) statusCount(status allocStatus) int {
 	}
 	return count
 }
+
+// nextRegionRange finds a free run of length inside [start, end).
+func (m *Mask) nextRegionRange(
+	start, end, length int,
+	statusReq allocStatus,
+) (int, bool) {
+	if m.Unlimited {
+		point := m.Next
+		m.Next += length
+		return point, true
+	}
+	if start < 0 {
+		start = 0
+	}
+	if end > len(m.Bits) {
+		end = len(m.Bits)
+	}
+	if length == 0 {
+		return start, true
+	}
+	if start >= end || end-start < length {
+		return 0, false
+	}
+	currLength := 0
+	for offset := start; offset < end; offset++ {
+		if m.Bits[offset] == statusReq {
+			currLength++
+			if currLength == length {
+				return offset - currLength + 1, true
+			}
+		} else {
+			currLength = 0
+		}
+	}
+	return 0, false
+}

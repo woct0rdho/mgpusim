@@ -2,7 +2,7 @@
 
 ## Status
 
-The gfx1151 timing model implements the architectural mechanisms needed to execute wave32 RDNA 3.5 kernels and the scheduling, front-end, scoreboard, VMEM, and scratch behavior calibrated across the first four Phase 1 microkernels under one unified `-gpu gfx1151` configuration (with no kernel-class switches): `placement_probe`, 54/54 `wmma-dualwave-scheduler` (`compare_pmc.py` exit `0`, `MAPE 1.23%` busy / `0.90%` wave), all gated `load-use-delay-probe` cells (`compare_load_use.py` exit `0`), and `issue-scale-probe` (closed). `lds-fragment-probe.md` is the next active Phase 1 microkernel. General-kernel cycle calibration remains deferred until LDS, combined VMEM+LDS+WMMA overlap, and the full GL1/GL2/MALL/LPDDR5X memory hierarchy are closed.
+The gfx1151 timing model implements the architectural mechanisms needed to execute wave32 RDNA 3.5 kernels and the scheduling, front-end, scoreboard, VMEM, LDS, barrier, and scratch behavior calibrated across the first five Phase 1 microkernels under one unified `-gpu gfx1151` configuration (with no kernel-class switches): `placement_probe` (WGP and CU mode), 54/54 `wmma-dualwave-scheduler` (`compare_pmc.py` exit `0`, `MAPE 1.23%` busy / `0.90%` wave), all gated `load-use-delay-probe` cells (`compare_load_use.py` exit `0`), `issue-scale-probe` (closed modulo its documented `fp3072`/`fp65536` fetch-wait residuals), and `lds-fragment-probe` (`compare_lds_fragment.py` `268` cycle cells / `573` PMC checks / `0` failures). The next active Phase 1 microkernel is `load-wmma-dualwave-scheduler.md`. General-kernel cycle calibration remains deferred until combined VMEM+LDS+WMMA overlap and the full GL1/GL2/MALL/LPDDR5X memory hierarchy are closed.
 
 rocprof, RGP, and ATT already provide good gfx1151 coverage at the aggregate and trace level. The reason to build this model is not to reproduce those aggregates, but to represent the internal mechanisms, arbitration, queues, and counterfactuals that the profilers cannot observe directly. The tools are the validation layer. The model is the structural hypothesis.
 
@@ -96,7 +96,7 @@ Opcode numbers collide between GCN3 and RDNA 3.5. The disassembler records the d
 ### Scheduler special instructions
 
 The scheduler executes, by name:
-- `s_endpgm`, `s_barrier`, and `s_waitcnt` with the upstream semantics
+- `s_endpgm`, `s_barrier` (with RDNA 3.5 active/release/wake timing and single-wave bypass), and `s_waitcnt` with the upstream semantics
 - `s_waitcnt_depctr`: each dependency counter has a measured producer deadline: `va_vdst` `12` cycles (drain `1` when only `VA_VDST` waits), `va_sdst` `18`, `va_vcc` `16`, `sa_sdst` `7`, `va_ssrc` `7`. A wait blocks until the named producer deadline and then drains for one cycle. The scalar-ALU filler knee and `sa_sdst`/`va_ssrc` jumps match hardware (`36/36/36/36/39`).
 - `s_clause`: bits `[5:0]` of the immediate encode a clause length (`N + 1`, `2..63` on gfx11.5, plus optional `BREAK_SPAN` in bits `[11:8]`). `IssueArbiter` scopes clause priority to the owning SIMD and checks `canIssueWave`. Clause duration, `BREAK_SPAN`, cross-SIMD contention, and `WavefrontStateTracker` alignment are calibrated and closed in `issue-scale-probe.md`.
 - `s_delay_alu`: the immediate names VALU and scalar issue slots. `instid0` targets the next instruction and `instid1` targets the instruction `instskip` positions later (`SAME` = the next instruction, `NEXT` = the second, `SKIP_1` = the third). VALU dependencies 1 to 7 use the producer's actual completion cycle: five cycles for an ordinary VALU, eight cycles for quarter-rate VALU (`v_mul_lo_u32`, `v_mad_u64_u32`, transcendentals), and the assigned WMMA pipe completion for a WMMA. Scalar dependencies 9 to 11 resolve 1 to 3 cycles after the last scalar issue.
@@ -104,7 +104,7 @@ The scheduler executes, by name:
 - `s_sleep`: sleeps until the next multiple of the free-running 64-cycle tick counter (`((now/64)+N)*64`), not a fixed `42+64*(N-1)` delay. `s_wakeup` wakes sleeping waves early and matches all 11 sleep/wakeup cells in `issue-scale-probe.md`.
 - `buffer_gl0_inv`: completes without side effects.
 
-The attention target still needs `s_sendmsg` VGPR deallocation before `s_endpgm` and barrier cost/de-phasing. These are gating items for attention, not optional diagnostics.
+The attention target still needs `s_sendmsg` VGPR deallocation before `s_endpgm` and barrier de-phasing / producer-consumer overlap. Barrier cost and skew are now modeled in `lds-fragment-probe.md`. These remaining items are gating for attention, not optional diagnostics.
 
 ### Scoreboard
 
@@ -124,7 +124,7 @@ The front end keeps the real `L1ICache -> L2Cache` path, 64 B fetch blocks in a 
 
 All 54 WMMA cells (`MAPE 1.23%/0.90%`), all gated `load-use-delay-probe` cells, and `issue-scale-probe` pass under this unified `-gpu gfx1151` configuration. Off-WGP GL1/GL2/MALL/DRAM and multi-clock-domain (`SCLK`/`FCLK`/`UCLK`) calibration live in `load-wmma-dualwave-scheduler.md` and `cache-hierarchy-bw-probe.md`.
 
-LDS fragment access is calibrated in `lds-fragment-probe.md`: the model must represent the two 32-bank 1R/1W partitions, CU versus WGP mode, wave32 16x16 fragment lane duplication (`0..15` == `16..31`), and row-pitch cliffs (`234 GB/s` versus `46 GB/s`), not bank conflicts alone.
+LDS fragment access is calibrated in `lds-fragment-probe.md`: the model represents the two 32-bank 1R/1W partitions, CU versus WGP mode, wave32 16x16 fragment lane duplication (`0..15` == `16..31`), row-pitch cliffs (`234 GB/s` versus `46 GB/s`), `28/14/7`-cycle unaligned penalties, and the hardware `s_barrier` active/release/wake timing. LDS metrics record instruction cycles, active cycles, bank conflicts, unaligned stalls, and memory violations alongside `WavefrontState.lgkm_wait` / `issue_wait_lds` / `barrier_wait`.
 
 Scratch accesses complete locally: the vector-memory unit reads and writes the wavefront's private segment and retires the instruction without a memory transaction. Narrow FLAT loads widen to a full dword on writeback, and wide buffer accesses reserve four VGPRs. FLAT scalar-address sentinels `0x7F`, `124`, and `0` mean "no scalar base".
 
@@ -138,6 +138,7 @@ When metric reporting is enabled, the runner records:
 - `mgpusim_cu_timing_specs`: one row per timing CU with its location, architecture, and the complete flat `cu.Spec` as JSON.
 - `WavefrontState.*` and `FrontendState.*` wave-cycle breakdowns per CU.
 - `SchedulerPopulation.*` per-CU and per-SIMD ready and running wave populations, averages, and maxima.
+- `LDSMetrics.*` per-WGP LDS instruction/active/conflict/unaligned/inst-cycle counters.
 
 The trackers are injected by `--report-all` or individually by `--report-wavefront-state`, `--report-frontend-state`, and `--report-scheduler-population`. `run_timing_probe.sh` runs the Feather harnesses with all trackers enabled and writes wave-state, front-end, scheduler-population, timing-specification, and launch summaries next to the raw SQLite metrics.
 
