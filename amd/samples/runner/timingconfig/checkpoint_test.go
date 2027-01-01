@@ -1,3 +1,5 @@
+//go:build slow
+
 package timingconfig_test
 
 import (

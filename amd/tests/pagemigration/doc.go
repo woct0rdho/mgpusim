@@ -6,8 +6,9 @@
 // the components of the platforms, so that it can hold a writeback of the L2
 // back. See docs/page-migration.md.
 //
-// The tests take minutes; they skip with -short, and the unit-test job skips
-// the package:
+// The tests take minutes. They are skipped by default, including a broad
+// `go test ./amd/...`; set MGPUSIM_RUN_SLOW_TESTS=1 to run them, as the
+// dedicated page-migration jobs do:
 //
-//	go test ./amd/tests/pagemigration/ -count=1 -timeout 60m
+//	MGPUSIM_RUN_SLOW_TESTS=1 go test ./amd/tests/pagemigration/ -count=1 -timeout 60m
 package pagemigration
