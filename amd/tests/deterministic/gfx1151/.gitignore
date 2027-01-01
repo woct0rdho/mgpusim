@@ -1,0 +1,12 @@
+*/hip/build/
+*/hip/*.bc
+*/hip/*.hipfb
+*/hip/*.hipi
+*/hip/*.o
+*/hip/*.out
+*/hip/*.out.resolution.txt
+*/hip/*.s
+*.sqlite3
+
+!timing_gates/manifests/*.json
+!timing_gates/references/*.json
