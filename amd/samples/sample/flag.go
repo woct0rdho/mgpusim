@@ -23,10 +23,10 @@ var parallelFlag = flag.Bool("parallel", false,
 	"Run the simulation in parallel.")
 var isaDebug = flag.Bool("debug-isa", false, "Generate the ISA debugging file.")
 var archFlag = flag.String("arch", "",
-	`GPU architecture: cdna3 (gfx942), cdna4 (gfx950), or gcn3 (legacy). When
+	`GPU architecture: cdna3 (gfx942), cdna4 (gfx950), gfx1151 (rdna35), or gcn3 (legacy). When
 unset, it follows -gpu, and is cdna3 when -gpu is unset too.`)
 var gpuTypeFlag = flag.String("gpu", "",
-	`GPU model for timing simulation: mi300x, mi355x, waferscale, or
+	`GPU model for timing simulation: mi300x, mi355x, gfx1151, waferscale, or
 r9nano (deprecated). When unset, it follows -arch, and is mi300x when -arch is
 unset too. waferscale is a mesh of R9 Nano-based tiles with the host in the
 centre (see -wafer-mesh); -gpus picks the tiles a benchmark runs on.`)
@@ -46,6 +46,10 @@ instrumented dispatches: cold instruction caches, the kernel's code dropped
 from the L2s, empty TLBs, and a late first instruction read. Without it a
 kernel keeps the cache and TLB contents of the kernels before it, as kernels
 do that are timed by a kernel trace alone.`)
+var gfx1151SclkMHzFlag = flag.Int("gfx1151-sclk-mhz", 0,
+	"Optional gfx1151 shader clock override in MHz (0 uses the 1500 MHz calibration default).")
+var gfx1151FclkMHzFlag = flag.Int("gfx1151-fclk-mhz", 0,
+	"Optional gfx1151 MALL/FCLK override in MHz (0 uses the 2133 MHz sustained default).")
 var waferMeshFlag = flag.String("wafer-mesh", "5x5",
 	`Mesh shape of a waferscale GPU as WIDTHxHEIGHT. The host takes the centre
 position, so a WxH mesh has W*H-1 GPU tiles (5x5: 24, 7x7: 48).`)
@@ -92,6 +96,12 @@ var bufferLevelTracePeriodFlag = flag.Float64("buffer-level-trace-period", 0.0,
 	"The period to dump the buffer level trace.")
 var simdBusyTimeTracerFlag = flag.Bool("report-busy-time", false, "Report SIMD Unit's busy time")
 var reportCPIStackFlag = flag.Bool("report-cpi-stack", false, "Report CPI stack")
+var reportFrontendStateFlag = flag.Bool("report-frontend-state", false,
+	"Report per-CU front-end state breakdown")
+var reportSchedulerPopulationFlag = flag.Bool("report-scheduler-population", false,
+	"Report per-CU and per-SIMD scheduler populations")
+var reportWavefrontStateFlag = flag.Bool("report-wavefront-state", false,
+	"Report per-CU wavefront state breakdown")
 var customPortForAkitaRTM = flag.Int("akitartm-port", 0,
 	`Custom port to host AkitaRTM. A 4-digit or 5-digit port number is required. If 
 this number is not given or a invalid number is given number, a random port 
@@ -123,9 +133,10 @@ var visTraceEndTime = flag.Float64("trace-vis-end", -1,
 		"means that the trace will be collected to the end of the simulation.")
 
 const (
-	gpuTypeR9Nano = "r9nano"
-	gpuTypeMI300X = "mi300x"
-	gpuTypeMI355X = "mi355x"
+	gpuTypeR9Nano  = "r9nano"
+	gpuTypeMI300X  = "mi300x"
+	gpuTypeMI355X  = "mi355x"
+	gpuTypeGFX1151 = "gfx1151"
 )
 
 const r9NanoDeprecationWarning = "Warning: the R9 Nano timing model (-gpu=r9nano) is deprecated. " +
@@ -162,6 +173,8 @@ func parseArch(name string) arch.Type {
 		return arch.CDNA4
 	case "cdna3", "gfx942":
 		return arch.CDNA3
+	case "rdna35", "gfx1151":
+		return arch.RDNA35
 	default:
 		return arch.GCN3
 	}
@@ -174,6 +187,8 @@ func gpuTypeOf(archType arch.Type) string {
 		return gpuTypeMI355X
 	case arch.CDNA3:
 		return gpuTypeMI300X
+	case arch.RDNA35:
+		return gpuTypeGFX1151
 	default:
 		return gpuTypeR9Nano
 	}
@@ -188,6 +203,8 @@ func archOf(gpuType string) arch.Type {
 		return arch.CDNA4
 	case gpuTypeMI300X:
 		return arch.CDNA3
+	case gpuTypeGFX1151:
+		return arch.RDNA35
 	default:
 		return arch.GCN3
 	}
@@ -203,7 +220,8 @@ func (r Config) usesR9NanoTiming() bool {
 		return false
 	}
 
-	return r.GPUType != gpuTypeMI300X && r.GPUType != gpuTypeMI355X
+	return r.GPUType != gpuTypeMI300X && r.GPUType != gpuTypeMI355X &&
+		r.GPUType != gpuTypeGFX1151
 }
 
 // warnDeprecatedTarget warns once per process about R9 Nano timing.
@@ -257,6 +275,8 @@ func (r *Config) parseSimulationFlags() {
 	r.ArchType, r.GPUType = resolveTarget(*archFlag, *gpuTypeFlag)
 	r.MI300XL2DirIssueWindow = *mi300xL2DirIssueWindow
 	r.MI300XProfilerPass = *mi300xProfilerPass
+	r.GFX1151SclkMHz = *gfx1151SclkMHzFlag
+	r.GFX1151FclkMHz = *gfx1151FclkMHzFlag
 	r.parseCalibrationFlags()
 
 	width, height, err := parseMeshShape(*waferMeshFlag)

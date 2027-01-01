@@ -31,6 +31,8 @@ type Config struct {
 	MI300XXCDSkew                              bool
 	InstructionTranslationProbe                bool
 	MI300XCUStart                              [8][4]int
+	GFX1151SclkMHz                             int
+	GFX1151FclkMHz                             int
 	GPUIDs                                     []int
 	// WaferMeshWidth and WaferMeshHeight set the mesh of a waferscale GPU.
 	// Zero keeps the default mesh.
@@ -160,7 +162,9 @@ func (r *assembly) buildTimingPlatform() {
 		WithMI300XL2DirIssueWindow(r.MI300XL2DirIssueWindow).
 		WithMI300XProfilerPass(r.MI300XProfilerPass).
 		WithInstructionTranslationProbe(r.InstructionTranslationProbe).
-		WithMI300XPlacement(r.MI300XCUStart, r.MI300XXCDSkew)
+		WithMI300XPlacement(r.MI300XCUStart, r.MI300XXCDSkew).
+		WithGFX1151SclkMHz(r.GFX1151SclkMHz).
+		WithGFX1151FclkMHz(r.GFX1151FclkMHz)
 
 	if r.WaferMeshWidth != 0 && r.WaferMeshHeight != 0 {
 		b = b.WithWaferScaleMesh(r.WaferMeshWidth, r.WaferMeshHeight)
