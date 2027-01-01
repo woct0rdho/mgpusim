@@ -3,6 +3,7 @@ package cu
 import (
 	"log"
 
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 )
@@ -52,11 +53,51 @@ func (d *WfDispatcherImpl) setWfInfo(
 	co *insts.CodeObjectMetadata,
 ) {
 	wf.execution().SIMDID = location.SIMDID
+	if d.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		waveSlot := d.allocateHardwareWaveSlot(wf, location.SIMDID)
+		wf.execution().HardwareWaveSlot = waveSlot
+		placement := arch.WavePlacement{
+			WaveID:         uint32(waveSlot),
+			SIMDID:         uint32(location.SIMDID),
+			WGPID:          uint32(d.cu.comp.Spec.HardwareWGPID),
+			ShaderArrayID:  uint32(d.cu.comp.Spec.HardwareShaderArrayID),
+			ShaderEngineID: uint32(d.cu.comp.Spec.HardwareShaderEngineID),
+		}
+		wf.execution().HardwareID1 = placement.HWID1()
+		wf.execution().HardwareID2 = placement.HWID2()
+	}
 	wf.execution().SRegOffset = location.SGPROffset
 	wf.execution().VRegOffset = location.VGPROffset
 	wf.execution().LDSOffset = location.LDSOffset
 	wf.SetPC(wf.packet().KernelObject + co.Meta.KernelCodeEntryByteOffset)
 	wf.SetEXEC(wf.raw().InitExecMask)
+}
+
+func (d *WfDispatcherImpl) allocateHardwareWaveSlot(wf *Wavefront, simdID int) int {
+	maxSlots := max(1, d.cu.comp.Spec.WfPoolSize)
+	if simdID >= 0 && simdID < len(d.cu.WfPools) {
+		var used uint64
+		for _, other := range d.cu.WfPools[simdID].waves() {
+			if other.handle == wf.handle {
+				continue
+			}
+			slot := other.execution().HardwareWaveSlot
+			if slot >= 0 && slot < 64 {
+				used |= uint64(1) << slot
+			}
+		}
+		for slot := 0; slot < maxSlots && slot < 64; slot++ {
+			if used&(uint64(1)<<slot) == 0 {
+				return slot
+			}
+		}
+	}
+	waveIndex := wf.raw().FirstWiFlatID / wf.raw().LaneCount()
+	co := wf.codeObject()
+	cuMode := co != nil && co.HasMeta && co.Meta.CUWorkgroupMode
+	_, waveSlot := arch.WaveSIMDAndSlotForIndex(
+		arch.RDNA35, waveIndex, d.cu.comp.Spec.SIMDCount, cuMode)
+	return waveSlot
 }
 
 //nolint:gocyclo,funlen
@@ -220,7 +261,8 @@ func (d *WfDispatcherImpl) initRegisters(wf *Wavefront, value *insts.CodeObjectM
 	}
 
 	var x, y, z int
-	for i := wf.raw().FirstWiFlatID; i < wf.raw().FirstWiFlatID+64; i++ {
+	laneCount := wf.raw().LaneCount()
+	for i := wf.raw().FirstWiFlatID; i < wf.raw().FirstWiFlatID+laneCount; i++ {
 		z = i / (wf.group().raw().SizeX * wf.group().raw().SizeY)
 		y = i % (wf.group().raw().SizeX * wf.group().raw().SizeY) / wf.group().raw().SizeX
 		x = i % (wf.group().raw().SizeX * wf.group().raw().SizeY) % wf.group().raw().SizeX

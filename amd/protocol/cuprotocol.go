@@ -74,3 +74,11 @@ type WavefrontTiming struct {
 	WavefrontID           uint64
 	IssueTime, FinishTime timing.VTimeInPicoSec
 }
+
+// WaveVGPRDeallocMsg notifies the dispatcher that a wavefront executed
+// s_sendmsg(MSG_DEALLOC_VGPRS) and released its physical VGPR allocation
+// early while draining non-VGPR work (such as global stores before s_endpgm).
+type WaveVGPRDeallocMsg struct {
+	MapWGReqID  uint64
+	WavefrontID uint64
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 	"github.com/sarchlab/mgpusim/v5/amd/sampling"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/cp/internal/resource"
 )
 
 // A PortSource provides ports by name. The Command Processor component
@@ -54,6 +55,7 @@ type DispatcherImpl struct {
 	dispatchingPort     messaging.Port
 
 	state                          func() *State
+	cuPool                         resource.CUResourcePool
 	alg                            algorithm
 	dieAware                       dieAwareAlgorithm // non-nil iff alg dispatches per-die
 	wavefrontDispatchCycles        int
@@ -111,10 +113,11 @@ func (d *DispatcherImpl) StartDispatching(req messaging.Msg) {
 	payload := req.Payload.(protocol.LaunchKernelReq)
 	d.alg.StartNewKernel(
 		kernels.KernelLaunchInfo{
-			CodeObject: payload.CodeObject.Restore(),
-			Packet:     &payload.Packet,
-			PacketAddr: payload.PacketAddress,
-			Selection:  payload.Selection,
+			CodeObject:    payload.CodeObject.Restore(),
+			Packet:        &payload.Packet,
+			PacketAddr:    payload.PacketAddress,
+			WavefrontSize: payload.WavefrontSize,
+			Selection:     payload.Selection,
 		},
 	)
 	d.state().LaunchTaskID = d.cp.TaskTracker().StartReqIn(d.cp, req)
@@ -266,6 +269,57 @@ func (d *DispatcherImpl) processMessagesFromCU() bool {
 	return progress
 }
 
+func (d *DispatcherImpl) handleWaveVGPRDealloc(dealloc protocol.WaveVGPRDeallocMsg) bool {
+	location, ok := d.state().Inflight[dealloc.MapWGReqID]
+	if !ok {
+		return false
+	}
+	if d.cuPool != nil {
+		if cuRes, ok := d.cuPool.GetCU(location.CUID).(interface {
+			FreeWaveVGPRs(wg *kernels.WorkGroup, wfUID uint64)
+		}); ok {
+			cuRes.FreeWaveVGPRs(mustRestore(location).wg, dealloc.WavefrontID)
+		}
+	}
+	return true
+}
+
+func (d *DispatcherImpl) handleWGCompletion(comp protocol.WGCompletionMsg) bool {
+	count := 0
+	for _, rspToID := range comp.RspToIDs {
+		if location, ok := d.state().Inflight[rspToID]; ok {
+			count++
+			CollectSamplingData(d.sampler, location.Locations, comp.Timings)
+		}
+	}
+	if count == 0 {
+		return false
+	}
+	if count < len(comp.RspToIDs) {
+		log.Panic("all finished WGs must be from the same dispatcher")
+	}
+
+	d.state().FetchHistory.record(comp.InstructionWindows)
+	for _, rspToID := range comp.RspToIDs {
+		location := d.state().Inflight[rspToID]
+		d.alg.FreeResources(mustRestore(location))
+		delete(d.state().Inflight, rspToID)
+		d.state().NumCompletedWGs++
+		if d.state().NumCompletedWGs == d.alg.NumWG() {
+			d.state().WavesDone = d.cp.CurrentTime()
+			d.state().CompletionLeft = d.completionCycles()
+		}
+
+		d.cp.TaskTracker().EndReqOut(d.state().WgTaskIDs[rspToID])
+		delete(d.state().WgTaskIDs, rspToID)
+
+		if d.progressBar != nil {
+			d.progressBar.MoveInProgressToFinished(1)
+		}
+	}
+	return true
+}
+
 func (d *DispatcherImpl) processCompletionPort(port messaging.Port) bool {
 	madeProgress := false
 
@@ -275,57 +329,22 @@ func (d *DispatcherImpl) processCompletionPort(port messaging.Port) bool {
 			break
 		}
 
-		switch msg.Payload.(type) {
+		var handled bool
+		switch payload := msg.Payload.(type) {
 		case protocol.XCDDone:
-			if !d.finishPartition(msg) {
-				return madeProgress
-			}
-			port.RetrieveIncoming()
-			madeProgress = true
+			handled = d.finishPartition(msg)
+		case protocol.WaveVGPRDeallocMsg:
+			handled = d.handleWaveVGPRDealloc(payload)
 		case protocol.WGCompletionMsg:
-
-			count := 0
-			for _, rspToID := range msg.Payload.(protocol.WGCompletionMsg).RspToIDs {
-				location, ok := d.state().Inflight[rspToID]
-				if ok {
-					count++
-					///sampling
-					CollectSamplingData(d.sampler, location.Locations, msg.Payload.(protocol.WGCompletionMsg).Timings)
-				}
-			}
-
-			if count == 0 {
-				return madeProgress
-			} else if count < len(msg.Payload.(protocol.WGCompletionMsg).RspToIDs) {
-				log.Panic(
-					"all finished WGs must be from the same dispatcher")
-			}
-
-			d.state().FetchHistory.record(msg.Payload.(protocol.WGCompletionMsg).InstructionWindows)
-			for _, rspToID := range msg.Payload.(protocol.WGCompletionMsg).RspToIDs {
-				location := d.state().Inflight[rspToID]
-				d.alg.FreeResources(mustRestore(location))
-				delete(d.state().Inflight, rspToID)
-				d.state().NumCompletedWGs++
-				if d.state().NumCompletedWGs == d.alg.NumWG() {
-					d.state().WavesDone = d.cp.CurrentTime()
-					d.state().CompletionLeft = d.completionCycles()
-				}
-
-				d.cp.TaskTracker().EndReqOut(d.state().WgTaskIDs[rspToID])
-				delete(d.state().WgTaskIDs, rspToID)
-
-				if d.progressBar != nil {
-					d.progressBar.MoveInProgressToFinished(1)
-				}
-			}
-
-			port.RetrieveIncoming()
-			madeProgress = true
+			handled = d.handleWGCompletion(payload)
 		default:
-			// Unknown message type, stop processing
 			return madeProgress
 		}
+		if !handled {
+			return madeProgress
+		}
+		port.RetrieveIncoming()
+		madeProgress = true
 	}
 
 	return madeProgress
@@ -429,8 +448,15 @@ func (d *DispatcherImpl) completeKernel() (
 func (d *DispatcherImpl) mapWG(wg kernels.WorkGroupValue, locations []protocol.WfDispatchLocation) protocol.MapWGReq {
 	launch := d.state().Dispatching.Payload.(protocol.LaunchKernelReq)
 	wg.Packet.Preload = launch.Preload
-	return protocol.MapWGReq{WorkGroup: wg, InstructionWindows: d.state().FetchHistory.Warm,
-		PID: launch.PID, Wavefronts: locations}
+	wg.Packet.ScratchBase = launch.ScratchBase
+	wg.Packet.ScratchWaveBytes = launch.ScratchWaveBytes
+	wg.Packet.ScratchSlotCount = launch.ScratchSlotCount
+	return protocol.MapWGReq{
+		WorkGroup:          wg,
+		InstructionWindows: d.state().FetchHistory.Warm,
+		PID:                launch.PID,
+		Wavefronts:         locations,
+	}
 }
 
 func (d *DispatcherImpl) dispatchNextWG() (madeProgress bool) {

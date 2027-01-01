@@ -34,6 +34,17 @@ func (wf *operationWave) regAccessor() *operationRegAccessor {
 	return &operationRegAccessor{CU: wf.cu, WF: wf}
 }
 
+// HardwareID1 returns the simulated HW_ID1 placement value.
+func (wf *operationWave) HardwareID1() uint32 { return wf.value.HardwareID1 }
+
+// HardwareID2 returns the simulated HW_ID2 queue/pipeline value.
+func (wf *operationWave) HardwareID2() uint32 { return wf.value.HardwareID2 }
+
+// ShaderCycles returns the low 20 bits of the current timing clock.
+func (wf *operationWave) ShaderCycles() uint32 {
+	return uint32(wf.cu.comp.Spec.Freq.Cycle(wf.cu.CurrentTime()) & 0xfffff)
+}
+
 // PID returns pid
 func (wf *operationWave) PID() vm.PID {
 	return wf.value.PID
@@ -62,7 +73,19 @@ func (wf *operationWave) EXEC() uint64 {
 
 // SetEXEC sets the exec mask
 func (wf *operationWave) SetEXEC(v uint64) {
-	wf.value.EXEC = v
+	wf.value.EXEC = v & wf.execLaneMask()
+}
+
+func (wf *operationWave) execLaneMask() uint64 {
+	laneCount := 64
+	if wf.view != nil && wf.view.raw() != nil {
+		laneCount = wf.view.raw().LaneCount()
+	}
+	if laneCount <= 0 || laneCount >= 64 {
+		return ^uint64(0)
+	}
+
+	return (uint64(1) << laneCount) - 1
 }
 
 // VCC returns the vector condition code
