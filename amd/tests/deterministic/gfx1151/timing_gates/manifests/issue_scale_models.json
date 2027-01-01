@@ -1,0 +1,6114 @@
+{
+  "cases": [
+    {
+      "name": "salu_indep-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_indep-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_indep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "salu_dep-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_salu_dep_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f4-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f4-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f8-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f8-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "cmp_branch_f0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_cmp_branch_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "branch_nottaken-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_branch_nottaken_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_b2b-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_b2b_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_b2b-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_b2b_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f4-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f4-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f8-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f8-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f16-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f16_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "getreg_f16-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_getreg_f16_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "valu_only-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_valu_only_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "valu_only-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_valu_only_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "valu_delay8-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_valu_delay8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "valu_delay8-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_valu_delay8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_latency-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_latency_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x05-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x05-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x0f-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0x0f-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "smem_burst4-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_smem_burst4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_off-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_off_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_off-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_off_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_off-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_off_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_off-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_off_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l4-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l4-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l4-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l4-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l8-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l8-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l8-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l8-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l32-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l32_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l32-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l32_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l32-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l32_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l32-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l32_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16_b4-0x11-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_b4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16_b4-0x11-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_b4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16_b4-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_b4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "clause_l16_b4-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_clause_l16_b4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_valu-0x11-n64",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_valu_kernel",
+        "-repeat-groups",
+        "64",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_valu-0x11-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_valu_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_valu-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_valu_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_valu-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_valu_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_salu-0x11-n64",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_salu_kernel",
+        "-repeat-groups",
+        "64",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_salu-0x11-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_salu_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_salu-0x03-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_salu_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "prio_salu-0x03-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_prio_salu_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_4-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_4-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_8-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "sleep_8-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_sleep_8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "wakeup-0x11-p32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x11",
+        "-param0",
+        "32"
+      ]
+    },
+    {
+      "name": "wakeup-0x03-p32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x03",
+        "-param0",
+        "32"
+      ]
+    },
+    {
+      "name": "wakeup-0x05-p32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x05",
+        "-param0",
+        "32"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f0-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f0-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f1-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f1-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f2-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f2-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f4-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f4-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f8-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_sdst_f8-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_sdst_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f0-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f0-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f1-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f1-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f2-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f2-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f4-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f4-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f8-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_vcc_f8-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_vcc_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f0-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f0-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f1-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f1-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f2-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f2-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f4-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f4-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f8-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_sa_sdst_f8-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_sa_sdst_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f0-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f0-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f1-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f1-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f2-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f2-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f4-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f4-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f8-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f8_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_va_ssrc_f8-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_va_ssrc_f8_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_combined_f0-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_combined_f0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_combined_f0-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_combined_f0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_combined_f4-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_combined_f4_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "depctr_combined_f4-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_depctr_combined_f4_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf1-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf2-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf3-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp128_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp128_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf0-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf0_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf0-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf0_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf1-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf1_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf1-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf1_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf2-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf2_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf2-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf2_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf3-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf3_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp192_pf3-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp192_pf3_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf1-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf2-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf3-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp256_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp256_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf0-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf0_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf0-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf0_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf1-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf1_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf1-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf1_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf2-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf2_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf2-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf2_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf3-0xff-n256",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf3_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp320_pf3-0xff-n1024",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp320_pf3_kernel",
+        "-repeat-groups",
+        "1024",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf1-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf2-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf3-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp384_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp384_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf1-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf2-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf3-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp512_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp512_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf0-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf0-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf0_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf1-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf1-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf1_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf2-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf2-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf2_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf3-0x01-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf3-0xff-n32",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf3_kernel",
+        "-repeat-groups",
+        "32",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp1024_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp1024_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x01-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0xff-n96",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "96",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf0-0x01-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf0_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf0-0x01-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf0_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf0-0xff-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf0_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf0-0xff-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf0_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf1-0x01-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf1_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf1-0x01-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf1_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf1-0xff-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf1_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf1-0xff-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf1_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf2-0x01-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf2_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf2-0x01-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf2_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf2-0xff-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf2_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf2-0xff-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf2_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf3-0x01-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf3_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf3-0x01-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf3_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf3-0xff-n2",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf3_kernel",
+        "-repeat-groups",
+        "2",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp65536_pf3-0xff-n6",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp65536_pf3_kernel",
+        "-repeat-groups",
+        "6",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf2-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf2_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf2-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf2_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2048_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2048_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp2560_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp2560_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3072_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3072_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp3584_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp3584_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp4096_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp4096_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf0-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf0_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf1-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf1_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x01-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x01-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x11-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x11-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x03-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0x03-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0x03",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0xff-n16",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "16",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "icache_fp8192_pf3-0xff-n48",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_icache_fp8192_pf3_kernel",
+        "-repeat-groups",
+        "48",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "wakeup-0x03-p128",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x03",
+        "-param0",
+        "128"
+      ]
+    },
+    {
+      "name": "wakeup-0x05-p128",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x05",
+        "-param0",
+        "128"
+      ]
+    },
+    {
+      "name": "wakeup-0x11-p128",
+      "args": [
+        "-kernel",
+        "issue_scale_probe_wakeup_kernel",
+        "-repeat-groups",
+        "256",
+        "-mask",
+        "0x11",
+        "-param0",
+        "128"
+      ]
+    }
+  ]
+}

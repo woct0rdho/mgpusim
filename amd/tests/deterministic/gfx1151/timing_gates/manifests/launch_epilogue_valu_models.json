@@ -1,0 +1,5335 @@
+{
+  "cases": [
+    {
+      "name": "s1_empty_1500_w32_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w32_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w32_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w128_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w128_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w128_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w256_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w256_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_1500_w256_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w32_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w32_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w32_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "32",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w128_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w128_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w128_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "128",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w256_g1",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w256_g640",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "640",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_empty_2500_w256_g1280",
+      "study": "1A",
+      "mode": "empty_launch",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-report-kernel-dispatches",
+        "-kernel",
+        "lev_empty_kernel",
+        "-grid-x",
+        "1280",
+        "-wg-x",
+        "256",
+        "-launches",
+        "2"
+      ]
+    },
+    {
+      "name": "s1_skew_g40_w128",
+      "study": "1B",
+      "mode": "wave_skew",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wave_launch_skew_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "128",
+        "-param0",
+        "64",
+        "-launches",
+        "2",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s1_skew_g40_w256",
+      "study": "1B",
+      "mode": "wave_skew",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wave_launch_skew_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "256",
+        "-param0",
+        "64",
+        "-launches",
+        "2",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds16_g20",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds16_kernel",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds16_g40",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds16_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds16_g60",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds16_kernel",
+        "-grid-x",
+        "60",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds16_g80",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds16_kernel",
+        "-grid-x",
+        "80",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds32_g20",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds32_kernel",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds32_g40",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds32_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds32_g60",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds32_kernel",
+        "-grid-x",
+        "60",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds32_g80",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds32_kernel",
+        "-grid-x",
+        "80",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds48_g20",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds48_kernel",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds48_g40",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds48_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds48_g60",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds48_kernel",
+        "-grid-x",
+        "60",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds48_g80",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds48_kernel",
+        "-grid-x",
+        "80",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds64_g20",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds64_kernel",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds64_g40",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds64_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds64_g60",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds64_kernel",
+        "-grid-x",
+        "60",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2a_lds64_g80",
+      "study": "2A",
+      "mode": "mwg_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_mwg_lds64_kernel",
+        "-grid-x",
+        "80",
+        "-wg-x",
+        "128",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2b_off_g40_s16",
+      "study": "2B",
+      "mode": "dealloc",
+      "repeats": [
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_dealloc_off_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "512",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2b_on_g40_s16",
+      "study": "2B",
+      "mode": "dealloc",
+      "repeats": [
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_dealloc_on_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "512",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2b_v192_off_g40_s16",
+      "study": "2B",
+      "mode": "dealloc",
+      "repeats": [
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_dealloc_v192_off_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "512",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2b_lds32_off_g40_s16",
+      "study": "2B",
+      "mode": "dealloc",
+      "repeats": [
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_dealloc_lds32_off_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "512",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s2b_lds32_on_g40_s16",
+      "study": "2B",
+      "mode": "dealloc",
+      "repeats": [
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_dealloc_lds32_on_kernel",
+        "-grid-x",
+        "40",
+        "-wg-x",
+        "512",
+        "-repeat",
+        "__REPEAT__",
+        "-dump-waves"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m0",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m1",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m2",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m3",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m4",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16_lat_m5",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m0",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m1",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m2",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m3",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m4",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16hi_lat_m5",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_lat_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m0_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m0_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m0_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m0_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m1_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m1_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m2_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m2_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m2_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m2_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m3_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m3_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m4_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m4_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m4_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16_b16_m4_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m0_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m0_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m1_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m1_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m2_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m2_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m3_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m3_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m4_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_b16hi_b16_m4_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_ds_store_b16_hi_burst_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m0_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m0_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m0_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m0_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m1_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m1_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m1_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m1_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m2_0x01",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m2_0x05",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x05",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m2_0x0f",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x0f",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s3_cshuffle_m2_0xff",
+      "study": "3",
+      "mode": "lds_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_cshuffle_lds_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s4a_op00_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4a_op00_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4a_op00_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4a_op01_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4a_op01_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4a_op02_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s4a_op02_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s4a_op03_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s4a_op03_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s4a_op03_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s4a_op04_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s4a_op04_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s4a_op05_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s4a_op05_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s4a_op06_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "6"
+      ]
+    },
+    {
+      "name": "s4a_op06_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "6"
+      ]
+    },
+    {
+      "name": "s4a_op06_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "6"
+      ]
+    },
+    {
+      "name": "s4a_op07_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "7"
+      ]
+    },
+    {
+      "name": "s4a_op07_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "7"
+      ]
+    },
+    {
+      "name": "s4a_op08_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "8"
+      ]
+    },
+    {
+      "name": "s4a_op08_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "8"
+      ]
+    },
+    {
+      "name": "s4a_op08_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "8"
+      ]
+    },
+    {
+      "name": "s4a_op09_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "9"
+      ]
+    },
+    {
+      "name": "s4a_op09_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "9"
+      ]
+    },
+    {
+      "name": "s4a_op10_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "10"
+      ]
+    },
+    {
+      "name": "s4a_op10_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "10"
+      ]
+    },
+    {
+      "name": "s4a_op11_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "11"
+      ]
+    },
+    {
+      "name": "s4a_op11_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "11"
+      ]
+    },
+    {
+      "name": "s4a_op11_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "11"
+      ]
+    },
+    {
+      "name": "s4a_op12_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "12"
+      ]
+    },
+    {
+      "name": "s4a_op12_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "12"
+      ]
+    },
+    {
+      "name": "s4a_op13_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "13"
+      ]
+    },
+    {
+      "name": "s4a_op13_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "13"
+      ]
+    },
+    {
+      "name": "s4a_op14_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "14"
+      ]
+    },
+    {
+      "name": "s4a_op14_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "14"
+      ]
+    },
+    {
+      "name": "s4a_op14_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "14"
+      ]
+    },
+    {
+      "name": "s4a_op15_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "15"
+      ]
+    },
+    {
+      "name": "s4a_op15_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "15"
+      ]
+    },
+    {
+      "name": "s4a_op16_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "16"
+      ]
+    },
+    {
+      "name": "s4a_op16_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "16"
+      ]
+    },
+    {
+      "name": "s4a_op16_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "16"
+      ]
+    },
+    {
+      "name": "s4a_op17_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "17"
+      ]
+    },
+    {
+      "name": "s4a_op17_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "17"
+      ]
+    },
+    {
+      "name": "s4a_op17_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "17"
+      ]
+    },
+    {
+      "name": "s4a_op18_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "18"
+      ]
+    },
+    {
+      "name": "s4a_op18_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "18"
+      ]
+    },
+    {
+      "name": "s4a_op18_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "18"
+      ]
+    },
+    {
+      "name": "s4a_op19_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "19"
+      ]
+    },
+    {
+      "name": "s4a_op19_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "19"
+      ]
+    },
+    {
+      "name": "s4a_op19_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "19"
+      ]
+    },
+    {
+      "name": "s4a_op20_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "20"
+      ]
+    },
+    {
+      "name": "s4a_op20_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "20"
+      ]
+    },
+    {
+      "name": "s4a_op20_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "20"
+      ]
+    },
+    {
+      "name": "s4a_op21_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "21"
+      ]
+    },
+    {
+      "name": "s4a_op21_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "21"
+      ]
+    },
+    {
+      "name": "s4a_op22_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "22"
+      ]
+    },
+    {
+      "name": "s4a_op22_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "22"
+      ]
+    },
+    {
+      "name": "s4a_op23_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "23"
+      ]
+    },
+    {
+      "name": "s4a_op23_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "23"
+      ]
+    },
+    {
+      "name": "s4a_op23_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "23"
+      ]
+    },
+    {
+      "name": "s4a_op24_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "24"
+      ]
+    },
+    {
+      "name": "s4a_op24_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "24"
+      ]
+    },
+    {
+      "name": "s4a_op25_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "25"
+      ]
+    },
+    {
+      "name": "s4a_op25_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "25"
+      ]
+    },
+    {
+      "name": "s4a_op26_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "26"
+      ]
+    },
+    {
+      "name": "s4a_op26_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "26"
+      ]
+    },
+    {
+      "name": "s4a_op27_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "27"
+      ]
+    },
+    {
+      "name": "s4a_op27_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "27"
+      ]
+    },
+    {
+      "name": "s4a_op28_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "28"
+      ]
+    },
+    {
+      "name": "s4a_op28_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "28"
+      ]
+    },
+    {
+      "name": "s4a_op29_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "29"
+      ]
+    },
+    {
+      "name": "s4a_op29_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "29"
+      ]
+    },
+    {
+      "name": "s4a_op29_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "29"
+      ]
+    },
+    {
+      "name": "s4a_op30_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "30"
+      ]
+    },
+    {
+      "name": "s4a_op30_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "30"
+      ]
+    },
+    {
+      "name": "s4a_op30_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "30"
+      ]
+    },
+    {
+      "name": "s4a_op31_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "31"
+      ]
+    },
+    {
+      "name": "s4a_op31_0x11",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "31"
+      ]
+    },
+    {
+      "name": "s4a_op31_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "31"
+      ]
+    },
+    {
+      "name": "s4a_op32_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "32"
+      ]
+    },
+    {
+      "name": "s4a_op32_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "32"
+      ]
+    },
+    {
+      "name": "s4a_op33_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "33"
+      ]
+    },
+    {
+      "name": "s4a_op33_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "33"
+      ]
+    },
+    {
+      "name": "s4b_bank0_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4b_bank0_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4b_bank1_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4b_bank1_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4b_bank2_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s4b_bank2_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "2"
+      ]
+    },
+    {
+      "name": "s4b_bank3_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s4b_bank3_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "3"
+      ]
+    },
+    {
+      "name": "s4b_bank4_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s4b_bank4_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "4"
+      ]
+    },
+    {
+      "name": "s4b_bank5_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s4b_bank5_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "5"
+      ]
+    },
+    {
+      "name": "s4b_bank6_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "6"
+      ]
+    },
+    {
+      "name": "s4b_bank6_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "6"
+      ]
+    },
+    {
+      "name": "s4b_bank7_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "7"
+      ]
+    },
+    {
+      "name": "s4b_bank7_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "7"
+      ]
+    },
+    {
+      "name": "s4b_bank8_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "8"
+      ]
+    },
+    {
+      "name": "s4b_bank8_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "8"
+      ]
+    },
+    {
+      "name": "s4b_bank9_0x01",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "9"
+      ]
+    },
+    {
+      "name": "s4b_bank9_0x11",
+      "study": "4B",
+      "mode": "wmma_bank_slope",
+      "repeats": [
+        32,
+        96
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "lev_wmma_bank_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "9"
+      ]
+    },
+    {
+      "name": "s4a_op34_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "34"
+      ]
+    },
+    {
+      "name": "s4a_op34_0xff",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "34"
+      ]
+    },
+    {
+      "name": "s4a_op35_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "35"
+      ]
+    },
+    {
+      "name": "s4a_op36_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "36"
+      ]
+    },
+    {
+      "name": "s4a_op37_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "37"
+      ]
+    },
+    {
+      "name": "s4a_op38_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "38"
+      ]
+    },
+    {
+      "name": "s4a_op39_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "39"
+      ]
+    },
+    {
+      "name": "s4a_op40_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "40"
+      ]
+    },
+    {
+      "name": "s4a_op41_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "41"
+      ]
+    },
+    {
+      "name": "s4a_op42_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "42"
+      ]
+    },
+    {
+      "name": "s4a_op43_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "43"
+      ]
+    },
+    {
+      "name": "s4a_op44_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "44"
+      ]
+    },
+    {
+      "name": "s4a_op45_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "45"
+      ]
+    },
+    {
+      "name": "s4a_op46_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "46"
+      ]
+    },
+    {
+      "name": "s4a_op47_0x01",
+      "study": "4A",
+      "mode": "valu_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_valu_rate_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "47"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl0_0x01",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl1_0x01",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl0_0x11",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl1_0x11",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x11",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl0_0xff",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4c_smem_cl1_0xff",
+      "study": "4C",
+      "mode": "smem_clause_slope",
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_smem_clause_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4d_bar_inv0_w32",
+      "study": "4D",
+      "mode": "bar_gl0inv_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_bar_gl0inv_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4d_bar_inv1_w32",
+      "study": "4D",
+      "mode": "bar_gl0inv_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_bar_gl0inv_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0x01",
+        "-param0",
+        "1"
+      ]
+    },
+    {
+      "name": "s4d_bar_inv0_w256",
+      "study": "4D",
+      "mode": "bar_gl0inv_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_bar_gl0inv_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "0"
+      ]
+    },
+    {
+      "name": "s4d_bar_inv1_w256",
+      "study": "4D",
+      "mode": "bar_gl0inv_slope",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "1500",
+        "-kernel",
+        "lev_bar_gl0inv_kernel",
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-repeat",
+        "__REPEAT__",
+        "-mask",
+        "0xff",
+        "-param0",
+        "1"
+      ]
+    }
+  ]
+}

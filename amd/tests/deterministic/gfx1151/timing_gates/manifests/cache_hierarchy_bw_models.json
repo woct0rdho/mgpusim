@@ -1,0 +1,2032 @@
+{
+  "probe": "cache-hierarchy-bw",
+  "cases": [
+    {
+      "name": "1a_l0v_8k_1500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_gl1_128k_1500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "131072",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "160",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_gl2_1m_1500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "1048576",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "1050",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_mall_4m_1500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "4194304",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_mall_4m_fclk1600",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-fclk-mhz",
+        "1600",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "4194304",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_dram_36m_1500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-cyclic",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "37748736",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_l0v_8k_2500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_gl1_128k_2500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "131072",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "160",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_gl2_1m_2500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "1048576",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "1050",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_mall_4m_2500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "4194304",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_dram_36m_2500",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-cyclic",
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "37748736",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_l0v_s4k_n256",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "1048576",
+        "-param1",
+        "4096",
+        "-warmup-groups",
+        "64",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1a_l0v_s64k_n256",
+      "study": "1A",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_default_kernel",
+        "-param0",
+        "16777216",
+        "-param1",
+        "65536",
+        "-warmup-groups",
+        "64",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1b_glc_8k_1500",
+      "study": "1B",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_glc_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1b_glc_128k_1500",
+      "study": "1B",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_glc_kernel",
+        "-param0",
+        "131072",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "160",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1b_glc_4m_1500",
+      "study": "1B",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_glc_kernel",
+        "-param0",
+        "4194304",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1b_gsd_8k_1500",
+      "study": "1B",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_glc_slc_dlc_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1c_l0s_8k_1500",
+      "study": "1C",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_spchase_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1c_l0s_128k_1500",
+      "study": "1C",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_spchase_kernel",
+        "-param0",
+        "131072",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "160",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1c_l0s_1m_1500",
+      "study": "1C",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_spchase_kernel",
+        "-param0",
+        "1048576",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "1050",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1c_l0s_4m_1500",
+      "study": "1C",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_spchase_kernel",
+        "-param0",
+        "4194304",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1d_gl0_inv_standalone",
+      "study": "1D",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        16,
+        48
+      ],
+      "args": [
+        "-kernel",
+        "ch_gl0_inv_standalone_kernel",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "1d_gl0_inv_pchase_8k",
+      "study": "1D",
+      "mode": "per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        32
+      ],
+      "args": [
+        "-kernel",
+        "ch_pchase_gl0_inv_kernel",
+        "-param0",
+        "8192",
+        "-param1",
+        "128",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_l0v_g1_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_l0v_g20_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl1_g1_1500",
+      "study": "2A",
+      "mode": "slope",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0x1ffff",
+        "-param1",
+        "2",
+        "-warmup-groups",
+        "8",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl1_g5_1500",
+      "study": "2A",
+      "mode": "slope",
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "5",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0x1ffff",
+        "-param1",
+        "2",
+        "-warmup-groups",
+        "8",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl1_g20_1500",
+      "study": "2A",
+      "mode": "slope",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0x1ffff",
+        "-param1",
+        "2",
+        "-warmup-groups",
+        "8",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g1_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g2_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "2",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g4_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "4",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g5_1500",
+      "study": "2A",
+      "mode": "slope_mean",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "5",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g10_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "10",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g20_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_gl2_g20_2500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        8,
+        16
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_glc_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_mall_g20_1500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        3,
+        7
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0xffff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2a_mall_g20_2500",
+      "study": "2A",
+      "mode": "slope_max",
+      "repeats": [
+        3,
+        7
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_stream_read_b128_kernel",
+        "-param0",
+        "0xffff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2b_gl2_s128",
+      "study": "2B",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_slice_stride_glc_kernel",
+        "-param0",
+        "128",
+        "-param1",
+        "16",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2b_gl2_s256",
+      "study": "2B",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_slice_stride_glc_kernel",
+        "-param0",
+        "256",
+        "-param1",
+        "16",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2b_gl2_s512",
+      "study": "2B",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_slice_stride_glc_kernel",
+        "-param0",
+        "512",
+        "-param1",
+        "16",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2b_gl2_s1024",
+      "study": "2B",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_slice_stride_glc_kernel",
+        "-param0",
+        "1024",
+        "-param1",
+        "16",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2b_gl2_s2048",
+      "study": "2B",
+      "mode": "slope_max",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_slice_stride_glc_kernel",
+        "-param0",
+        "2048",
+        "-param1",
+        "16",
+        "-warmup-groups",
+        "4",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_vscnt0",
+      "study": "3A",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_vscnt0_kernel",
+        "-param0",
+        "65536",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_vscnt2",
+      "study": "3A",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_vscnt2_kernel",
+        "-param0",
+        "65536",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_vscnt4",
+      "study": "3A",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_vscnt4_kernel",
+        "-param0",
+        "65536",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_vscnt8",
+      "study": "3A",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_vscnt8_kernel",
+        "-param0",
+        "65536",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_nowait",
+      "study": "3A",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_nowait_kernel",
+        "-param0",
+        "65536",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_nw_gl2_g1_mff",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_store_b128_nowait_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_nw_gl2_g20_mff",
+      "study": "3A",
+      "mode": "slope_max",
+      "repeats": [
+        8,
+        24
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_store_b128_nowait_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st64_nw_g1_m01",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b64_nowait_kernel",
+        "-param0",
+        "0x3fff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st32_nw_g1_m01",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b32_nowait_kernel",
+        "-param0",
+        "0x3fff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_lds_st128_g1_m01",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_lds_store_b128_nowait_kernel",
+        "-param0",
+        "0",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_copy_gl2_g1_mff",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_copy_b128_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "1",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_copy_mall_g20_mff",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        8
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_copy_b128_kernel",
+        "-param0",
+        "0xffff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3c_scr_lat_ld32",
+      "study": "3C",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        8,
+        32
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_scratch_lat_load_b32_kernel",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3c_scr_lat_st32",
+      "study": "3C",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_scratch_lat_store_b32_kernel",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3c_scr_ld_l0v_b128",
+      "study": "3C",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_scratch_load_l0v_b128_kernel",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3c_scr_ld_gl1_b128",
+      "study": "3C",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_scratch_load_gl1_b128_kernel",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3c_scr_bw_b128",
+      "study": "3C",
+      "mode": "slope_per_op",
+      "ops_per_group": 16,
+      "repeats": [
+        4,
+        16
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_scratch_bw_b128_kernel",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b128_unit_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b128_kernel",
+        "-param0",
+        "16",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0x3fff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b128_mis4_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b128_kernel",
+        "-param0",
+        "16",
+        "-param1",
+        "4",
+        "-wave-stride",
+        "0x3fff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b128_s128_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b128_kernel",
+        "-param0",
+        "128",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0xffff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b32_unit_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b32_kernel",
+        "-param0",
+        "4",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0x3fff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b32_s128_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b32_kernel",
+        "-param0",
+        "128",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0xffff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_u16_unit_l0v",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_u16_kernel",
+        "-param0",
+        "2",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0x3fff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_sload128_l0s",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_sload_b128_kernel",
+        "-param0",
+        "0",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0x1fff",
+        "-warmup-groups",
+        "16",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b128_unit_gl2",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b128_kernel",
+        "-param0",
+        "16",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0xfffff",
+        "-warmup-groups",
+        "32",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b32_unit_gl2",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b32_kernel",
+        "-param0",
+        "4",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0xfffff",
+        "-warmup-groups",
+        "32",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "4a_b32_s128_gl2",
+      "study": "4A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        10
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_coalesce_b32_kernel",
+        "-param0",
+        "128",
+        "-param1",
+        "0",
+        "-wave-stride",
+        "0xfffff",
+        "-warmup-groups",
+        "32",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2c_reuse_1x1",
+      "study": "2C",
+      "mode": "abs_mean",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-grid-x",
+        "128",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_tile_reuse_2d_kernel",
+        "-param0",
+        "0x00080010",
+        "-param1",
+        "0x00010001",
+        "-wave-stride",
+        "8",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "2c_reuse_4x4",
+      "study": "2C",
+      "mode": "abs_mean",
+      "repeats": [
+        1
+      ],
+      "args": [
+        "-grid-x",
+        "128",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_tile_reuse_2d_kernel",
+        "-param0",
+        "0x00080010",
+        "-param1",
+        "0x00040004",
+        "-wave-stride",
+        "8",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_st128_nw_mall_g20_2500",
+      "study": "3A",
+      "mode": "slope_max",
+      "repeats": [
+        3,
+        7
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_store_b128_nowait_kernel",
+        "-param0",
+        "0xffff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3a_copy_mall_g20_2500",
+      "study": "3A",
+      "mode": "slope_mean",
+      "repeats": [
+        4,
+        8
+      ],
+      "args": [
+        "-gfx1151-sclk-mhz",
+        "2500",
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_copy_b128_kernel",
+        "-param0",
+        "0xffff",
+        "-param1",
+        "0",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_full64_8L_g1_m01",
+      "study": "3B",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        4,
+        12
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_strided_kernel",
+        "-param0",
+        "0x3ffff",
+        "-param1",
+        "0x00000100",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_part32_16L_g1_m01",
+      "study": "3B",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        4,
+        12
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_strided_kernel",
+        "-param0",
+        "0x7ffff",
+        "-param1",
+        "0x01000100",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_stride128_32L_g1_m01",
+      "study": "3B",
+      "mode": "slope_per_op",
+      "ops_per_group": 8,
+      "repeats": [
+        4,
+        12
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_strided_kernel",
+        "-param0",
+        "0x7ffff",
+        "-param1",
+        "0x02000080",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_part32_16L_g20_gl2",
+      "study": "3B",
+      "mode": "slope_max",
+      "repeats": [
+        2,
+        4
+      ],
+      "args": [
+        "-grid-x",
+        "20",
+        "-wg-x",
+        "256",
+        "-mask",
+        "0xff",
+        "-kernel",
+        "ch_store_b128_strided_kernel",
+        "-param0",
+        "0xfffff",
+        "-param1",
+        "0x01000100",
+        "-warmup-groups",
+        "2",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_part32_16L_lat_mall",
+      "study": "3B",
+      "mode": "slope_per_op",
+      "ops_per_group": 4,
+      "repeats": [
+        4,
+        12
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_strided_vscnt0_kernel",
+        "-param0",
+        "0x7fffff",
+        "-param1",
+        "0x01000800",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    },
+    {
+      "name": "3b_part32_16L_lat_dram",
+      "study": "3B",
+      "mode": "slope_per_op",
+      "ops_per_group": 4,
+      "repeats": [
+        2,
+        6
+      ],
+      "args": [
+        "-grid-x",
+        "1",
+        "-wg-x",
+        "32",
+        "-mask",
+        "0x01",
+        "-kernel",
+        "ch_store_b128_strided_vscnt0_kernel",
+        "-param0",
+        "0x3ffffff",
+        "-param1",
+        "0x01000800",
+        "-warmup-groups",
+        "0",
+        "-repeat-groups",
+        "__REPEAT__"
+      ]
+    }
+  ]
+}

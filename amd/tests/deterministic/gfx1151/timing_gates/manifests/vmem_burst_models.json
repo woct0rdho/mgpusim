@@ -1,0 +1,950 @@
+{
+  "cases": [
+    {
+      "name": "s1a_b1_l0v_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n1_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b4_l0v_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n4_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b8_l0v_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b16_l0v_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n16_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b16_l0v_0x03",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n16_kernel",
+        "-mask",
+        "0x03",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b16_l0v_0x05",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n16_kernel",
+        "-mask",
+        "0x05",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b16_l0v_0x33",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n16_kernel",
+        "-mask",
+        "0x33",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b1_mall_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n1_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b8_mall_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1a_b16_mall_0x01",
+      "study": "1A",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_burst_b128_n16_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_b32_contig_n8_l0v_0x01",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_b32_contig_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_b64_contig_n8_l0v_0x01",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_b64_contig_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_b128_same_n8_l0v_0x01",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_b128_same_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_b32_stride128_n8_l0v_0x01",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_b32_stride128_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x3fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_b32_stride128_n8_l0v_0xff",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_b32_stride128_n8_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_st128_contig_n8_l0v_0x01",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_st128_contig_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_st128_contig_n8_l0v_0x03",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_st128_contig_n8_kernel",
+        "-mask",
+        "0x03",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s1b_st128_contig_n8_l0v_0xff",
+      "study": "1B",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_width_st128_contig_n8_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k0_l0v_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k0_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k4_l0v_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k4_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k15_l0v_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k15_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k0_mall_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k0_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k4_mall_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k4_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_pipe_k15_mall_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_k15_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_l0v_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_l0v_0x03",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x03",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_l0v_0x05",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x05",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_l0v_0x33",
+      "study": "2",
+      "repeats": [
+        32,
+        48
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x33",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_same_nowait_l0v_0xff",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_same_nowait_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b32_nowait_l0v_0xff",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b32_nowait_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b64_nowait_l0v_0xff",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b64_nowait_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_st128_nowait_l0v_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_st128_nowait_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_st128_nowait_l0v_0x03",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_st128_nowait_kernel",
+        "-mask",
+        "0x03",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_st128_nowait_l0v_0x05",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_st128_nowait_kernel",
+        "-mask",
+        "0x05",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_mall_0x01",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_mall_0x03",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x03",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s2_b128_nowait_mall_0x33",
+      "study": "2",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_pipe_b128_nowait_kernel",
+        "-mask",
+        "0x33",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_clause_n8_l0v_0x01",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_clause_b128_n8_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_ilock_valu_gld_l0v_0x01",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_interlock_valu_gld_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_ilock_gld_war_l0v_0x01",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_interlock_gld_valu_war_kernel",
+        "-mask",
+        "0x01",
+        "-role",
+        "0x0",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_ov_n4_wmma_l0v_m37",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_overlap_b128_n4_wmma_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x37",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_ov_k4_wmma_l0v_m37",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_overlap_b128_pipe_k4_wmma_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x37",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    },
+    {
+      "name": "s3_ov_nowait_valu_l0v_m37",
+      "study": "3",
+      "repeats": [
+        16,
+        32
+      ],
+      "args": [
+        "-kernel",
+        "vmem_overlap_b128_nowait_valu_kernel",
+        "-mask",
+        "0xff",
+        "-role",
+        "0x37",
+        "-repeat-groups",
+        "__REPEAT__",
+        "-param0",
+        "0x1fff",
+        "-param1",
+        "0"
+      ]
+    }
+  ]
+}

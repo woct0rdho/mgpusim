@@ -1,0 +1,628 @@
+{
+ "cases": [
+  {
+   "name": "a1_b1_nodly_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b1_nodly_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b1_dly1hd_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b1_dly1head_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b1_nodly_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b1_nodly_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b1_dly1hd_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b1_dly1head_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b2_nodly_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b2_nodly_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b2_dly1md_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b2_dly1mid_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b2_dly1hd_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b2_dly1head_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b4_dly2md_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b4_dly2mid_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b6_dly1md_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b6_dly1mid_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a1_b6_dly4md_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_creuse_b6_dly4mid_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_indep_wmma_0_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_indep_wmma_nodly_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_indep_wmma_1_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_indep_wmma_dly1_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_indep_valu_1_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_indep_valu_dly1_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_dep_valu_0_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_dep_valu_nodly_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_dep_valu_1_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_dep_valu_dly1_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a2_dep_valu_0_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_cons_dep_valu_nodly_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a3_salu_w0_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_salu_w0_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a3_salu_w1_vmov7_m01",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_salu_w1_vmov7_kernel",
+    "-mask",
+    "0x01",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "a3_salu_w2_vmov7_m11",
+   "study": "A",
+   "repeats": [
+    32,
+    96
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_salu_w2_vmov7_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x0",
+    "-param0",
+    "0",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_wmma_alone",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_ld128_n1_kernel",
+    "-mask",
+    "0x1",
+    "-role",
+    "0x0",
+    "-param0",
+    "1",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_ds_ld128_n4_alone",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_ld128_n4_kernel",
+    "-mask",
+    "0x10",
+    "-role",
+    "0x10",
+    "-param0",
+    "1",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_ds_ld128_n4_same_wmma",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_ld128_n4_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x10",
+    "-param0",
+    "5",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_ds_ld128_n8_k4_same_wmma",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_ld128_n8_k4_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x10",
+    "-param0",
+    "5",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_ds_ld128_n4_sib_wmma",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_ld128_n4_kernel",
+    "-mask",
+    "0x3",
+    "-role",
+    "0x2",
+    "-param0",
+    "5",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_ds_st128_n4_same_wmma",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_ds_st128_n4_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x10",
+    "-param0",
+    "4",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  },
+  {
+   "name": "b1_gld128_l0v_n4_same_wmma",
+   "study": "B1",
+   "repeats": [
+    16,
+    48
+   ],
+   "args": [
+    "-kernel",
+    "wmma_hz_peer_gld128_l0v_n4_kernel",
+    "-mask",
+    "0x11",
+    "-role",
+    "0x10",
+    "-param0",
+    "3",
+    "-param1",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ]
+  }
+ ]
+}

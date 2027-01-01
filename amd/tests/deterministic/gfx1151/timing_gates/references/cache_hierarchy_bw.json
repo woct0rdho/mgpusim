@@ -1,0 +1,485 @@
+{
+  "probe": "cache-hierarchy-bw",
+  "gpu": "Radeon 8060S (gfx1151, RDNA 3.5)",
+  "notes": "Tracked hardware reference captured on verified-idle gfx1151 at 1500 MHz and 2500 MHz SCLK under gpu_clock.sh (Studies 1-4: 5-tier latency ladder, cache hints, scalar L0S, buffer_gl0_inv, multi-WGP read/store/copy bandwidth, GL2 256 B slice interleave, cached scratch spills, and 128 B coalescing/sectoring PMCs).",
+  "cases": {
+    "1a_l0v_8k_1500": {
+      "study": "1A",
+      "hw": 75.875,
+      "unit": "cy/hop",
+      "tier": "L0V"
+    },
+    "1a_gl1_128k_1500": {
+      "study": "1A",
+      "hw": 122.875,
+      "unit": "cy/hop",
+      "tier": "GL1"
+    },
+    "1a_gl2_1m_1500": {
+      "study": "1A",
+      "hw": 217.243,
+      "unit": "cy/hop",
+      "tier": "GL2"
+    },
+    "1a_mall_4m_1500": {
+      "study": "1A",
+      "hw": 346.564,
+      "unit": "cy/hop",
+      "tier": "MALL"
+    },
+    "1a_mall_4m_fclk1600": {
+      "study": "1A",
+      "hw": 370.6,
+      "unit": "cy/hop",
+      "tier": "MALL_LOW_FCLK"
+    },
+    "1a_dram_36m_1500": {
+      "study": "1A",
+      "hw": 515.551,
+      "unit": "cy/hop",
+      "tier": "DRAM"
+    },
+    "1a_l0v_8k_2500": {
+      "study": "1A",
+      "hw": 75.875,
+      "unit": "cy/hop",
+      "tier": "L0V"
+    },
+    "1a_gl1_128k_2500": {
+      "study": "1A",
+      "hw": 122.875,
+      "unit": "cy/hop",
+      "tier": "GL1"
+    },
+    "1a_gl2_1m_2500": {
+      "study": "1A",
+      "hw": 217.241,
+      "unit": "cy/hop",
+      "tier": "GL2"
+    },
+    "1a_mall_4m_2500": {
+      "study": "1A",
+      "hw": 389.958,
+      "unit": "cy/hop",
+      "tier": "MALL"
+    },
+    "1a_dram_36m_2500": {
+      "study": "1A",
+      "hw": 658.287,
+      "unit": "cy/hop",
+      "tier": "DRAM"
+    },
+    "1a_l0v_s4k_n256": {
+      "study": "1A",
+      "hw": 75.875,
+      "unit": "cy/hop",
+      "tier": "L0V"
+    },
+    "1a_l0v_s64k_n256": {
+      "study": "1A",
+      "hw": 75.875,
+      "unit": "cy/hop",
+      "tier": "L0V"
+    },
+    "1b_glc_8k_1500": {
+      "study": "1B",
+      "hw": 217.25,
+      "unit": "cy/hop",
+      "tier": "GL2_BYPASS"
+    },
+    "1b_glc_128k_1500": {
+      "study": "1B",
+      "hw": 217.25,
+      "unit": "cy/hop",
+      "tier": "GL2_BYPASS"
+    },
+    "1b_glc_4m_1500": {
+      "study": "1B",
+      "hw": 347.186,
+      "unit": "cy/hop",
+      "tier": "MALL_BYPASS"
+    },
+    "1b_gsd_8k_1500": {
+      "study": "1B",
+      "hw": 217.25,
+      "unit": "cy/hop",
+      "tier": "GL2_BYPASS"
+    },
+    "1c_l0s_8k_1500": {
+      "study": "1C",
+      "hw": 43.62,
+      "unit": "cy/hop",
+      "tier": "L0S"
+    },
+    "1c_l0s_128k_1500": {
+      "study": "1C",
+      "hw": 100.62,
+      "unit": "cy/hop",
+      "tier": "GL1"
+    },
+    "1c_l0s_1m_1500": {
+      "study": "1C",
+      "hw": 194.01,
+      "unit": "cy/hop",
+      "tier": "GL2"
+    },
+    "1c_l0s_4m_1500": {
+      "study": "1C",
+      "hw": 323.9,
+      "unit": "cy/hop",
+      "tier": "MALL"
+    },
+    "1d_gl0_inv_standalone": {
+      "study": "1D",
+      "hw": 2.312,
+      "unit": "cy/inv",
+      "abs_tol": 0.5
+    },
+    "1d_gl0_inv_pchase_8k": {
+      "study": "1D",
+      "hw": 124.875,
+      "unit": "cy/hop",
+      "tier": "GL1_AFTER_INV"
+    },
+    "2a_l0v_g1_1500": {
+      "study": "2A",
+      "hw": 255.85,
+      "unit": "cy/grp"
+    },
+    "2a_l0v_g20_1500": {
+      "study": "2A",
+      "hw": 255.32,
+      "unit": "cy/grp"
+    },
+    "2a_gl1_g1_1500": {
+      "study": "2A",
+      "hw": 257.31,
+      "unit": "cy/grp",
+      "gl1_miss": 0.0
+    },
+    "2a_gl1_g5_1500": {
+      "study": "2A",
+      "hw": 262.42,
+      "unit": "cy/grp",
+      "gl1_miss": 0.0
+    },
+    "2a_gl1_g20_1500": {
+      "study": "2A",
+      "hw": 419.61,
+      "unit": "cy/grp",
+      "gl1_miss": 0.0,
+      "l0_miss_range": [
+        6500.0,
+        8500.0
+      ]
+    },
+    "2a_gl2_g1_1500": {
+      "study": "2A",
+      "hw": 271.87,
+      "unit": "cy/grp"
+    },
+    "2a_gl2_g2_1500": {
+      "study": "2A",
+      "hw": 274.04,
+      "unit": "cy/grp"
+    },
+    "2a_gl2_g4_1500": {
+      "study": "2A",
+      "hw": 511.45,
+      "unit": "cy/grp"
+    },
+    "2a_gl2_g5_1500": {
+      "study": "2A",
+      "hw": 662.21,
+      "unit": "cy/grp"
+    },
+    "2a_gl2_g10_1500": {
+      "study": "2A",
+      "hw": 1271.79,
+      "unit": "cy/grp"
+    },
+    "2a_gl2_g20_1500": {
+      "study": "2A",
+      "hw": 1282.94,
+      "unit": "cy/grp",
+      "l2_hit": 10240.0,
+      "l2_miss": 0.0
+    },
+    "2a_gl2_g20_2500": {
+      "study": "2A",
+      "hw": 1282.65,
+      "unit": "cy/grp",
+      "l2_hit": 10240.0,
+      "l2_miss": 0.0
+    },
+    "2a_mall_g20_1500": {
+      "study": "2A",
+      "hw": 2537.35,
+      "unit": "cy/grp",
+      "l2_miss": 10240.0
+    },
+    "2a_mall_g20_2500": {
+      "study": "2A",
+      "hw": 3037.97,
+      "unit": "cy/grp",
+      "l2_miss": 10240.0
+    },
+    "2b_gl2_s128": {
+      "study": "2B",
+      "hw": 314.79,
+      "unit": "cy/grp"
+    },
+    "2b_gl2_s256": {
+      "study": "2B",
+      "hw": 317.53,
+      "unit": "cy/grp"
+    },
+    "2b_gl2_s512": {
+      "study": "2B",
+      "hw": 637.75,
+      "unit": "cy/grp"
+    },
+    "2b_gl2_s1024": {
+      "study": "2B",
+      "hw": 1257.26,
+      "unit": "cy/grp"
+    },
+    "2b_gl2_s2048": {
+      "study": "2B",
+      "hw": 2501.45,
+      "unit": "cy/grp"
+    },
+    "3a_st128_vscnt0": {
+      "study": "3A",
+      "hw": 255.188,
+      "unit": "cy/op",
+      "bus_active": 80.0
+    },
+    "3a_st128_vscnt2": {
+      "study": "3A",
+      "hw": 84.957,
+      "unit": "cy/op",
+      "bus_active": 80.0
+    },
+    "3a_st128_vscnt4": {
+      "study": "3A",
+      "hw": 51.053,
+      "unit": "cy/op",
+      "bus_active": 80.0
+    },
+    "3a_st128_vscnt8": {
+      "study": "3A",
+      "hw": 28.578,
+      "unit": "cy/op",
+      "bus_active": 80.0
+    },
+    "3a_st128_nowait": {
+      "study": "3A",
+      "hw": 16.0,
+      "unit": "cy/op",
+      "bus_active": 80.0,
+      "bus_stall_nonzero": true
+    },
+    "3a_st128_nw_gl2_g1_mff": {
+      "study": "3A",
+      "hw": 1019.688,
+      "unit": "cy/grp",
+      "bus_active": 640.0
+    },
+    "3a_st128_nw_gl2_g20_mff": {
+      "study": "3A",
+      "hw": 2930.617,
+      "unit": "cy/grp",
+      "l2_write_hit": 10240.0
+    },
+    "3a_st64_nw_g1_m01": {
+      "study": "3A",
+      "hw": 128.0,
+      "unit": "cy/grp",
+      "bus_active": 48.0,
+      "bus_stall_nonzero": true
+    },
+    "3a_st32_nw_g1_m01": {
+      "study": "3A",
+      "hw": 65.508,
+      "unit": "cy/grp",
+      "bus_active": 32.0,
+      "bus_stall": 0.0
+    },
+    "3a_lds_st128_g1_m01": {
+      "study": "3A",
+      "hw": 80.0,
+      "unit": "cy/grp",
+      "bus_active": 80.0,
+      "bus_stall": 0.0
+    },
+    "3a_copy_gl2_g1_mff": {
+      "study": "3A",
+      "hw": 586.506,
+      "unit": "cy/grp"
+    },
+    "3a_copy_mall_g20_mff": {
+      "study": "3A",
+      "hw": 2180.444,
+      "unit": "cy/grp"
+    },
+    "3c_scr_lat_ld32": {
+      "study": "3C",
+      "hw": 75.625,
+      "unit": "cy/op",
+      "bus_active": 0.0,
+      "l0_miss": 0.0
+    },
+    "3c_scr_lat_st32": {
+      "study": "3C",
+      "hw": 232.878,
+      "unit": "cy/op",
+      "bus_active": 8.0
+    },
+    "3c_scr_ld_l0v_b128": {
+      "study": "3C",
+      "hw": 16.0,
+      "unit": "cy/op",
+      "bus_active": 0.0,
+      "l0_miss": 0.0
+    },
+    "3c_scr_ld_gl1_b128": {
+      "study": "3C",
+      "hw": 10.062,
+      "unit": "cy/op",
+      "bus_active": 0.0
+    },
+    "3c_scr_bw_b128": {
+      "study": "3C",
+      "hw": 40.661,
+      "unit": "cy/op",
+      "bus_active": 32.0
+    },
+    "4a_b128_unit_l0v": {
+      "study": "4A",
+      "hw": 214.0,
+      "unit": "cy/grp",
+      "l0_reads": 32.0
+    },
+    "4a_b128_mis4_l0v": {
+      "study": "4A",
+      "hw": 218.0,
+      "unit": "cy/grp",
+      "l0_reads": 40.0
+    },
+    "4a_b128_s128_l0v": {
+      "study": "4A",
+      "hw": 404.0,
+      "unit": "cy/grp",
+      "l0_miss": 256.0,
+      "gl1_hit": 256.0
+    },
+    "4a_b32_unit_l0v": {
+      "study": "4A",
+      "hw": 208.0,
+      "unit": "cy/grp",
+      "l0_reads": 8.0
+    },
+    "4a_b32_s128_l0v": {
+      "study": "4A",
+      "hw": 399.0,
+      "unit": "cy/grp",
+      "l0_miss": 256.0,
+      "gl1_hit": 256.0
+    },
+    "4a_u16_unit_l0v": {
+      "study": "4A",
+      "hw": 208.0,
+      "unit": "cy/grp",
+      "l0_reads": 8.0
+    },
+    "4a_sload128_l0s": {
+      "study": "4A",
+      "hw": 163.0,
+      "unit": "cy/grp"
+    },
+    "4a_b128_unit_gl2": {
+      "study": "4A",
+      "hw": 479.453,
+      "unit": "cy/grp",
+      "l0_miss": 32.0
+    },
+    "4a_b32_unit_gl2": {
+      "study": "4A",
+      "hw": 450.969,
+      "unit": "cy/grp",
+      "l0_miss": 8.0
+    },
+    "4a_b32_s128_gl2": {
+      "study": "4A",
+      "hw": 502.0,
+      "unit": "cy/grp",
+      "l0_miss": 256.0,
+      "l2_hit": 256.0
+    },
+    "2c_reuse_1x1": {
+      "study": "2C",
+      "hw": 17418.8,
+      "unit": "cy"
+    },
+    "2c_reuse_4x4": {
+      "study": "2C",
+      "hw": 13662.2,
+      "unit": "cy"
+    },
+    "3a_st128_nw_mall_g20_2500": {
+      "study": "3A",
+      "hw": 4475.25,
+      "unit": "cy/grp"
+    },
+    "3a_copy_mall_g20_2500": {
+      "study": "3A",
+      "hw": 3078.87,
+      "unit": "cy/grp"
+    },
+    "3b_full64_8L_g1_m01": {
+      "study": "3B",
+      "hw": 17.625,
+      "unit": "cy/op",
+      "l2_miss": 0.0,
+      "dram_reads": 0.0
+    },
+    "3b_part32_16L_g1_m01": {
+      "study": "3B",
+      "hw": 32.0,
+      "unit": "cy/op",
+      "l2_miss": 0.0,
+      "dram_reads": 0.0
+    },
+    "3b_stride128_32L_g1_m01": {
+      "study": "3B",
+      "hw": 64.062,
+      "unit": "cy/op",
+      "l2_miss": 0.0,
+      "dram_reads": 0.0
+    },
+    "3b_part32_16L_g20_gl2": {
+      "study": "3B",
+      "hw": 2679.5,
+      "unit": "cy/grp",
+      "l2_write_hit": 20480.0,
+      "l2_miss": 0.0,
+      "dram_reads": 0.0,
+      "dram_writes": 0.0
+    },
+    "3b_part32_16L_lat_mall": {
+      "study": "3B",
+      "hw": 326.25,
+      "unit": "cy/op",
+      "l2_miss": 0.0,
+      "dram_reads": 0.0
+    },
+    "3b_part32_16L_lat_dram": {
+      "study": "3B",
+      "hw": 326.25,
+      "unit": "cy/op",
+      "l2_miss": 0.0,
+      "dram_reads": 0.0
+    }
+  }
+}

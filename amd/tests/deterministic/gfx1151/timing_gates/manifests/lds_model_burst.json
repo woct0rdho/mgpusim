@@ -1,0 +1,1044 @@
+{
+ "cases": [
+  {
+   "name": "burst_w32_n1_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n1_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n1_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n1_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n1_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n1_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n1_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n1_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n2_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n2_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n2_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n2_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n2_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n2_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n2_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n2_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n4_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n4_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n4_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n4_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n4_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n4_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n4_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n4_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n8_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n8_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n8_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n8_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n8_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n8_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w32_n8_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w32_ld_f0_n8_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "4",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n1_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n1_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n1_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n1_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n1_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n1_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n1_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n1_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n2_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n2_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n2_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n2_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n2_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n2_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n2_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n2_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n4_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n4_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n4_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n4_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n4_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n4_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n4_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n4_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n8_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n8_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n8_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n8_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n8_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n8_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w64_n8_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w64_ld_f0_n8_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "8",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n1_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n1_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n1_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n1_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n1_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n1_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n1_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n1_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n2_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n2_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n2_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n2_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n2_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n2_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n2_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n2_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n4_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n4_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n4_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n4_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n4_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n4_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n4_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n4_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k0",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k0_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k1",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k1_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k2",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k2_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k3",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k3_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k4",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k4_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k5",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k5_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k6",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k6_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  },
+  {
+   "name": "burst_w128_n8_k7",
+   "probe": "lds-burst",
+   "args": [
+    "-kernel",
+    "lds_probe_w128_ld_f0_n8_k7_kernel",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-mask",
+    "0x01",
+    "-wg-x",
+    "32",
+    "-param0",
+    "16",
+    "-warmup-dispatches",
+    "0",
+    "-report-all"
+   ],
+   "cu": false
+  }
+ ]
+}

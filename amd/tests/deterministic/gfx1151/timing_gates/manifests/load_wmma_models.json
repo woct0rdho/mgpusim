@@ -1,0 +1,2440 @@
+{
+ "cases": [
+  {
+   "name": "wmma_only_m00",
+   "group": "base",
+   "args": [
+    "-mode",
+    "wmma-only",
+    "-load-wave-mask",
+    "0x00",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "load_only_mff",
+   "group": "base",
+   "args": [
+    "-mode",
+    "load-only",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "load_only_m0f",
+   "group": "base",
+   "args": [
+    "-mode",
+    "load-only",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m01",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x01",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m03",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x03",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m07",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x07",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m0f",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m1f",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x1f",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m33",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x33",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m37",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x37",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m55",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_maa",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0xaa",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_mf0",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0xf0",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m81",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x81",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m7e",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x7e",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m0f_l2",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m0f_l4",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m0f_l8",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "8",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m55_l4",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "overlap_m37_l4",
+   "group": "base",
+   "args": [
+    "-mode",
+    "overlap",
+    "-load-wave-mask",
+    "0x37",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "load_only_mff_l4",
+   "group": "base",
+   "args": [
+    "-mode",
+    "load-only",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p144_w1_lockstep",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_m0f_p144_w1_lockstep",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p128_w1_lockstep",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "128",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p144_w2_lockstep",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p144_w3_lockstep",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "3",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p144_w1_dephase",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "dephase",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p144_w1_clause",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "staged_mff_p128_w3_clause",
+   "group": "staged",
+   "args": [
+    "-mode",
+    "staged",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "128",
+    "-wmma-per-fragment",
+    "3",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l1_w1",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l1_w2",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l1_w4",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l1_w8",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "8",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l1_w1",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l1_w2",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l1_w4",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l1_w8",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "1",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "8",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w1",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w2",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w4",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w8",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "8",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w1",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "1",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w2",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w4",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w8",
+   "group": "P1",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "8",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m55_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m33_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x33",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m55_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m33_l2_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x33",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l2_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m55_l4_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m33_l4_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x33",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l2_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m55_l4_w4",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l8_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "8",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l8_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "8",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "1",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l8_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "8",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l8_w2",
+   "group": "P2",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "8",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l2_w2_p144",
+   "group": "P3",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l2_w2_p128",
+   "group": "P3",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "128",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l2_w2_p256",
+   "group": "P3",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "256",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l2_w4_p128",
+   "group": "P3",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "2",
+    "-lds-pitch",
+    "128",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "lockstep",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w2_dephase",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "dephase",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w2_clause",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_mff_l4_w2_partial",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "partialwait",
+    "-ring-groups",
+    "2",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w2_dephase",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "dephase",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w2_clause",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_mff_l4_w2_partial",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0xff",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "2",
+    "-schedule",
+    "partialwait",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4_dephase",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "dephase",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4_clause",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4_setprio",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "setprio",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4_sleep",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "sleepwakeup",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m0f_l4_w4_partial",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "partialwait",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4_dephase",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "dephase",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4_clause",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4_setprio",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "setprio",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4_sleep",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "sleepwakeup",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m0f_l4_w4_partial",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x0f",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "partialwait",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m55_l4_w4_setprio",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "setprio",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m55_l4_w4_sleep",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "sleepwakeup",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_l0v_m55_l4_w4_clause",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "clause",
+    "-ring-groups",
+    "4",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m55_l4_w4_setprio",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "setprio",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  },
+  {
+   "name": "pipe_mall_m55_l4_w4_sleep",
+   "group": "P4",
+   "args": [
+    "-mode",
+    "pipelined",
+    "-load-wave-mask",
+    "0x55",
+    "-loads-per-group",
+    "4",
+    "-lds-pitch",
+    "144",
+    "-wmma-per-fragment",
+    "4",
+    "-schedule",
+    "sleepwakeup",
+    "-ring-groups",
+    "0",
+    "-repeat-groups",
+    "__REPEAT__",
+    "-grid-x",
+    "1"
+   ],
+   "repeats": [
+    32,
+    96
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1516 @@
+{
+  "cases": [
+    {
+      "name": "base-128-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-128-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-128-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-128-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-256-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-256-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-256-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-256-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-512-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-512-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-512-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-512-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-1024-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-1024-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-1024-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-1024-32",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-128-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-128-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-valu-128-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-valu-128-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "dab-128-32",
+      "dir": "model-dab",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dab_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k0-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_k0_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k1-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k1_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vop2-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vopd-128-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-512-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-512-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-valu-512-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-valu-512-32",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "dab-512-32",
+      "dir": "model-dab",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dab_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k0-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_k0_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k1-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k1_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vop2-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vopd-512-32",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "32",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-128-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-128-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-128-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-128-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-256-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-256-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-256-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-256-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "256",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-512-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-512-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-512-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-512-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "base-1024-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dualwave_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "valu-1024-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "chain-1024-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "novopd-1024-96",
+      "dir": "model-final5",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "1024",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_valu_novopd_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-128-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-128-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-valu-128-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-valu-128-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "dab-128-96",
+      "dir": "model-dab",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dab_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k0-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_k0_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k1-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k1_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vop2-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vopd-128-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "128",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-512-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-512-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep2-valu-512-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep2_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "indep4-valu-512-96",
+      "dir": "model-indep",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_indep4_valu_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "dab-512-96",
+      "dir": "model-dab",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_dab_chain_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k0-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_k0_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k1-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k1_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vop2-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vop2_k32_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k2-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k2_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k4-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k4_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k8-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k8_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k16-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k16_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k24-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k24_scheduler_kernel"
+      ]
+    },
+    {
+      "name": "k32-vopd-512-96",
+      "dir": "model-ratio",
+      "args": [
+        "-repeat-groups",
+        "96",
+        "-wg-x",
+        "512",
+        "-grid-x",
+        "1",
+        "-kernel",
+        "wmma_ratio_vopd_k32_scheduler_kernel"
+      ]
+    }
+  ]
+}

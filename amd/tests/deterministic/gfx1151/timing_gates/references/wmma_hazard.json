@@ -1,0 +1,430 @@
+{
+ "meta": {
+  "target": "gfx1151",
+  "clock_mhz": 1500,
+  "hw_repeats": [
+   256,
+   1024
+  ],
+  "study_b2_ds_ld128_p1_0_colliding_phases": [
+   7,
+   9,
+   10,
+   11,
+   12
+  ],
+  "study_b2_ds_ld128_p1_0_base_cycles": 118.0,
+  "study_b2_ds_ld128_p1_0_hit_cycles": 119.0
+ },
+ "cases": {
+  "a1_b1_nodly_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b1_nodly_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 34.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 33.987,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 11.0,
+    "SQ_WAIT_INST_ANY": 11.0
+   }
+  },
+  "a1_b1_dly1hd_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b1_dly1head_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 34.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 34.027,
+    "SQ_WAIT_DELAY_ALU": 10.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a1_b1_nodly_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b1_nodly_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 66.0,
+    "4": 66.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 66.0,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 24.0,
+    "SQ_WAIT_INST_SCA": 64.0,
+    "SQ_WAIT_INST_ANY": 88.0
+   }
+  },
+  "a1_b1_dly1hd_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b1_dly1head_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 66.0,
+    "4": 66.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 64.169,
+    "SQ_WAIT_DELAY_ALU": 84.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a1_b2_nodly_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b2_nodly_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 68.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 68.064,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 11.0,
+    "SQ_WAIT_INST_SCA": 33.0,
+    "SQ_WAIT_INST_ANY": 44.0
+   }
+  },
+  "a1_b2_dly1md_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b2_dly1mid_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 68.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 68.073,
+    "SQ_WAIT_DELAY_ALU": 42.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a1_b2_dly1hd_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b2_dly1head_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 134.0,
+    "4": 134.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 132.26,
+    "SQ_WAIT_DELAY_ALU": 102.0,
+    "SQ_WAIT_INST_VALU": 52.0,
+    "SQ_WAIT_INST_SCA": 64.0,
+    "SQ_WAIT_INST_ANY": 116.0
+   }
+  },
+  "a1_b4_dly2md_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b4_dly2mid_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 136.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 136.03,
+    "SQ_WAIT_DELAY_ALU": 107.0,
+    "SQ_WAIT_INST_VALU": 2.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 2.0
+   }
+  },
+  "a1_b6_dly1md_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b6_dly1mid_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 402.276,
+    "4": 402.276
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 402.32,
+    "SQ_WAIT_DELAY_ALU": 209.306,
+    "SQ_WAIT_INST_VALU": 476.568,
+    "SQ_WAIT_INST_SCA": 61.923,
+    "SQ_WAIT_INST_ANY": 538.491
+   }
+  },
+  "a1_b6_dly4md_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_creuse_b6_dly4mid_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 204.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 202.264,
+    "SQ_WAIT_DELAY_ALU": 106.0,
+    "SQ_WAIT_INST_VALU": 69.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 69.0
+   }
+  },
+  "a2_indep_wmma_0_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_indep_wmma_nodly_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 66.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 66.017,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 10.0,
+    "SQ_WAIT_INST_SCA": 32.0,
+    "SQ_WAIT_INST_ANY": 42.0
+   }
+  },
+  "a2_indep_wmma_1_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_indep_wmma_dly1_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 132.0,
+    "4": 132.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 132.043,
+    "SQ_WAIT_DELAY_ALU": 162.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 50.0,
+    "SQ_WAIT_INST_ANY": 50.0
+   }
+  },
+  "a2_indep_valu_1_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_indep_valu_dly1_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 35.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 34.957,
+    "SQ_WAIT_DELAY_ALU": 9.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a2_dep_valu_0_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_dep_valu_nodly_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 41.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 41.233,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 17.0,
+    "SQ_WAIT_INST_ANY": 17.0
+   }
+  },
+  "a2_dep_valu_1_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_dep_valu_dly1_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 41.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 41.99,
+    "SQ_WAIT_DELAY_ALU": 17.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a2_dep_valu_0_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_cons_dep_valu_nodly_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 70.0,
+    "4": 70.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 69.974,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 28.0,
+    "SQ_WAIT_INST_SCA": 66.0,
+    "SQ_WAIT_INST_ANY": 94.0
+   }
+  },
+  "a3_salu_w0_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_salu_w0_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 21.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 21.613,
+    "SQ_WAIT_DELAY_ALU": 0.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 0.0,
+    "SQ_WAIT_INST_ANY": 0.0
+   }
+  },
+  "a3_salu_w1_vmov7_m01": {
+   "study": "A",
+   "kernel": "wmma_hz_salu_w1_vmov7_kernel",
+   "mask": "0x01",
+   "timer": {
+    "0": 45.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 44.999,
+    "SQ_WAIT_DELAY_ALU": 2.0,
+    "SQ_WAIT_INST_VALU": 0.0,
+    "SQ_WAIT_INST_SCA": 12.0,
+    "SQ_WAIT_INST_ANY": 12.0
+   }
+  },
+  "a3_salu_w2_vmov7_m11": {
+   "study": "A",
+   "kernel": "wmma_hz_salu_w2_vmov7_kernel",
+   "mask": "0x11",
+   "timer": {
+    "0": 148.036,
+    "4": 148.036
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 147.995,
+    "SQ_WAIT_DELAY_ALU": 3.919,
+    "SQ_WAIT_INST_VALU": 149.354,
+    "SQ_WAIT_INST_SCA": 6.555,
+    "SQ_WAIT_INST_ANY": 155.909
+   }
+  },
+  "b1_wmma_alone": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_ld128_n1_kernel",
+   "mask": "0x1",
+   "role": "0x0",
+   "param0": 1,
+   "param1": 0,
+   "timer": {
+    "0": 136.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 136.001,
+    "SQ_WAIT_CNT_LGKM": 0.001,
+    "SQ_WAIT_CNT_VMVS": -0.001
+   }
+  },
+  "b1_ds_ld128_n4_alone": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_ld128_n4_kernel",
+   "mask": "0x10",
+   "role": "0x10",
+   "param0": 1,
+   "param1": 0,
+   "timer": {
+    "4": 76.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 75.996,
+    "SQ_WAIT_CNT_LGKM": 47.999,
+    "SQ_WAIT_CNT_VMVS": 0.0
+   }
+  },
+  "b1_ds_ld128_n4_same_wmma": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_ld128_n4_kernel",
+   "mask": "0x11",
+   "role": "0x10",
+   "param0": 5,
+   "param1": 0,
+   "timer": {
+    "0": 136.956,
+    "4": 380.159
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 380.159,
+    "SQ_WAIT_CNT_LGKM": 240.017,
+    "SQ_WAIT_CNT_VMVS": 0.0
+   }
+  },
+  "b1_ds_ld128_n8_k4_same_wmma": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_ld128_n8_k4_kernel",
+   "mask": "0x11",
+   "role": "0x10",
+   "param0": 5,
+   "param1": 0,
+   "timer": {
+    "0": 138.18,
+    "4": 380.004
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 380.0,
+    "SQ_WAIT_CNT_LGKM": 215.002,
+    "SQ_WAIT_CNT_VMVS": 0.0
+   }
+  },
+  "b1_ds_ld128_n4_sib_wmma": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_ld128_n4_kernel",
+   "mask": "0x3",
+   "role": "0x2",
+   "param0": 5,
+   "param1": 0,
+   "timer": {
+    "0": 136.0,
+    "1": 380.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 379.998,
+    "SQ_WAIT_CNT_LGKM": 240.003,
+    "SQ_WAIT_CNT_VMVS": 0.003
+   }
+  },
+  "b1_ds_st128_n4_same_wmma": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_ds_st128_n4_kernel",
+   "mask": "0x11",
+   "role": "0x10",
+   "param0": 4,
+   "param1": 0,
+   "timer": {
+    "0": 136.5,
+    "4": 312.0
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 311.99,
+    "SQ_WAIT_CNT_LGKM": 196.0,
+    "SQ_WAIT_CNT_VMVS": 0.0
+   }
+  },
+  "b1_gld128_l0v_n4_same_wmma": {
+   "study": "B1",
+   "kernel": "wmma_hz_peer_gld128_l0v_n4_kernel",
+   "mask": "0x11",
+   "role": "0x10",
+   "param0": 3,
+   "param1": 0,
+   "timer": {
+    "0": 136.591,
+    "4": 336.056
+   },
+   "pmc": {
+    "SQ_BUSY_CYCLES": 336.078,
+    "SQ_WAIT_CNT_LGKM": -0.01,
+    "SQ_WAIT_CNT_VMVS": 254.997
+   }
+  }
+ }
+}
