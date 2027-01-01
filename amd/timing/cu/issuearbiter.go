@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
@@ -55,19 +56,36 @@ func (a *IssueArbiter) Arbitrate(
 // takes both, so a turn issues two fast VALU instructions or one slow one.
 const simdTurnVALUSlots = 2
 
-// arbitratePool picks the wavefronts of one SIMD that issue, oldest wavefront
-// first within each priority class: one per execution unit, with two exceptions. A
-// special instruction, such as s_nop, runs in no execution unit, so every
-// ready one issues. With rotation, the VALU instructions share the VALU slots
-// of the SIMD's turn.
+// arbitratePool picks the wavefronts of one SIMD that issue. The RDNA 3.5
+// scheduler selects one wave per execution unit by wave priority
+// {min(3, SysPrio + UserPrio), WaveAge} and then checks the selected
+// instruction's register and pipe hazards. A hazard on the selected wave stalls
+// that unit's slot instead of falling back to a lower-priority wave. Clauses
+// lock their execution unit to the clause owner.
+//
+//nolint:gocognit,gocyclo,funlen
 func (a *IssueArbiter) arbitratePool(
 	wfPools []*WavefrontPool,
 	simdID int,
 	wfToIssue []*Wavefront,
 ) []*Wavefront {
 	wfPool := wfPools[simdID]
+	clauseWave := a.findClauseWavefront(wfPool)
+	var clauseExe insts.ExeUnit
+	if clauseWave != nil {
+		exec := clauseWave.execution()
+		if exec.ActiveClauseLength > 0 {
+			clauseExe = exec.ActiveClauseExeUnit
+		} else if next := clauseWave.NextInst(); next != nil {
+			clauseExe = next.ExeUnit
+		}
+	}
+	isRDNA35 := a.cu.comp.Spec.ArchitectureType == arch.RDNA35
+	clauseUnit := rdna35ArbUnit(clauseExe, isRDNA35)
 	var vectorTurn waveHandle
 	typeMask := make([]bool, 7)
+	selectedByType := make([]*Wavefront, 7)
+	var tiedByType [7][]*Wavefront
 	var turn valuTurn
 	for _, handle := range a.issueOrder(wfPool) {
 		wf := wfPool.cu.wave(handle)
@@ -83,7 +101,15 @@ func (a *IssueArbiter) arbitratePool(
 			a.cu.matrixCoreWaits(wf, next) {
 			continue
 		}
-		if a.issueBlocked(wf, next) {
+		if a.rotation && a.issueBlocked(wf, next) {
+			continue
+		}
+		if !a.rotation && a.stage1Blocked(wf, next) {
+			continue
+		}
+		if clauseWave != nil && wf.handle != clauseWave.handle &&
+			rdna35ArbUnit(next.ExeUnit, isRDNA35) == clauseUnit &&
+			(clauseExe != insts.ExeUnitScalar || next.FormatType == insts.SMEM) {
 			continue
 		}
 
@@ -99,23 +125,505 @@ func (a *IssueArbiter) arbitratePool(
 
 		switch {
 		case next.ExeUnit == insts.ExeUnitSpecial:
+			if !a.rotation && isRDNA35 {
+				unit := rdna35ArbUnit(next.ExeUnit, true)
+				a.collectRDNA35Candidate(unit, wf, &tiedByType)
+				typeMask[unit] = true
+				break
+			}
 			wfToIssue = append(wfToIssue, wf)
 		case a.rotation && next.ExeUnit == insts.ExeUnitVALU:
 			if turn.take(next, a.cu.comp.Spec.IssueTiming.AsymmetricVALU) {
 				wfToIssue = append(wfToIssue, wf)
 			}
+		case !a.rotation:
+			unit := rdna35ArbUnit(next.ExeUnit, isRDNA35)
+			if isRDNA35 {
+				a.collectRDNA35Candidate(unit, wf, &tiedByType)
+			} else {
+				candidate := selectedByType[unit]
+				if candidate == nil || issueBefore(wf, candidate) {
+					selectedByType[unit] = wf
+				}
+			}
+			typeMask[unit] = true
 		case !typeMask[next.ExeUnit]:
 			wfToIssue = append(wfToIssue, wf)
 			typeMask[next.ExeUnit] = true
+		default:
+			break
+		}
+	}
+
+	if !a.rotation {
+		for unit := range selectedByType {
+			if !typeMask[unit] {
+				continue
+			}
+			chosen := selectedByType[unit]
+			if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+				chosen = a.selectRDNA35Winner(simdID, unit, tiedByType[unit])
+			}
+			if chosen == nil {
+				continue
+			}
+			next := chosen.NextInst()
+			if next == nil || a.stage2Blocked(chosen, next) {
+				continue
+			}
+			wfToIssue = append(wfToIssue, chosen)
 		}
 	}
 
 	return wfToIssue
 }
 
+// rdna35ArbUnit maps an execution unit to its per-SIMD issue arbitration port.
+// On RDNA 3.5, VMEM and LDS instructions share one per-SIMD MEM/LDS issue port
+// (confirmed by ATT l0v_m0f_l4_w4_setprio and SQ_WAIT_INST_VMEM >= SQ_WAIT_INST_LDS).
+func rdna35ArbUnit(exe insts.ExeUnit, isRDNA35 bool) int {
+	if isRDNA35 && exe == insts.ExeUnitLDS {
+		return int(insts.ExeUnitVMem)
+	}
+	return int(exe)
+}
+
+// rdna35ArbQuantumCycles is the 4-cycle arbitration window directly observed in
+// gfx1151 ATT traces across SALU, VALU, and clause workloads (contested switches
+// occur on a 4-cycle grid with geometric run-length distribution (1/2)^k for 2
+// waves and uniform 25% transitions across 4 waves on base-512).
+const rdna35ArbQuantumCycles = 4
+
+// collectRDNA35Candidate retains all eligible wavefronts tied at the highest
+// RDNA 3.5 priority key {min(3, SysPrio + UserPrio), WaveAge}.
+func (a *IssueArbiter) collectRDNA35Candidate(
+	unit int, wf *Wavefront, tiedByType *[7][]*Wavefront,
+) {
+	list := tiedByType[unit]
+	if len(list) == 0 {
+		tiedByType[unit] = append(list, wf)
+		return
+	}
+	cmp := compareRDNA35Priority(wf, list[0])
+	switch {
+	case cmp > 0:
+		tiedByType[unit] = append(list[:0], wf)
+	case cmp == 0:
+		tiedByType[unit] = append(list, wf)
+	}
+}
+
+// compareRDNA35Priority compares the RDNA 3.5 priority key
+// {min(3, SysPrio + UserPrio), WaveAge[3:0]} (ISA §4.3).
+func compareRDNA35Priority(a, b *Wavefront) int {
+	ae, be := a.execution(), b.execution()
+	if ae.UserPriority != be.UserPriority {
+		if ae.UserPriority > be.UserPriority {
+			return 1
+		}
+		return -1
+	}
+	if ae.WaveAge != be.WaveAge {
+		if ae.WaveAge > be.WaveAge {
+			return 1
+		}
+		return -1
+	}
+	return 0
+}
+
+// selectRDNA35Winner selects one wave among the highest-priority contenders for
+// (simdID, unit). While the current unit owner remains eligible within its
+// 4-cycle quantum it holds the unit; when the quantum expires or the owner
+// leaves eligibility, a deterministic per-SIMD LFSR selects uniformly among
+// the tied contenders and opens a new 4-cycle quantum.
+func (a *IssueArbiter) selectRDNA35Winner(
+	simdID, unit int, contenders []*Wavefront,
+) *Wavefront {
+	if len(contenders) == 0 {
+		return nil
+	}
+	st := a.state()
+	a.ensureRDNA35ArbState(simdID)
+	now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+
+	owner := st.UnitOwner[simdID][unit]
+	if owner != 0 && now < st.UnitQuantumUntil[simdID][unit] {
+		for _, wf := range contenders {
+			if wf.handle == owner {
+				return wf
+			}
+		}
+	}
+
+	var chosen *Wavefront
+	if len(contenders) == 1 || unit == int(insts.ExeUnitSpecial) {
+		// Sequencer-local control instructions (s_clause, s_delay_alu, s_nop,
+		// s_waitcnt, s_barrier, etc.) do not consume the execution-unit LFSR.
+		chosen = contenders[0]
+	} else {
+		r := a.nextSIMDArbRand(simdID)
+		chosen = contenders[int(r%uint32(len(contenders)))]
+	}
+	st.UnitOwner[simdID][unit] = chosen.handle
+	st.UnitQuantumUntil[simdID][unit] = now + rdna35ArbQuantumCycles
+	return chosen
+}
+
+// rdna35ArbLFSRResetSeed is the base SQG reset seed for WGP 0. Distinct
+// physical WGPs (SE, SA, WGP) mix their hardware coordinates into the WGP's
+// SQG LFSR so 20 concurrent WGPs do not run lockstep-identical tie-break
+// sequences, while the four SIMD32s within one WGP preserve uniform reset
+// alignment.
+const rdna35ArbLFSRResetSeed uint32 = 0x9e3779b9
+
+func rdna35WGPLFSRSeed(spec Spec) uint32 {
+	wgpID := uint32((spec.HardwareShaderEngineID << 6) |
+		(spec.HardwareShaderArrayID << 4) |
+		spec.HardwareWGPID)
+	if wgpID == 0 {
+		return rdna35ArbLFSRResetSeed
+	}
+	seed := rdna35ArbLFSRResetSeed ^ (wgpID * 0x85ebca6b)
+	seed ^= seed >> 13
+	seed *= 0xc2b2ae35
+	seed ^= seed >> 16
+	if seed == 0 {
+		return rdna35ArbLFSRResetSeed
+	}
+	return seed
+}
+
+func (a *IssueArbiter) ensureRDNA35ArbState(simdID int) {
+	st := a.state()
+	for len(st.UnitOwner) <= simdID {
+		st.UnitOwner = append(st.UnitOwner, [7]waveHandle{})
+	}
+	for len(st.UnitQuantumUntil) <= simdID {
+		st.UnitQuantumUntil = append(st.UnitQuantumUntil, [7]uint64{})
+	}
+	seed := rdna35WGPLFSRSeed(a.cu.comp.Spec)
+	for len(st.ArbitrationLFSR) <= simdID {
+		st.ArbitrationLFSR = append(st.ArbitrationLFSR, seed)
+	}
+}
+
+func (a *IssueArbiter) nextSIMDArbRand(simdID int) uint32 {
+	x := a.state().ArbitrationLFSR[simdID]
+	if x == 0 {
+		x = rdna35ArbLFSRResetSeed
+	}
+	// 32-bit Galois/xorshift LFSR (no short-period aliasing with loop counts).
+	x ^= x << 13
+	x ^= x >> 17
+	x ^= x << 5
+	a.state().ArbitrationLFSR[simdID] = x
+	return x
+}
+
+// issueBefore reports whether a should issue before b at the same execution
+// unit. A higher user priority wins; otherwise a wavefront that has never
+// issued, or that has waited longer since its last issue, goes first. The UID
+// makes the order deterministic when issue times tie.
+func issueBefore(a, b *Wavefront) bool {
+	aexec, bexec := a.execution(), b.execution()
+	if aexec.UserPriority != bexec.UserPriority {
+		return aexec.UserPriority > bexec.UserPriority
+	}
+
+	if aexec.HasIssued != bexec.HasIssued {
+		return !aexec.HasIssued
+	}
+
+	if aexec.LastIssueCycle != bexec.LastIssueCycle {
+		return aexec.LastIssueCycle < bexec.LastIssueCycle
+	}
+
+	return a.UID < b.UID
+}
+
 func (a *IssueArbiter) issueBlocked(wf *Wavefront, next *insts.Inst) bool {
-	return a.cu.issueDelayed(wf, next) ||
-		(a.scoreboardEnabled && wf.scoreboard() != nil && wf.scoreboard().HasHazard(next))
+	return a.stage1Blocked(wf, next) || a.stage2Blocked(wf, next)
+}
+
+func (a *IssueArbiter) rdna35GetregBlocked(wf *Wavefront) bool {
+	exec := wf.execution()
+	now := a.cu.CurrentTime()
+	nowCycle := a.cu.comp.Spec.Freq.Cycle(now)
+	notBefore := exec.GetregNotBefore
+	raiseCycle := func(target uint64) {
+		if target > nowCycle {
+			if at := a.cu.comp.Spec.Freq.NCyclesLater(int(target-nowCycle), now); at > notBefore {
+				notBefore = at
+			}
+		}
+	}
+	raiseCycle(wf.state().VA_VDSTNotBefore)
+	if simd := a.cu.simdUnitOrNil(exec.SIMDID); simd != nil {
+		raiseCycle(simd.waveVALUFIFOReady(wf.handle, nowCycle))
+	}
+	if scalar := a.cu.scalarUnit(exec.SIMDID); scalar != nil {
+		raiseCycle(scalar.waveSALUFIFOReady(wf.handle, nowCycle))
+	}
+	if vmem, ok := a.cu.VectorMemUnit.(*VectorMemoryUnit); ok {
+		raiseCycle(vmem.waveVMEMFIFOReady(wf.handle, exec.SIMDID, nowCycle))
+	}
+	if now < notBefore {
+		a.cu.comp.TickAt(notBefore)
+		return true
+	}
+	return false
+}
+
+//nolint:gocognit,funlen // Stage-1 holdoffs are enumerated per architecture in issue order.
+func (a *IssueArbiter) stage1Blocked(wf *Wavefront, next *insts.Inst) bool {
+	exec := wf.execution()
+	if a.cu.CurrentTime() < exec.LaunchReadyAt {
+		a.cu.comp.TickAt(exec.LaunchReadyAt)
+		return true
+	}
+	if a.cu.CurrentTime() < exec.BranchRedirectNotBefore {
+		return true
+	}
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		nowCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		var deadline uint64
+		switch next.ExeUnit {
+		case insts.ExeUnitLDS:
+			deadline = max(wf.state().VA_VDSTNotBefore, wf.state().VMemToLDSNotBefore)
+			if vmem, ok := a.cu.VectorMemUnit.(*VectorMemoryUnit); ok &&
+				vmem.waveHasPendingBus(wf.handle, exec.SIMDID) {
+				if ready := vmem.waveVMEMFIFOReady(wf.handle, exec.SIMDID, nowCycle); ready > nowCycle {
+					a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+						int(ready-nowCycle), a.cu.CurrentTime()))
+				} else {
+					a.cu.comp.TickLater()
+				}
+				return true
+			}
+		case insts.ExeUnitVMem:
+			deadline = wf.state().VA_VDSTNotBefore
+		case insts.ExeUnitSpecial:
+			// buffer_gl0_inv is an MUBUF/VMEM cache-control instruction on
+			// RDNA 3.5 (ATT lev_mwg_lds16 g40 and 8x(gl0_inv+v_add)=190 cy):
+			// it waits for prior VALU/WMMA VGPR writebacks (VA_VDST).
+			if specialInstName(next) == "buffer_gl0_inv" {
+				deadline = wf.state().VA_VDSTNotBefore
+			}
+		case insts.ExeUnitVALU:
+			deadline = wf.state().VM_VSRCNotBefore
+			if vmem, ok := a.cu.VectorMemUnit.(*VectorMemoryUnit); ok &&
+				vmem.waveHasPendingBusWAR(wf.handle, exec.SIMDID, next) {
+				if ready := vmem.waveVMEMFIFOReady(wf.handle, exec.SIMDID, nowCycle); ready > nowCycle {
+					a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+						int(ready-nowCycle), a.cu.CurrentTime()))
+				} else {
+					a.cu.comp.TickLater()
+				}
+				return true
+			}
+		}
+		if nowCycle < deadline {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+				int(deadline-nowCycle), a.cu.CurrentTime()))
+			return true
+		}
+		if a.cu.vmemBlockedByCntLimit(wf, next) {
+			return true
+		}
+		if wait := rdna35VALUVCCHazardWait(wf, next); wait > 0 {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(wait, a.cu.CurrentTime()))
+			return true
+		}
+		if next.InstName == "s_getreg_b32" && a.rdna35GetregBlocked(wf) {
+			return true
+		}
+	}
+	if exec.ActiveClauseLength > 0 && next.ExeUnit != exec.ActiveClauseExeUnit {
+		return true
+	}
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitScalar &&
+		a.cu.CurrentTime() < exec.VALUToScalarNotBefore {
+		a.cu.comp.TickAt(exec.VALUToScalarNotBefore)
+		return true
+	}
+	if a.waveBlockedByDelayALU(wf) {
+		return true
+	}
+	return a.cu.issueDelayed(wf, next)
+}
+
+//nolint:gocognit,gocyclo,funlen
+func (a *IssueArbiter) stage2Blocked(wf *Wavefront, next *insts.Inst) bool {
+	exec := wf.execution()
+	if a.scoreboardEnabled && wf.scoreboard() != nil {
+		cReuse := wmmaCReuse(exec, next)
+		if wf.scoreboard().HasHazardWithCReuse(next, cReuse) {
+			valuBypass := a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				next.ExeUnit == insts.ExeUnitVALU &&
+				wf.scoreboard().hazardOnlyFromVALUVGPR(next)
+			saluBypass := a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+				isSALUFIFOInst(next) && wf.scoreboard().hazardOnlyFromSALU(next)
+			if !valuBypass && !saluBypass {
+				return true
+			}
+		}
+	}
+
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitLDS && !a.cu.ldsCanAcceptWaveFor(wf) {
+		return true
+	}
+
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitVMem && !a.cu.vmemCanAcceptWaveFor(wf, next) {
+		return true
+	}
+
+	if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		specialInstName(next) == "s_barrier" {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := exec.SIMDID
+		st := a.state()
+		for len(st.BarrierFreeUntil) <= simd {
+			st.BarrierFreeUntil = append(st.BarrierFreeUntil, 0)
+		}
+		for len(st.BarrierWindowCycle) <= simd {
+			st.BarrierWindowCycle = append(st.BarrierWindowCycle, 0)
+		}
+		if now < st.BarrierFreeUntil[simd] &&
+			(st.BarrierWindowCycle[simd] == 0 || now != st.BarrierWindowCycle[simd]) {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+				int(st.BarrierFreeUntil[simd]-now), a.cu.CurrentTime()))
+			return true
+		}
+	}
+
+	if isWMMAInst(next) {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if !simd.canAcceptWMMA(now) {
+			if freeAt := simd.nextVALUIssueReadyCycle(next, now); freeAt > now {
+				a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+					int(freeAt-now), a.cu.CurrentTime()))
+			}
+			return true
+		}
+	} else if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitVALU {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		simd := a.cu.simdUnit(exec.SIMDID)
+		if simd == nil || !simd.canAcceptVALUFor(next, now) {
+			if simd != nil {
+				if freeAt := simd.nextVALUIssueReadyCycle(next, now); freeAt > now {
+					a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+						int(freeAt-now), a.cu.CurrentTime()))
+				}
+			}
+			return true
+		}
+	} else if a.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		isSALUFIFOInst(next) {
+		now := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+		if simd := a.cu.simdUnitOrNil(exec.SIMDID); simd != nil &&
+			!simd.canAcceptSALUFromVALUQueue(wf, now) {
+			if freeAt := simd.nextVALUCreditFreeCycle(now); freeAt > now {
+				a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+					int(freeAt-now), a.cu.CurrentTime()))
+			}
+			return true
+		}
+		if scalar := a.cu.scalarUnit(exec.SIMDID); scalar != nil && !scalar.canAcceptSALU(now) {
+			freeAt := scalar.nextSALUFIFOFreeCycle(now)
+			if freeAt > now {
+				a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+					int(freeAt-now), a.cu.CurrentTime()))
+			}
+			return true
+		}
+	}
+
+	return false
+}
+
+// canIssueWave reports whether a wavefront's next instruction may issue now.
+func (a *IssueArbiter) canIssueWave(wf *Wavefront) bool {
+	if wf.execution().State != wavefront.WfReady {
+		return false
+	}
+
+	next := wf.NextInst()
+	if next == nil {
+		return false
+	}
+	if a.cu.sccBranchWaits(wf, next) || a.cu.waitsForOrderedVector(wf, next) ||
+		a.cu.matrixCoreWaits(wf, next) {
+		return false
+	}
+
+	return !a.issueBlocked(wf, next)
+}
+
+func (a *IssueArbiter) findClauseWavefront(wfPool *WavefrontPool) *Wavefront {
+	// An active clause owns the SIMD's execution unit until its count ends,
+	// unless the wave is stalled waiting on an I-cache miss (NextInst == nil),
+	// which breaks the clause on RDNA 3.5 hardware.
+	for _, wf := range wfPool.waves() {
+		exec := wf.execution()
+		if exec.ActiveClauseLength > 0 {
+			if exec.State == wavefront.WfReady && wf.NextInst() == nil {
+				exec.ActiveClauseLength = 0
+				exec.ActiveClauseExeUnit = 0
+				continue
+			}
+			return wf
+		}
+	}
+	var best *Wavefront
+	for _, wf := range wfPool.waves() {
+		exec := wf.execution()
+		if exec.PendingClauseLength == 0 || exec.State != wavefront.WfReady ||
+			wf.NextInst() == nil || !a.canIssueWave(wf) {
+			continue
+		}
+		if best == nil || issueBefore(wf, best) {
+			best = wf
+		}
+	}
+
+	return best
+}
+
+func (a *IssueArbiter) waveHasClauseLock(wf *Wavefront) bool {
+	exec := wf.execution()
+	if exec.ActiveClauseLength > 0 {
+		return true
+	}
+
+	// A pending clause only locks issue once its owner can actually enter the
+	// clause. A wave waiting in s_waitcnt must not starve the other waves.
+	return exec.PendingClauseLength > 0 &&
+		exec.State == wavefront.WfReady && wf.NextInst() != nil
+}
+
+func (a *IssueArbiter) waveBlockedByDelayALU(wf *Wavefront) bool {
+	currentCycle := a.cu.comp.Spec.Freq.Cycle(a.cu.CurrentTime())
+	exec := wf.execution()
+	for _, rule := range exec.DelayALURules {
+		if rule.InstructionOffset != 0 {
+			continue
+		}
+
+		if ready, ok := delayALURuleReadyForWave(a.cu, wf, rule, currentCycle); ok &&
+			currentCycle < ready {
+			a.cu.comp.TickAt(a.cu.comp.Spec.Freq.NCyclesLater(
+				int(ready-currentCycle), a.cu.CurrentTime()))
+			return true
+		}
+	}
+
+	return false
 }
 
 // fairVectorWave returns the wavefront, among those ready to issue a vector
@@ -221,7 +729,13 @@ func isOneVReg(o *insts.Operand) bool {
 // and the wake-ups for issue turns both ask it.
 func (cu *ComputeUnit) sccBranchWaits(wf *Wavefront, next *insts.Inst) bool {
 	notBefore := wf.execution().SCCBranchNotBefore
-	if !readsScalarALUResult(next) || cu.CurrentTime() >= notBefore {
+	reads := readsScalarALUResult(next)
+	if !reads && cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+		next.ExeUnit == insts.ExeUnitBranch {
+		// RDNA 3.5 scalar EXEC/VCC writes also feed conditional branches.
+		reads = instReadsVCC(next) || instReadsEXEC(next)
+	}
+	if !reads || cu.CurrentTime() >= notBefore {
 		return false
 	}
 

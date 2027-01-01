@@ -3,6 +3,7 @@ package cu
 import (
 	"sort"
 
+	"github.com/sarchlab/akita/v5/mem/vm"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 )
@@ -30,6 +31,10 @@ type InstFetchReqInfo struct {
 	Req       messaging.Msg
 	Wavefront *Wavefront
 	Address   uint64
+	Line      uint64
+	PID       vm.PID
+	SIMD      int
+	Coalesced bool
 	// Epoch is the wavefront's fetch stream at the time of the request.
 	Epoch uint64
 	// Prefetch marks a line read ahead into the instruction cache.

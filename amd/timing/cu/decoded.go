@@ -1,6 +1,9 @@
 package cu
 
-import "github.com/sarchlab/mgpusim/v5/amd/insts"
+import (
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
+)
 
 // maxInstBytes is the size of the longest instruction encoding.
 const maxInstBytes = 12
@@ -10,6 +13,7 @@ const maxInstBytes = 12
 // context and deliberately bypass this cache.
 type decodeKey struct {
 	decoder      *insts.Disassembler
+	archType     arch.Type
 	cdna3, cdna4 bool
 	encoding     string
 	pc           uint64
@@ -32,7 +36,7 @@ func (cu *ComputeUnit) decodeDescription(raw []byte, pc uint64) (*insts.Inst, er
 		return value, err
 	}
 	if value, ok := cu.decoded[decodeKey{
-		decoder: decoder, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
+		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
 	}]; ok {
 		return value, nil
 	}
@@ -44,7 +48,7 @@ func (cu *ComputeUnit) decodeDescription(raw []byte, pc uint64) (*insts.Inst, er
 		cu.decoded = make(map[decodeKey]*insts.Inst)
 	}
 	cu.decoded[decodeKey{
-		decoder: decoder, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
+		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
 	}] = value
 	return value, nil
 }
@@ -61,7 +65,7 @@ func (cu *ComputeUnit) decodeNext(buf []byte) (*insts.Inst, error) {
 	// encoding in the cache is never the beginning of a longer instruction.
 	for size := 4; size <= min(len(buf), maxInstBytes); size += 4 {
 		if value, ok := cu.decoded[decodeKey{
-			decoder: decoder, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(buf[:size]),
+			decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(buf[:size]),
 		}]; ok {
 			return value, nil
 		}

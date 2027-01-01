@@ -31,6 +31,8 @@ func DefaultSpec() Spec {
 		LDSBytes:                     64 * 1024,
 		LDSReturnCycles:              44,
 		Log2CachelineSize:            6,
+		InstFetchByteSize:            InstFetchByteSize,
+		ScalarUnitCount:              1,
 		NumSinglePrecisionUnits:      16,
 		VecMemInstPipelineStages:     6,
 		VecMemTransPipelineStages:    10,
@@ -173,7 +175,15 @@ func SpecForArchitecture(archType arch.Type) Spec {
 	spec.MaxBarrierWorkGroups = cfg.TimingMaxBarrierWorkGroups
 	spec.SingleWaveWGBypassBarrier = cfg.TimingSingleWaveWGBypassBarrier
 	if archType == arch.RDNA35 {
+		spec.ScalarUnitCount = 1
 		spec.Log2CachelineSize = 7
+		spec.InstFetchByteSize = 128
+		// gfx1151 completes WMMAs asynchronously in a per-SIMD pipe and
+		// tracks ordinary VALU results with a register scoreboard. The SIMD
+		// issue slot itself is one cycle wide; the scoreboard and WMMA pipe
+		// model the result latencies. ATT shows an ~8-cycle idle wait between
+		// s_cmp and an immediately following s_cbranch_scc0/1. Keep the value
+		// under direct gate measurement in issue-scale-probe.md.
 		spec.RegisterScoreboard = true
 		spec.SCCToBranchCycles = 9
 	}
@@ -208,18 +218,42 @@ func (b *Builder) equipScheduler(cu *ComputeUnit) {
 }
 
 func (b *Builder) equipScalarUnits(cu *ComputeUnit) {
-	branchUnit := NewBranchUnit(cu, b.resources.ALU)
-	cu.BranchUnit = branchUnit
+	branchCount := 1
+	if b.spec.ArchitectureType == arch.RDNA35 {
+		// gfx1151 issues branches independently on all four SIMDs
+		// (issue-scale-probe Study 1b).
+		branchCount = b.spec.SIMDCount
+	}
+	cu.BranchUnits = make([]SubComponent, branchCount)
+	for i := 0; i < branchCount; i++ {
+		unit := NewBranchUnit(cu, b.resources.ALU)
+		unit.index = i
+		cu.BranchUnits[i] = unit
+	}
+	cu.BranchUnit = cu.BranchUnits[0]
 
 	scalarDecoder := NewDecodeUnit(cu)
 	scalarDecoder.stage = cu.comp.Name() + ".decode_scalar"
 	scalarDecoder.index = 0
+	scalarDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.ScalarDecoder = scalarDecoder
-	scalarUnit := NewScalarUnit(cu, b.resources.ALU)
-	scalarUnit.log2CachelineSize = b.spec.Log2CachelineSize
-	cu.ScalarUnit = scalarUnit
+
+	count := b.spec.ScalarUnitCount
+	if count < 1 {
+		count = 1
+	}
+	cu.ScalarUnits = make([]SubComponent, count)
+	for i := 0; i < count; i++ {
+		unit := NewScalarUnit(cu, b.resources.ALU)
+		unit.index = i
+		unit.log2CachelineSize = b.spec.Log2CachelineSize
+		cu.ScalarUnits[i] = unit
+	}
+	cu.ScalarUnit = cu.ScalarUnits[0]
 	for i := 0; i < b.spec.SIMDCount; i++ {
-		scalarDecoder.AddExecutionUnit(scalarUnit)
+		// RDNA 3.5 pairs SIMD 0/2 and 1/3 in the two hardware CU halves.
+		unit := cu.ScalarUnits[i%count]
+		scalarDecoder.AddExecutionUnit(unit)
 	}
 }
 
@@ -227,6 +261,12 @@ func (b *Builder) equipSIMDUnits(cu *ComputeUnit, name string) {
 	vectorDecoder := NewDecodeUnit(cu)
 	vectorDecoder.stage = cu.comp.Name() + ".decode_vector"
 	vectorDecoder.index = 1
+	vectorDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
+	vectorDecoder.simdQueueLimit = 1
+	if b.spec.IssueRotation {
+		// One issue turn may take two fast VALU instructions of the same SIMD.
+		vectorDecoder.simdQueueLimit = simdTurnVALUSlots
+	}
 	cu.VectorDecoder = vectorDecoder
 	for i := 0; i < b.spec.SIMDCount; i++ {
 		simdName := fmt.Sprintf(name+".SIMD%d", i)
@@ -252,10 +292,13 @@ func (b *Builder) equipLDSUnit(cu *ComputeUnit) {
 	ldsDecoder := NewDecodeUnit(cu)
 	ldsDecoder.stage = cu.comp.Name() + ".decode_lds"
 	ldsDecoder.index = 2
+	ldsDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.LDSDecoder = ldsDecoder
 
 	cu.LDSUnit = NewLDSUnit(cu, b.resources.ALU)
-	if b.spec.IsCDNA3 || b.spec.IsCDNA4 {
+	if b.spec.ArchitectureType == arch.RDNA35 {
+		cu.LDSUnit = &rdna35LDSUnit{cu: cu}
+	} else if b.spec.IsCDNA3 || b.spec.IsCDNA4 {
 		cu.LDSUnit = &cdna3LDSUnit{cu: cu, alu: b.resources.ALU}
 	}
 
@@ -268,6 +311,7 @@ func (b *Builder) equipVectorMemoryUnit(cu *ComputeUnit, name string) {
 	vectorMemDecoder := NewDecodeUnit(cu)
 	vectorMemDecoder.stage = cu.comp.Name() + ".decode_vmem"
 	vectorMemDecoder.index = 3
+	vectorMemDecoder.passthrough = b.spec.ArchitectureType == arch.RDNA35
 	cu.VectorMemDecoder = vectorMemDecoder
 
 	vectorLine := b.spec.Log2VectorCachelineSize

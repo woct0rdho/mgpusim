@@ -40,6 +40,15 @@ const (
 
 	// VectorBatchPortName exchanges homogeneous groups with a batch ROB.
 	VectorBatchPortName = "VectorBatch[0]"
+
+	// VectorMemExtraPortName is the second physical-CU vector issue port on a
+	// gfx1151 WGP. It is bound only when the platform splits vector memory by
+	// CU half (SIMD 0/2 and SIMD 1/3).
+	VectorMemExtraPortName = "VectorMemExtra[0]"
+
+	// L1VControlPortName sends cache maintenance requests (buffer_gl0_inv)
+	// to this WGP's physical-CU L0V caches when configured.
+	L1VControlPortName = "L1VControl[0]"
 )
 
 // numWfPools is the number of wavefront pools in a compute unit. The v4
@@ -86,8 +95,28 @@ type Spec struct {
 	// consume a barrier resource.
 	SingleWaveWGBypassBarrier bool `json:"single_wave_wg_bypass_barrier"`
 
-	// VectorMemModules selects the destination for vector memory requests.
+	// VectorMemModules selects the destination for vector memory requests
+	// issued by physical CU 0 (SIMD 0/2 on gfx1151).
 	VectorMemModules mem.AddressMapper `json:"vector_mem_modules"`
+
+	// VectorMemModules1 is the destination for physical CU 1 (SIMD 1/3).
+	// Empty means one shared vector path.
+	VectorMemModules1 mem.AddressMapper `json:"vector_mem_modules1"`
+
+	// VectorMemGLCModules and VectorMemGLCModules1 are optional GLC bypass
+	// destinations (bypasses L0V and GL1 allocation while preserving L1VTLB
+	// translation and L0V+GL1 miss traversal latency). Empty routes GLC
+	// through the ordinary vector path.
+	VectorMemGLCModules  mem.AddressMapper `json:"vector_mem_glc_modules,omitempty"`
+	VectorMemGLCModules1 mem.AddressMapper `json:"vector_mem_glc_modules1,omitempty"`
+	// VectorMemGLCNTModules and VectorMemGLCNTModules1 are optional GLC+DLC
+	// non-temporal bypass destinations (preserves non-temporal hint past AT).
+	VectorMemGLCNTModules  mem.AddressMapper `json:"vector_mem_glcnt_modules,omitempty"`
+	VectorMemGLCNTModules1 mem.AddressMapper `json:"vector_mem_glcnt_modules1,omitempty"`
+
+	// L1VControlPorts holds the optional Control ports of this WGP's physical-CU
+	// L0V caches for buffer_gl0_inv invalidation.
+	L1VControlPorts [2]messaging.RemotePort `json:"l1v_control_ports,omitempty"`
 	// InstMem and ScalarMem are fixed request destinations, supplied before Build.
 	InstMem   messaging.RemotePort `json:"inst_mem"`
 	ScalarMem messaging.RemotePort `json:"scalar_mem"`
@@ -119,12 +148,39 @@ type Spec struct {
 	// SGPRCount is the number of scalar registers in the compute unit.
 	SGPRCount int `json:"sgpr_count"`
 
+	// ScalarUnitCount is the number of independent scalar/branch issue
+	// pipelines in the modeled compute unit. A gfx1151 logical WGP has two
+	// hardware CUs and therefore two SALU paths; a GCN3 CU has one.
+	ScalarUnitCount int `json:"scalar_unit_count"`
+
 	// LDSBytes is the size of the local data share in bytes.
 	LDSBytes int `json:"lds_bytes"`
 
 	// LDSReturnCycles is the fixed gfx942 completion latency beyond SIMD
 	// port transfer and serial bank replays. GCN3 uses its legacy pipeline.
 	LDSReturnCycles int `json:"lds_return_cycles"`
+
+	// RDNA35LDSReturnCycles is the fixed post-service latency of an RDNA 3.5
+	// LDS instruction, measured with the lds-fragment-probe single-wave
+	// latency sweep after subtracting the transfer phases.
+	RDNA35LDSReturnCycles int `json:"rdna35_lds_return_cycles"`
+
+	// RDNA35LDSStoreExtraCycles is the extra completion delay of an RDNA 3.5
+	// DS store relative to a same-width load, measured from the store/load
+	// single-wave probes and SQ_INST_CYCLES_LDS.
+	RDNA35LDSStoreExtraCycles int `json:"rdna35_lds_store_extra_cycles"`
+
+	// RDNA35LDSBarrierActiveCycles is the active/issue pipeline time of an
+	// s_barrier before the wave enters barrier wait on a multi-wave
+	// work-group.
+	RDNA35LDSBarrierActiveCycles int `json:"rdna35_lds_barrier_active_cycles"`
+	// RDNA35LDSBarrierReleaseCycles is the fixed release latency added after
+	// the last live wave of a multi-wave work-group arrives at s_barrier.
+	RDNA35LDSBarrierReleaseCycles int `json:"rdna35_lds_barrier_release_cycles"`
+	// RDNA35VGPRReturnTailCycles is the shared CU VGPR writeback pipeline tail
+	// traversed by both LDS load returns and TD/L0V vector load returns after
+	// the per-CU 128 B/cycle return crossbar (18 cycles on gfx1151).
+	RDNA35VGPRReturnTailCycles int `json:"rdna35_vgpr_return_tail_cycles"`
 
 	// Log2CachelineSize is the cacheline size as a power of 2. It is also the
 	// line size of the instruction cache: with block fetch, a block lies in
@@ -134,6 +190,10 @@ type Spec struct {
 	// Log2VectorCachelineSize overrides the default line size for coalesced vector accesses.
 	// Zero uses Log2CachelineSize. Scalar and instruction reads use Log2CachelineSize.
 	Log2VectorCachelineSize uint64 `json:"log2_vector_cacheline_size"`
+
+	// InstFetchByteSize is the instruction-fetch line size without block
+	// fetch. Zero uses the package default of 64 bytes.
+	InstFetchByteSize int `json:"inst_fetch_byte_size"`
 
 	// NumSinglePrecisionUnits is the number of single-precision units per
 	// SIMD. GCN3 uses 16, CDNA3 uses 32.
@@ -166,6 +226,13 @@ type Spec struct {
 	// DwordCoalescingAtL1 charges single-dword vector reads at L1 tag admission
 	// instead of also applying the per-line CU coalescing penalty.
 	DwordCoalescingAtL1 bool `json:"dword_coalescing_at_l1"`
+
+	// VMemStoreAckLatency is the additional commit-acknowledgement delay
+	// (in CU cycles) after a vector-memory store's memory response arrives
+	// before s_waitcnt vscnt observes the store as complete. On RDNA 3.5,
+	// global stores write through TCP/GL1/GL2 (~250 cycles to vscnt ack even
+	// on GL2 hit), independent of L2 read-hit latency.
+	VMemStoreAckLatency int `json:"vmem_store_ack_latency"`
 
 	// RegisterScoreboard enables the register scoreboard and SIMD pipelining
 	// feature.
@@ -286,17 +353,35 @@ type State struct {
 	InstFetch                                 []FetchState
 	Scalar                                    []ScalarAccessState
 	Vector                                    []VectorAccessState
-	WFTimes                                   map[uint64]timing.VTimeInPicoSec
-	SRegisters                                []byte
-	VRegisters                                [][]byte
-	Scheduler                                 SchedulerState
-	Decoders                                  []DecoderState
-	Branch, LDS                               StageState
+	VectorReturns                             []VectorReturnState
+	// VMemReturnSeq tracks each vector load's issue-order sequence number.
+	// RDNA 3.5 releases vector-memory results in this order across waves.
+	VMemReturnSeq             map[uint64]VMemReturnOrder
+	NextVectorReturnSeq       []uint64
+	NextVectorReturnToRelease []uint64
+	VMemReturnBusFree         []uint64
+	WFTimes                   map[uint64]timing.VTimeInPicoSec
+	SRegisters                []byte
+	VRegisters                [][]byte
+	Scheduler                 SchedulerState
+	Decoders                  []DecoderState
+	Branch, LDS               StageState
+	// BranchUnits holds per-SIMD branch pipelines beyond the legacy Branch
+	// slot (index 0 uses Branch).
+	BranchUnits []StageState
+	// FrontBuffers holds the per-SIMD instruction front buffer shared by
+	// the wavefronts of one SIMD. Lines are kept in FIFO order.
+	FrontBuffers []FrontBufferState
 	// BranchTaken records whether the branch in the write stage changed the PC.
 	BranchTaken bool
 	BankedLDS   BankedLDSState
+	RDNA35LDS   RDNA35LDSState
 	ScalarUnit  ScalarUnitState
+	// ScalarUnits holds the additional scalar pipelines. ScalarUnit remains
+	// the first pipeline for checkpoint and legacy tests.
+	ScalarUnits []ScalarUnitState
 	VectorUnit  VectorUnitState
+	GL0Inv      [vmemIssuePartitions]GL0InvState
 	Texture     textureState
 	SIMDs       []SIMDState
 
@@ -330,15 +415,74 @@ type Ports struct {
 	ScalarMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
 	VectorBatch  []messaging.Port `akita:"role=github.com/sarchlab/mgpusim/v5/amd/timing/internal/vectorbatch.requester"`
 	VectorMem    messaging.Port   `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
+	// VectorMemExtra holds the second physical-CU vector port when the
+	// platform splits vector memory by CU half.
+	VectorMemExtra []messaging.Port `akita:"role=github.com/sarchlab/akita/v5/mem/memprotocol.requester"`
+	// L1VControl holds the optional L0V maintenance requester port for buffer_gl0_inv.
+	L1VControl []messaging.Port `akita:"role=github.com/sarchlab/akita/v5/mem/memcontrolprotocol.requester"`
 }
-type Middlewares struct{ CU *cuMiddleware }
+type Middlewares struct {
+	CU *cuMiddleware
+
+	// Init runs after the compute unit has created its execution units. It is a
+	// middleware only so that the component framework can hold it; Handle does
+	// nothing. Reporters use it for trackers that need a live ComputeUnit.
+	Init *initHook
+}
 type cuMiddleware struct{ cu *ComputeUnit }
 
+type initHook struct {
+	callbacks []func(*ComputeUnit)
+}
+
+// AddAfterInitialize schedules a callback for the end of CU initialization.
+func (m *Middlewares) AddAfterInitialize(fn func(*ComputeUnit)) {
+	if fn == nil {
+		return
+	}
+	if m.Init == nil {
+		m.Init = &initHook{}
+	}
+	m.Init.callbacks = append(m.Init.callbacks, fn)
+}
+
+func (m *initHook) Handle(timing.Event) bool { return false }
+
 func (m *cuMiddleware) Handle(timing.Event) bool { return m.cu.Tick() }
-func (m *Middlewares) Initialize(c *Comp) {
+func validateVectorMemSpec(c *Comp) {
 	if err := c.Spec.VectorMemModules.Validate(); err != nil {
 		panic("cu: VectorMemModules: " + err.Error())
 	}
+	hasExtraModules := len(c.Spec.VectorMemModules1.Destinations) > 0
+	for name, m := range map[string]mem.AddressMapper{
+		"VectorMemModules1":     c.Spec.VectorMemModules1,
+		"VectorMemGLCModules":   c.Spec.VectorMemGLCModules,
+		"VectorMemGLCModules1":  c.Spec.VectorMemGLCModules1,
+		"VectorMemGLCNTModules": c.Spec.VectorMemGLCNTModules,
+		"VectorMemGLCNTModules1": c.Spec.VectorMemGLCNTModules1,
+	} {
+		if len(m.Destinations) > 0 {
+			if err := m.Validate(); err != nil {
+				panic("cu: " + name + ": " + err.Error())
+			}
+		}
+	}
+	hasL1VControl := c.Spec.L1VControlPorts[0] != "" || c.Spec.L1VControlPorts[1] != ""
+	if (len(c.Ports.L1VControl) == 1) != hasL1VControl || len(c.Ports.L1VControl) > 1 {
+		panic(fmt.Sprintf("cu: %s has %d L1VControl ports; bind one exactly when L1VControlPorts is configured",
+			c.Name(), len(c.Ports.L1VControl)))
+	}
+	if len(c.Ports.VectorMemExtra) != 0 && !hasExtraModules {
+		panic("cu: VectorMemExtra requires VectorMemModules1")
+	}
+	if hasExtraModules && len(c.Ports.VectorMemExtra) != 1 {
+		panic(fmt.Sprintf("cu: %s has %d extra vector ports; it needs one",
+			c.Name(), len(c.Ports.VectorMemExtra)))
+	}
+}
+
+func (m *Middlewares) Initialize(c *Comp) {
+	validateVectorMemSpec(c)
 	if len(c.Ports.CoherentScalar) > 1 || (len(c.Ports.CoherentScalar) == 1) != (c.Spec.CoherentScalar != "") {
 		panic("cu: bind one CoherentScalar port when a destination is configured")
 	}
@@ -373,7 +517,14 @@ func (m *Middlewares) Initialize(c *Comp) {
 
 	cu := &ComputeUnit{comp: c, names: makeTaskNames(c.Name()), Decoder: c.Resources.Decoder}
 	m.CU = &cuMiddleware{cu: cu}
+	if m.Init == nil {
+		m.Init = &initHook{}
+	}
 	cu.initializeUnits()
+
+	for _, fn := range m.Init.callbacks {
+		fn(cu)
+	}
 }
 
 // MiddlewareOf returns the ComputeUnit middleware attached to a timing

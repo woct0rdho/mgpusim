@@ -10,6 +10,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/messaging/direct"
 	"github.com/sarchlab/akita/v5/sim/messaging/twowaybuffered"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu/cdna3"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/kernels"
@@ -121,12 +122,18 @@ func checkpointCUAndSimulation(t *testing.T, tracking bool, specs ...Spec) (*Com
 	if spec.InstPrefetchLines > 0 {
 		names = append(names, InstPrefetchPortName)
 	}
+	if spec.L1VControlPorts[0] != "" || spec.L1VControlPorts[1] != "" {
+		names = append(names, "L1VControl[0]")
+	}
 	for _, name := range names {
 		comp.BindPort(name, twowaybuffered.MakeBuilder().WithSimulation(simulation).
 			WithSpec(twowaybuffered.Spec{IncomingCapacity: 4, OutgoingCapacity: 4}).Build())
 	}
 	if spec.CoherentScalar != "" {
 		direct.NewConnection("Coherent", simulation, spec.Freq).BindPort(comp.Ports.CoherentScalar[0])
+	}
+	if spec.L1VControlPorts[0] != "" || spec.L1VControlPorts[1] != "" {
+		direct.NewConnection("L1VControl", simulation, spec.Freq).BindPort(comp.Ports.L1VControl[0])
 	}
 	simulation.Initialize()
 	return MiddlewareOf(comp), simulation
@@ -426,6 +433,183 @@ func TestCheckpointKeepsBlockFetchState(t *testing.T) {
 	fetch := restored.comp.State.InstFetch[len(restored.comp.State.InstFetch)-1]
 	if !fetch.Prefetch || fetch.Epoch != 3 || fetch.Address != 0x1080 {
 		t.Fatalf("prefetch was restored as %+v", fetch)
+	}
+}
+
+//nolint:funlen // Round-trips scheduler, LDS, and SIMD VGPR-port state together.
+func TestCheckpointKeepsRDNA35LDSAndSchedulerState(t *testing.T) {
+	spec := DefaultSpec()
+	spec.ArchitectureType = arch.RDNA35
+	spec.RegisterScoreboard = true
+	spec.SIMDCount = 4
+	spec.RDNA35VGPRReturnTailCycles = 18
+	original := checkpointCU(t, spec)
+	wf := checkpointGroup(original).waves()[0]
+	wf.state().LDSReturnVisibleAt = 412
+	wf.state().BranchResolveNotBefore = 9876
+	wf.state().VA_VDSTNotBefore = 515
+	wf.state().VM_VSRCNotBefore = 626
+	wf.state().VMemToLDSNotBefore = 737
+	wf.state().HasScoreboard = true
+	wf.state().Scoreboard.SGPRSALUForwardUntil[1] = 4
+	wf.state().Scoreboard.SGPRFromVALU[6] = true
+	wf.state().Scoreboard.EXECVALUUntil = 7
+	wf.state().Scoreboard.MaxBusy = 7
+	wf.execution().RecentTransReadyCycles = [3]uint64{120, 110, 0}
+	wf.execution().RecentTransIssueCount = 2
+	wf.execution().HardwareWaveSlot = 5
+	wf.execution().LaunchReadyAt = 888
+	wf.execution().VGPRDeallocated = true
+
+	original.comp.State.Scheduler.BarrierCtrlFreeUntil = 777
+	original.comp.State.Scheduler.BarrierWindowCycle = []uint64{10, 0, 20, 0}
+	original.comp.State.SIMDs[0].WMMAPipe = []WMMAPipeEntry{
+		{WF: handleOf(wf), Start: 67, End: 100, Collision: true},
+		{WF: handleOf(wf), Start: 100, End: 134, Collision: false},
+	}
+	original.comp.State.SIMDs[0].VALUCredits = []VALUCreditEntry{
+		{WF: handleOf(wf), FreeCycle: 101},
+		{WF: handleOf(wf), FreeCycle: 135},
+	}
+	original.comp.State.SIMDs[0].TransFIFO = []VALUFIFOEntry{
+		{WF: handleOf(wf), Inst: 55, ExecCycle: 204, ReadyCycle: 211},
+	}
+	original.comp.State.SIMDs[0].VALUIssueFreeAt = 150
+	original.comp.State.SIMDs[0].TransIssueFreeAt = 205
+	original.comp.State.SIMDs[0].LastWMMAWF = handleOf(wf)
+	original.comp.State.SIMDs[0].LastWMMADstReg = 40
+	original.comp.State.SIMDs[0].LastWMMADstRegCount = 8
+	original.comp.State.SIMDs[0].LastOpWasVALU = true
+
+	lds := &original.comp.State.RDNA35LDS
+	lds.CUReturnFree = [2]uint64{300, 310}
+	lds.CULoadReturnEnd = [2]uint64{304, 318}
+	lds.CUReturnPairPhases = [2]int{4, 0}
+	lds.CULoadBusEnd = [2]uint64{123, 124}
+	lds.CULoadUsedPhases = [2][2]int{{16, 8}, {0, 4}}
+	lds.CULoadDonePhases = [2][2]int{{4, 0}, {0, 0}}
+	lds.CULoadReleases[0][0] = []RDNA35LDSCreditRelease{{Cycle: 350, Phases: 8}}
+	lds.Ports[0][0].NextCU = 1
+	lds.Ports[0][0].CUQueue[0] = []RDNA35LDSTask{
+		{Slot: 0, SIMD: 0, Inst: 99, Rounds: 4, ReadyAt: 220, FirstPhase: true, CmdPhases: 4},
+	}
+
+	restored := roundTripCUState(t, original)
+	view := restored.wave(handleOf(wf))
+	if view.state().LDSReturnVisibleAt != 412 ||
+		view.state().BranchResolveNotBefore != 9876 ||
+		view.state().VA_VDSTNotBefore != 515 ||
+		view.state().VM_VSRCNotBefore != 626 ||
+		view.state().VMemToLDSNotBefore != 737 ||
+		view.state().Scoreboard.SGPRSALUForwardUntil[1] != 4 ||
+		!view.state().Scoreboard.SGPRFromVALU[6] ||
+		view.state().Scoreboard.EXECVALUUntil != 7 ||
+		view.execution().RecentTransIssueCount != 2 ||
+		view.execution().RecentTransReadyCycles[0] != 120 ||
+		view.execution().HardwareWaveSlot != 5 ||
+		view.execution().LaunchReadyAt != 888 ||
+		!view.execution().VGPRDeallocated {
+		t.Fatalf("wave RDNA35 state lost across checkpoint: %+v exec=%+v", *view.state(), *view.execution())
+	}
+	if restored.comp.State.Scheduler.BarrierCtrlFreeUntil != 777 ||
+		len(restored.comp.State.Scheduler.BarrierWindowCycle) != 4 ||
+		restored.comp.State.Scheduler.BarrierWindowCycle[2] != 20 {
+		t.Fatalf("scheduler barrier state lost: %+v", restored.comp.State.Scheduler)
+	}
+	assertRestoredRDNA35SIMDWMMACredits(t, restored.comp.State.SIMDs[0], handleOf(wf))
+	rlds := &restored.comp.State.RDNA35LDS
+	if rlds.CUReturnFree != [2]uint64{300, 310} ||
+		rlds.CULoadReturnEnd != [2]uint64{304, 318} ||
+		rlds.CUReturnPairPhases != [2]int{4, 0} ||
+		rlds.CULoadBusEnd != [2]uint64{123, 124} ||
+		rlds.CULoadUsedPhases != [2][2]int{{16, 8}, {0, 4}} ||
+		rlds.CULoadDonePhases != [2][2]int{{4, 0}, {0, 0}} ||
+		len(rlds.CULoadReleases[0][0]) != 1 ||
+		rlds.CULoadReleases[0][0][0].Cycle != 350 ||
+		rlds.Ports[0][0].NextCU != 1 ||
+		len(rlds.Ports[0][0].CUQueue[0]) != 1 ||
+		rlds.Ports[0][0].CUQueue[0][0].ReadyAt != 220 {
+		t.Fatalf("RDNA35LDS state lost across checkpoint: %+v", *rlds)
+	}
+}
+
+func assertRestoredRDNA35SIMDWMMACredits(t *testing.T, rsimd SIMDState, wf waveHandle) {
+	t.Helper()
+	if len(rsimd.WMMAPipe) != 2 || rsimd.WMMAPipe[0].Start != 67 ||
+		rsimd.WMMAPipe[0].End != 100 || !rsimd.WMMAPipe[0].Collision ||
+		rsimd.WMMAPipe[1].Start != 100 || rsimd.WMMAPipe[1].End != 134 ||
+		rsimd.WMMAPipe[1].Collision {
+		t.Fatalf("SIMD WMMAPipe state lost across checkpoint: %+v", rsimd.WMMAPipe)
+	}
+	if len(rsimd.VALUCredits) != 2 || rsimd.VALUCredits[0].FreeCycle != 101 ||
+		rsimd.VALUCredits[1].FreeCycle != 135 ||
+		len(rsimd.TransFIFO) != 1 || rsimd.TransFIFO[0].ReadyCycle != 211 ||
+		rsimd.VALUIssueFreeAt != 150 || rsimd.TransIssueFreeAt != 205 ||
+		rsimd.LastWMMAWF != wf || rsimd.LastWMMADstReg != 40 ||
+		rsimd.LastWMMADstRegCount != 8 || !rsimd.LastOpWasVALU {
+		t.Fatalf("SIMD credit/WMMA/TRANS32 state lost across checkpoint: %+v", rsimd)
+	}
+}
+
+func TestCheckpointKeepsRDNA35VMemAndVCCState(t *testing.T) {
+	spec := SpecForArchitecture(arch.RDNA35)
+	spec.VMemStoreAckLatency = 175
+	original := checkpointCU(t, spec)
+	wf := checkpointGroup(original).waves()[0]
+	wf.state().HasScoreboard = true
+	wf.state().Scoreboard.SetVCCBusy(17)
+
+	vu := &original.comp.State.VectorUnit
+	vu.RDNA35Waiting = []RDNA35VMemCmd{{WF: handleOf(wf), Inst: 41, BusCycles: 1, ReturnCycles: 4, ClauseCont: true}}
+	vu.RDNA35SIMDFIFO = [][]RDNA35VMemCmd{
+		{{WF: handleOf(wf), Inst: 42, BusCycles: 5, StoreBytes: 512, IsStore: true}}, nil, nil, nil,
+	}
+	vu.RDNA35BusActive[0] = RDNA35VMemBusActive{
+		Active: true, AdmitCycle: 14, EndCycle: 15, Cmd: RDNA35VMemCmd{Inst: 43, BusCycles: 5},
+	}
+	vu.RDNA35TAQueue[1] = []RDNA35VMemCmd{{WF: handleOf(wf), Inst: 44, SIMD: 1, Partition: 1, ReturnCycles: 2}}
+	vu.RDNA35TANextSIMD = [vmemIssuePartitions]int{1, 0}
+	vu.RDNA35StoreBusFree = [vmemIssuePartitions]uint64{99, 0}
+	vu.RDNA35InFlightLines = [vmemIssuePartitions]int{12, 4}
+	vu.RDNA35StoreQueueB = [vmemIssuePartitions]int{1024, 0}
+	vu.RDNA35Metrics = RDNA35VMemMetrics{80, 176, 80, 64, 256}
+	original.comp.State.VMemReturnBusFree = []uint64{120, 128}
+	original.comp.State.VMemReturnSeq = map[uint64]VMemReturnOrder{41: {Seq: 7, ReturnCycles: 4, LineCount: 4}}
+	original.comp.State.VectorReturns = []VectorReturnState{
+		{WF: handleOf(wf), Inst: 41, Seq: 7, ReturnCycles: 4, LineCount: 4, BusScheduled: true},
+		{WF: handleOf(wf), Inst: 42, IsStore: true, At: 500},
+	}
+
+	restored := roundTripCUState(t, original)
+	view := restored.wave(handleOf(wf))
+	if !view.state().Scoreboard.VCCFromVALU || view.state().Scoreboard.VCCBusyUntil != 17 {
+		t.Fatalf("VCCFromVALU scoreboard state lost: %+v", view.state().Scoreboard)
+	}
+	assertRestoredRDNA35VMemState(t, restored, vu.RDNA35Metrics)
+}
+
+func assertRestoredRDNA35VMemState(t *testing.T, restored *ComputeUnit, wantMetrics RDNA35VMemMetrics) {
+	t.Helper()
+	rvu := &restored.comp.State.VectorUnit
+	if len(rvu.RDNA35Waiting) != 1 || rvu.RDNA35Waiting[0].Inst != 41 || !rvu.RDNA35Waiting[0].ClauseCont ||
+		len(rvu.RDNA35SIMDFIFO) != 4 || len(rvu.RDNA35SIMDFIFO[0]) != 1 || !rvu.RDNA35SIMDFIFO[0][0].IsStore ||
+		!rvu.RDNA35BusActive[0].Active || rvu.RDNA35BusActive[0].AdmitCycle != 14 || rvu.RDNA35BusActive[0].EndCycle != 15 ||
+		len(rvu.RDNA35TAQueue[1]) != 1 || rvu.RDNA35TAQueue[1][0].Inst != 44 ||
+		rvu.RDNA35TANextSIMD != [vmemIssuePartitions]int{1, 0} ||
+		rvu.RDNA35StoreBusFree != [vmemIssuePartitions]uint64{99, 0} ||
+		rvu.RDNA35InFlightLines != [vmemIssuePartitions]int{12, 4} ||
+		rvu.RDNA35StoreQueueB != [vmemIssuePartitions]int{1024, 0} ||
+		rvu.RDNA35Metrics != wantMetrics {
+		t.Fatalf("RDNA35 VectorUnit state lost across checkpoint: %+v", *rvu)
+	}
+	if len(restored.comp.State.VMemReturnBusFree) != 2 ||
+		restored.comp.State.VMemReturnBusFree[0] != 120 ||
+		restored.comp.State.VMemReturnSeq[41].LineCount != 4 ||
+		len(restored.comp.State.VectorReturns) != 2 ||
+		!restored.comp.State.VectorReturns[0].BusScheduled ||
+		!restored.comp.State.VectorReturns[1].IsStore {
+		t.Fatalf("VMemReturn state lost across checkpoint: %+v %+v",
+			restored.comp.State.VMemReturnBusFree, restored.comp.State.VectorReturns)
 	}
 }
 

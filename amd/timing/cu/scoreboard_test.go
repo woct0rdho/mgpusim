@@ -5,7 +5,10 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/wavefront"
 )
 
 // markRegBusy keeps the registers of op busy for latency cycles, the way an
@@ -242,7 +245,9 @@ var _ = Describe("Scoreboard", func() {
 			// is written, and the scoreboard drains in exactly 4 ticks.
 			want := Scoreboard{MaxBusy: 4}
 			want.VGPRBusyUntil[254], want.VGPRBusyUntil[255] = 4, 4
+			want.VGPRFromVALU[254], want.VGPRFromVALU[255] = true, true
 			want.SGPRBusyUntil[101] = 4
+			want.SGPRFromVALU[101] = true
 			Expect(*sb).To(Equal(want))
 			for i := 0; i < 4; i++ {
 				sb.Tick()
@@ -419,6 +424,21 @@ var _ = Describe("Scoreboard", func() {
 	})
 
 	Describe("scoreboardLatency", func() {
+		It("should return the WMMA pipe interval as its result latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_wmma_f32_16x16x16_f16"
+
+			Expect(scoreboardLatency(inst, false)).To(Equal(wmmaPipeInterval))
+		})
+
+		It("should return the VOPD execution latency", func() {
+			inst := insts.NewInst()
+			inst.FormatType = insts.VOPD
+
+			Expect(scoreboardLatency(inst, false)).To(Equal(vopdExecutionCycles))
+		})
+
 		It("should return 4 for VALU FP32", func() {
 			inst := insts.NewInst()
 			inst.ExeUnit = insts.ExeUnitVALU
@@ -455,6 +475,21 @@ var _ = Describe("Scoreboard", func() {
 			inst.ExeUnit = insts.ExeUnitBranch
 
 			Expect(scoreboardLatency(inst, false)).To(Equal(3))
+		})
+
+		It("should give RDNA3.5 VALU a five-cycle result latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitVALU
+			inst.InstName = "v_add_f32"
+
+			Expect(rdna35ScoreboardLatency(inst)).To(Equal(valuDelayLatency))
+		})
+
+		It("should give RDNA3.5 SALU a one-cycle result latency", func() {
+			inst := insts.NewInst()
+			inst.ExeUnit = insts.ExeUnitScalar
+
+			Expect(rdna35ScoreboardLatency(inst)).To(Equal(saluResultLatency))
 		})
 
 		It("should return 0 for VMem", func() {
@@ -529,5 +564,349 @@ func TestCDNA3VOP2WaitsForFP32Accumulator(t *testing.T) {
 				t.Fatal("CDNA3 accumulator still blocked after v7 became available")
 			}
 		})
+	}
+}
+
+func TestRDNA35ScoreboardFlatSAddrAndVOP3bCarry(t *testing.T) {
+	// 1. SALU -> VMEM SAddr pair hazard (both SGPRBusyUntil and SGPRVALUUntil).
+	sb := NewScoreboard()
+	salu := newTestScalarInst(insts.SOP2, "s_addc_u32", insts.NewSRegOperand(11, 11, 1), nil)
+	sb.MarkSGPRVALUHazard(salu, 8)
+	gld := insts.NewInst()
+	gld.Format = insts.FormatTable[insts.FLAT]
+	gld.FormatType = insts.FLAT
+	gld.ExeUnit = insts.ExeUnitVMem
+	gld.Opcode = 23 // global_load_b128
+	gld.Addr = insts.NewVRegOperand(0, 0, 1)
+	gld.SAddr = insts.NewIntOperand(10, 10) // s[10:11]
+	if !sb.HasHazard(gld) {
+		t.Fatal("global_load reading SAddr s[10:11] did not detect SALU->VMEM hazard on s11")
+	}
+	gld.SAddr = insts.NewIntOperand(12, 12) // s[12:13]
+	if sb.HasHazard(gld) {
+		t.Fatal("global_load reading unrelated SAddr s[12:13] falsely reported hazard")
+	}
+
+	// 2. VOP3b SGPR-carry VALU->VALU forwarding via SGPRFromVALU.
+	sb.Clear()
+	addCo := insts.NewInst()
+	addCo.Format = insts.FormatTable[insts.VOP3b]
+	addCo.FormatType = insts.VOP3b
+	addCo.ExeUnit = insts.ExeUnitVALU
+	addCo.InstName = "v_add_co_u32"
+	addCo.Dst = insts.NewVRegOperand(4, 4, 1)
+	addCo.SDst = insts.NewSRegOperand(6, 6, 1)
+	sb.MarkBusy(addCo, 5)
+	addCi := insts.NewInst()
+	addCi.Format = insts.FormatTable[insts.VOP3b]
+	addCi.FormatType = insts.VOP3b
+	addCi.ExeUnit = insts.ExeUnitVALU
+	addCi.InstName = "v_add_co_ci_u32_e64"
+	addCi.Dst = insts.NewVRegOperand(5, 5, 1)
+	addCi.Src0 = insts.NewVRegOperand(5, 5, 1)
+	addCi.Src2 = insts.NewSRegOperand(6, 6, 1)
+	if !sb.HasHazard(addCi) {
+		t.Fatal("v_add_co_ci_u32_e64 did not detect busy SGPR carry s6")
+	}
+	if !sb.hazardOnlyFromVALUVGPR(addCi) {
+		t.Fatal("v_add_co_ci_u32_e64 carry written by VALU SDst should be eligible for VALU forwarding")
+	}
+}
+
+//nolint:funlen
+func TestRDNA35ScoreboardVCCAndVALUToSALUHoldoff(t *testing.T) {
+	// SALU/VALU writing VCC does not stall unrelated SALUs (silicon Study 4A:
+	// 1x v_cmp=22.1 cy, 1x v_add_co vcc=23.0 cy vs 1x v_add_co s20=38.0 cy);
+	// VALU writing VCC holds SALU VCC readers via SetVCCBusy(17) and explicit
+	// depctr_va_vcc(0), while VALU VOP3b targeting SGPR/null SDst holds
+	// subsequent SALUs for 18 cycles (depCtrVaSdstCycles).
+	sb := NewScoreboard()
+	saluVCC := newTestScalarInst(
+		insts.SOP2, "s_and_b32", insts.NewRegOperand(0, insts.VCCLO, 1), nil,
+	)
+	sb.MarkBusy(saluVCC, 2)
+	unrelatedSALU := newTestScalarInst(
+		insts.SOP2, "s_add_i32", insts.NewSRegOperand(3, 3, 1), insts.NewSRegOperand(3, 3, 1),
+	)
+	if sb.HasHazard(unrelatedSALU) {
+		t.Fatal("unrelated SALU should not be blocked by pending VCC write")
+	}
+
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.Freq = 1 * timing.GHz
+	cu.SIMDUnit = []SubComponent{NewSIMDUnit(cu, "CU.SIMD0", nil)}
+	sched := NewScheduler(cu, nil, nil)
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+
+	vCmpx := insts.NewInst()
+	vCmpx.Format = insts.FormatTable[insts.VOPC]
+	vCmpx.FormatType = insts.VOPC
+	vCmpx.ExeUnit = insts.ExeUnitVALU
+	vCmpx.InstName = "v_cmpx_eq_u32_e32"
+	sched.recordIssueBookkeeping(wf, vCmpx, 0, 0, 0)
+	if wf.execution().VALUToScalarNotBefore != 0 {
+		t.Fatalf("v_cmpx_* should not set VALUToScalarNotBefore, got %d", wf.execution().VALUToScalarNotBefore)
+	}
+
+	vCmp := insts.NewInst()
+	vCmp.Format = insts.FormatTable[insts.VOPC]
+	vCmp.FormatType = insts.VOPC
+	vCmp.ExeUnit = insts.ExeUnitVALU
+	vCmp.InstName = "v_cmp_eq_u32_e32"
+	sched.recordIssueBookkeeping(wf, vCmp, 0, 0, 0)
+	if wf.execution().VALUToScalarNotBefore != 0 {
+		t.Fatalf("VALU->VCC should not hold unrelated SALUs, got %d", wf.execution().VALUToScalarNotBefore)
+	}
+	sched.noteDepCtrProducer(wf, vCmp)
+	if got := cu.comp.Spec.Freq.Cycle(wf.execution().DepCtrVaVccReady); got != depCtrVaVccCycles {
+		t.Fatalf("DepCtrVaVccReady = %d, want %d", got, depCtrVaVccCycles)
+	}
+
+	addCo := insts.NewInst()
+	addCo.Format = insts.FormatTable[insts.VOP3b]
+	addCo.FormatType = insts.VOP3b
+	addCo.ExeUnit = insts.ExeUnitVALU
+	addCo.InstName = "v_add_co_u32"
+	addCo.Dst = insts.NewVRegOperand(4, 4, 1)
+	addCo.SDst = insts.NewSRegOperand(6, 6, 1)
+	sched.recordIssueBookkeeping(wf, addCo, 0, 0, 0)
+	if got := cu.comp.Spec.Freq.Cycle(wf.execution().VALUToScalarNotBefore); got != depCtrVaSdstCycles {
+		t.Fatalf("VALU->SGPR holdoff = %d, want %d", got, depCtrVaSdstCycles)
+	}
+}
+
+func TestRDNA35SCCBranchWaitsBranchOnly(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.Freq = 1 * timing.GHz
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+
+	// sccBranchWaits only stalls branch instructions, not scalar s_*_saveexec.
+	wf.execution().SCCBranchNotBefore = cu.comp.Spec.Freq.NCyclesLater(9, 0)
+	saveExec := newTestScalarInst(insts.SOP1, "s_and_saveexec_b32", insts.NewSRegOperand(2, 2, 1), nil)
+	if cu.sccBranchWaits(wf, saveExec) {
+		t.Fatal("sccBranchWaits should not stall non-branch s_and_saveexec_b32")
+	}
+	brExec := insts.NewInst()
+	brExec.Format = insts.FormatTable[insts.SOPP]
+	brExec.FormatType = insts.SOPP
+	brExec.ExeUnit = insts.ExeUnitBranch
+	brExec.InstName = "s_cbranch_execz"
+	if !cu.sccBranchWaits(wf, brExec) {
+		t.Fatal("sccBranchWaits should hold conditional branch s_cbranch_execz")
+	}
+}
+
+//nolint:funlen
+func TestRDNA35LEVInterlocksAndDeallocVGPRs(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.Freq = 1 * timing.GHz
+	cu.SIMDUnit = []SubComponent{NewSIMDUnit(cu, "CU.SIMD0", nil)}
+	sched := NewScheduler(cu, nil, nil)
+	arb := NewIssueArbiter(cu)
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	wf.state().HasScoreboard = true
+
+	// 1. VOP3b with null SDst (v_add_co_ci_u32_e64 null / v_mad_u64_u32 null)
+	// arms VA_SDST (+18 cy), matching silicon probe_va_ssrc m9/m13/m15.
+	ciNull := insts.NewInst()
+	ciNull.Format = insts.FormatTable[insts.VOP3b]
+	ciNull.FormatType = insts.VOP3b
+	ciNull.ExeUnit = insts.ExeUnitVALU
+	ciNull.InstName = "v_add_co_ci_u32_e64"
+	ciNull.Dst = insts.NewVRegOperand(5, 5, 1)
+	ciNull.Src2 = insts.NewRegOperand(0, insts.VCCLO, 1)
+	sched.recordIssueBookkeeping(wf, ciNull, 0, 0, 0)
+	if got := cu.comp.Spec.Freq.Cycle(wf.execution().VALUToScalarNotBefore); got != depCtrVaSdstCycles {
+		t.Fatalf("VOP3b null SDst VA_SDST = %d, want %d", got, depCtrVaSdstCycles)
+	}
+
+	// 2. depctr_va_vdst(0) waits on VA_VDSTNotBefore when active, and takes
+	// only its 1-cycle drain when VA_VDST has already drained.
+	depCtr := insts.NewInst()
+	depCtr.ExeUnit = insts.ExeUnitSpecial
+	depCtr.FormatType = insts.SOPP
+	depCtr.InstName = "s_waitcnt_depctr"
+	depCtr.DepCtrHoldCnt = 1
+	depCtr.DepCtrSaSdst = 1
+	depCtr.DepCtrVaSdst = 7
+	depCtr.DepCtrVaSsrc = 1
+	depCtr.DepCtrVaVcc = 1
+	depCtr.DepCtrVmVsrc = 7
+	depCtr.DepCtrVaVdst = 0
+	wf.setTestInst(testInst(cu.comp.NewID(), depCtr))
+	wf.execution().State = wavefront.WfRunning
+	wf.state().VA_VDSTNotBefore = 16
+	if p, c := sched.evalSWaitCntDepCtr(wf); p || c {
+		t.Fatal("depctr_va_vdst(0) did not wait for VA_VDSTNotBefore")
+	}
+	wf.state().VA_VDSTNotBefore = 0
+	if p, c := sched.evalSWaitCntDepCtr(wf); p || c {
+		t.Fatal("depctr_va_vdst(0) skipped its 1-cycle drain")
+	}
+	if p, c := sched.evalSWaitCntDepCtr(wf); !p || !c {
+		t.Fatal("depctr_va_vdst(0) did not complete after VA_VDST drained")
+	}
+
+	// 3. s_getreg_b32 drains VA_VDST (+16) and SALU (+8 non-SCC / +10 SCC).
+	wf.execution().GetregNotBefore = 0
+	sAdd := newTestScalarInst(insts.SOP2, "s_add_u32", insts.NewSRegOperand(2, 2, 1), insts.NewSRegOperand(2, 2, 1))
+	sched.recordIssueBookkeeping(wf, sAdd, 0, 0, 0)
+	if got := cu.comp.Spec.Freq.Cycle(wf.execution().GetregNotBefore); got != getregDrainCycles+saluResultLatency {
+		t.Fatalf("s_add_u32 GetregNotBefore = %d, want %d", got, getregDrainCycles+saluResultLatency)
+	}
+	getreg := insts.NewInst()
+	getreg.ExeUnit = insts.ExeUnitScalar
+	getreg.FormatType = insts.SOPK
+	getreg.InstName = "s_getreg_b32"
+	wf.execution().GetregNotBefore = 0
+	wf.state().VA_VDSTNotBefore = 16
+	if !arb.stage1Blocked(wf, getreg) {
+		t.Fatal("s_getreg_b32 did not wait for VA_VDSTNotBefore")
+	}
+	wf.state().VA_VDSTNotBefore = 0
+
+	// 4. VALU reading VCC waits on SA_SDST (SALUSMEMUntil) and SALU writing
+	// EXEC arms EXECVALUUntil (+8 cy before VALU/VMEM/LDS).
+	sb := wf.scoreboard()
+	sb.Clear()
+	sb.MarkSALUSMEMHazard(sAdd, 0)
+	if got := rdna35VALUVCCHazardWait(wf, ciNull); got != 8 {
+		t.Fatalf("SA_SDST->VCC carry wait = %d, want 8", got)
+	}
+	orExec := newTestScalarInst(insts.SOP2, "s_or_b32", insts.NewRegOperand(0, insts.EXECLO, 1), nil)
+	sb.Clear()
+	sb.MarkSGPRVALUHazard(orExec, 8)
+	vadd := makeTestVAddInst(4, 4)
+	if !sb.HasHazard(vadd) || sb.hazardOnlyFromVALUVGPR(vadd) {
+		t.Fatal("SALU EXEC write should stall VALU via EXECVALUUntil without VALU bypass")
+	}
+	if sb.HasHazard(sAdd) {
+		t.Fatal("EXECVALUUntil should not stall unrelated SALUs")
+	}
+
+	// 5. buffer_gl0_inv obeys VA_VDSTNotBefore and evalSEndPgm waits for vscnt,
+	// whereas s_sendmsg(MSG_DEALLOC_VGPRS) completes while global stores remain
+	// outstanding (OutstandingVectorMemAccess == OutstandingVectorMemStore).
+	gl0Inv := insts.NewInst()
+	gl0Inv.ExeUnit = insts.ExeUnitSpecial
+	gl0Inv.FormatType = insts.MUBUF
+	gl0Inv.InstName = "buffer_gl0_inv"
+	wf.state().VA_VDSTNotBefore = 16
+	if !arb.stage1Blocked(wf, gl0Inv) {
+		t.Fatal("buffer_gl0_inv did not wait for VA_VDSTNotBefore")
+	}
+	wf.state().VA_VDSTNotBefore = 0
+
+	wf.execution().OutstandingVectorMemAccess = 4
+	wf.execution().OutstandingVectorMemStore = 4
+	endInst := insts.NewInst()
+	endInst.ExeUnit = insts.ExeUnitSpecial
+	endInst.InstName = "s_endpgm"
+	wf.setTestInst(testInst(cu.comp.NewID(), endInst))
+	if p, c, _ := sched.evalSEndPgm(wf); p || c {
+		t.Fatal("s_endpgm completed while global stores (vscnt) were outstanding")
+	}
+
+	sendMsg := insts.NewInst()
+	sendMsg.ExeUnit = insts.ExeUnitSpecial
+	sendMsg.FormatType = insts.SOPP
+	sendMsg.InstName = "s_sendmsg"
+	sendMsg.SImm16 = &insts.Operand{OperandType: insts.IntOperand, IntValue: rdna35MsgDeallocVGPRs}
+	wf.group().state().Raw.CodeObject = insts.CodeObjectMetadata{Present: true, HasMeta: true}
+	wf.setTestInst(testInst(cu.comp.NewID(), sendMsg))
+	wf.execution().State = wavefront.WfRunning
+	if p, c := sched.evalSSendMsg(wf); !p || !c || !wf.execution().VGPRDeallocated {
+		t.Fatalf("MSG_DEALLOC_VGPRS failed with pending stores: p=%v c=%v dealloc=%v",
+			p, c, wf.execution().VGPRDeallocated)
+	}
+}
+
+func TestRDNA35SALUSFPUSCCExecAndHalfRateClassification(t *testing.T) {
+	// 1. writesSCC: multiplies, SFPU, moves, and s_pack_* do NOT write SCC;
+	// integer ALU, SOPC compares, and SOPK add/cmp DO.
+	for _, tc := range []struct {
+		fmt  insts.FormatType
+		name string
+		want bool
+	}{
+		{insts.SOP2, "s_mul_i32", false},
+		{insts.SOP2, "s_mul_hi_u32", false},
+		{insts.SOP2, "s_mul_f32", false},
+		{insts.SOP2, "s_add_f32", false},
+		{insts.SOP1, "s_cvt_f32_u32", false},
+		{insts.SOP2, "s_pack_hl_b32_b16", false},
+		{insts.SOP1, "s_mov_b32", false},
+		{insts.SOP1, "s_abs_i32", true},
+		{insts.SOP2, "s_add_u32", true},
+		{insts.SOPC, "s_cmp_lg_u32", true},
+		{insts.SOPK, "s_addk_i32", true},
+	} {
+		inst := newTestScalarInst(tc.fmt, tc.name, insts.NewSRegOperand(2, 2, 1), insts.NewSRegOperand(3, 3, 1))
+		if got := writesSCC(inst); got != tc.want {
+			t.Fatalf("writesSCC(%s) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// 2. Half-rate SALU (2 cy/op, 3 cy RAW) and WriteSFPU (1 cy/op, 4 cy RAW).
+	for _, name := range []string{"s_mul_i32", "s_mul_hi_u32"} {
+		inst := newTestScalarInst(insts.SOP2, name, insts.NewSRegOperand(2, 2, 1), nil)
+		if !isHalfRateSALU(inst) || isSFPUInst(inst) {
+			t.Fatalf("%s classification mismatch: halfRate=%v sfpu=%v", name, isHalfRateSALU(inst), isSFPUInst(inst))
+		}
+	}
+	for _, name := range []string{"s_mul_f32", "s_add_f32", "s_cvt_f32_u32", "s_cvt_u32_f32"} {
+		inst := newTestScalarInst(insts.SOP2, name, insts.NewSRegOperand(2, 2, 1), nil)
+		if !isSFPUInst(inst) || isHalfRateSALU(inst) {
+			t.Fatalf("%s classification mismatch: halfRate=%v sfpu=%v", name, isHalfRateSALU(inst), isSFPUInst(inst))
+		}
+	}
+
+	// 3. Half-rate 64-bit VALU compare.
+	cmp64 := insts.NewInst()
+	cmp64.ExeUnit = insts.ExeUnitVALU
+	cmp64.FormatType = insts.VOP3a
+	cmp64.InstName = "v_cmp_gt_i64_e64"
+	if !isHalfRateVALU(cmp64) {
+		t.Fatal("v_cmp_gt_i64_e64 must be classified as half-rate VALU")
+	}
+}
+
+func TestRDNA35EXECWriteAndVCmpxScoreboard(t *testing.T) {
+	// s_cbranch_execz must NOT write EXEC; s_and_saveexec_b32 and
+	// v_cmpx_lt_u32_e32 MUST write EXEC (and v_cmpx_* must NOT write VCC).
+	brExec := insts.NewInst()
+	brExec.ExeUnit = insts.ExeUnitBranch
+	brExec.FormatType = insts.SOPP
+	brExec.InstName = "s_cbranch_execz"
+	if instWritesEXEC(brExec) {
+		t.Fatal("s_cbranch_execz must not be treated as writing EXEC")
+	}
+	saveExec := newTestScalarInst(insts.SOP1, "s_and_saveexec_b32", insts.NewSRegOperand(4, 4, 1), nil)
+	if !instWritesEXEC(saveExec) {
+		t.Fatal("s_and_saveexec_b32 must be treated as writing EXEC")
+	}
+	vcmpx := insts.NewInst()
+	vcmpx.ExeUnit = insts.ExeUnitVALU
+	vcmpx.FormatType = insts.VOPC
+	vcmpx.InstName = "v_cmpx_lt_u32_e32"
+	if !isVCmpxInst(vcmpx) || !instWritesEXEC(vcmpx) {
+		t.Fatal("v_cmpx_lt_u32_e32 must be recognized as v_cmpx writing EXEC")
+	}
+	sb := NewScoreboard()
+	sb.MarkBusy(vcmpx, valuResultLatency)
+	sb.MarkEXECVALUHazard(valuDelayLatency)
+	sb.SetEXECBusy(depCtrVaSdstCycles)
+	if sb.VCCBusyUntil != 0 {
+		t.Fatalf("v_cmpx_lt_u32_e32 dirtied VCCBusyUntil=%d, want 0", sb.VCCBusyUntil)
+	}
+	if sb.EXECVALUUntil != valuDelayLatency || sb.EXECBusyUntil != depCtrVaSdstCycles {
+		t.Fatalf("v_cmpx EXEC timers = (valu:%d, busy:%d), want (%d, %d)",
+			sb.EXECVALUUntil, sb.EXECBusyUntil, valuDelayLatency, depCtrVaSdstCycles)
 	}
 }

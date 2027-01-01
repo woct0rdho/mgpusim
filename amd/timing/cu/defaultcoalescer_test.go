@@ -165,3 +165,33 @@ func TestConventionalVectorLineGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultCoalescerRDNA35FlatStoreRegCount(t *testing.T) {
+	c := &defaultCoalescer{}
+	cases := []struct {
+		name   string
+		opcode insts.Opcode
+		want   int
+	}{
+		{"flat_store_b32", 26, 1},
+		{"flat_store_b64", 27, 2},
+		{"flat_store_b96", 28, 3},
+		{"flat_store_b128", 29, 4},
+		{"global_store_b64", 27, 2},
+		{"global_store_b96", 28, 3},
+		{"global_store_b128", 29, 4},
+		{"flat_store_dwordx2", 29, 2},
+		{"flat_store_dwordx3", 30, 3},
+		{"flat_store_dwordx4", 31, 4},
+	}
+	for _, tc := range cases {
+		inst := insts.NewInst()
+		inst.Format = insts.FormatTable[insts.FLAT]
+		inst.FormatType = insts.FLAT
+		inst.InstName = tc.name
+		inst.Opcode = tc.opcode
+		if got := c.instRegCount(inst); got != tc.want {
+			t.Fatalf("%s (op=%d): instRegCount = %d, want %d", tc.name, tc.opcode, got, tc.want)
+		}
+	}
+}

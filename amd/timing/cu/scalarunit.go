@@ -6,6 +6,8 @@ import (
 	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
+	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/emu"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/timing/scalaratomic"
@@ -14,6 +16,11 @@ import (
 // A ScalarUnit performs Scalar operations
 type ScalarUnit struct {
 	cu *ComputeUnit
+
+	// index selects the scalar pipeline state. Index zero uses State.ScalarUnit
+	// for checkpoint and legacy compatibility; additional pipelines use
+	// State.ScalarUnits[index].
+	index int
 
 	alu emu.ALU
 
@@ -33,6 +40,90 @@ func NewScalarUnit(
 	u.alu = alu
 	u.readBufSize = 16
 	return u
+}
+
+// saluFIFODepth is the RDNA 3.5 per-SIMD post-issue SALU FIFO depth observed
+// directly in gfx1151 salu_dep ATT traces (8 dependent s_add_u32 issues at
+// 1/cycle while 4 execute at 2 cyc/op, leaving 4 queued entries before full).
+const saluFIFODepth = 4
+
+func (u *ScalarUnit) pruneSALUFIFO(now uint64) {
+	fifo := u.state().SALUFIFO
+	if len(fifo) == 0 {
+		return
+	}
+	kept := fifo[:0]
+	for _, entry := range fifo {
+		if entry.ExecCycle >= now {
+			kept = append(kept, entry)
+		}
+	}
+	u.state().SALUFIFO = kept
+}
+
+func (u *ScalarUnit) canAcceptSALU(now uint64) bool {
+	u.pruneSALUFIFO(now)
+	return len(u.state().SALUFIFO) < saluFIFODepth
+}
+
+// canAcceptSALUAt is the read-only counterpart of canAcceptSALU for diagnostic
+// sampling without mutating SALUFIFO.
+func (u *ScalarUnit) canAcceptSALUAt(cycle uint64) bool {
+	pending := 0
+	for _, entry := range u.state().SALUFIFO {
+		if entry.ExecCycle >= cycle {
+			pending++
+		}
+	}
+	return pending < saluFIFODepth
+}
+
+func (u *ScalarUnit) nextSALUFIFOFreeCycle(now uint64) uint64 {
+	u.pruneSALUFIFO(now)
+	if len(u.state().SALUFIFO) < saluFIFODepth {
+		return now
+	}
+	return u.state().SALUFIFO[0].ExecCycle + 1
+}
+
+func (u *ScalarUnit) waveSALUFIFOReady(wf waveHandle, now uint64) uint64 {
+	ready := now
+	for _, entry := range u.state().SALUFIFO {
+		if entry.ExecCycle >= now && entry.WF == wf && entry.ReadyCycle > ready {
+			ready = entry.ReadyCycle
+		}
+	}
+	return ready
+}
+
+// chargeSALU admits one RDNA 3.5 scalar ALU instruction into the per-SIMD
+// in-order 4-entry SALU FIFO. Independent or cross-wave ops execute back-to-back
+// at passes cycles/op (1 for standard SALU/SFPU, 2 for half-rate integer
+// multiplies); same-wave RAW-dependent ops wait until opReady in the pipe.
+func (u *ScalarUnit) chargeSALU(
+	wf *Wavefront, now, opReady, passes, lat uint64,
+) (execCycle, readyCycle uint64, ok bool) {
+	if !u.canAcceptSALU(now) {
+		return 0, 0, false
+	}
+	exec := now
+	if opReady > exec {
+		exec = opReady
+	}
+	if fifo := u.state().SALUFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
+		exec = fifo[len(fifo)-1].ExecCycle + 1
+	}
+	if passes < 1 {
+		passes = 1
+	}
+	execEnd := exec + passes - 1
+	ready := exec + lat
+	u.state().SALUFIFO = append(u.state().SALUFIFO, SALUFIFOEntry{
+		WF:         wf.handle,
+		ExecCycle:  execEnd,
+		ReadyCycle: ready,
+	})
+	return exec, ready, true
 }
 
 // CanAcceptWave checks if the buffer of the read stage is occupied or not
@@ -81,14 +172,85 @@ func (u *ScalarUnit) endIssueSubtask(inst uint64) {
 	delete(u.state().Tasks, inst)
 }
 
-// Run executes three pipeline stages that are controlled by the ScalarUnit
+// Run executes three pipeline stages that are controlled by the ScalarUnit.
+// RDNA 3.5 scalar ALU instructions retire in one cycle, so a wave can issue its
+// next scalar instruction on the following cycle. Scalar memory instructions
+// keep the read-buffer admission path and release the wave when the memory
+// response returns.
 func (u *ScalarUnit) Run() bool {
 	madeProgress := false
 	madeProgress = u.sendRequest() || madeProgress
+	if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 {
+		madeProgress = u.runFastRDNA35() || madeProgress
+		return madeProgress
+	}
 	madeProgress = u.runWriteStage() || madeProgress
 	madeProgress = u.runExecStage() || madeProgress
 	madeProgress = u.runReadStage() || madeProgress
 	return madeProgress
+}
+
+func (u *ScalarUnit) runFastRDNA35() bool {
+	state := &u.state().Stages
+	madeProgress := false
+
+	if state.Exec != 0 {
+		wf := u.cu.wave(state.Exec)
+		if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
+			if !u.executeSMEMInst() {
+				return false
+			}
+			madeProgress = true
+		} else {
+			// A non-SMEM instruction cannot remain in Exec on this path.
+			u.finishScalarALU(wf)
+			state.Exec = 0
+			madeProgress = true
+		}
+	}
+	if state.Read == 0 {
+		return madeProgress
+	}
+
+	wf := u.cu.wave(state.Read)
+	if wf.Inst() != nil && wf.Inst().FormatType == insts.SMEM {
+		if state.Exec != 0 {
+			return madeProgress
+		}
+		// Retire a buffered SMEM instruction directly from Read in this cycle.
+		// The wave becomes ready before the scheduler runs, so the next scalar
+		// load can be accepted in the same cycle and issue one cycle later.
+		state.Exec = state.Read
+		state.Read = 0
+		if !u.executeSMEMInst() {
+			return true
+		}
+		return true
+	}
+	if state.Exec != 0 {
+		return madeProgress
+	}
+
+	u.finishScalarALU(wf)
+	state.Read = 0
+	return true
+}
+
+func (u *ScalarUnit) finishScalarALU(wf *Wavefront) {
+	operation := wf.emulation()
+	inst := operation.Inst()
+	if inst.FormatType == insts.SOP1 && inst.Opcode == 28 && isCDNAALU(u.alu.ArchName()) {
+		// The CDNA3 ALU expects the next PC for S_GETPC_B64, as in
+		// functional execution. Timing retires the current PC later.
+		pc := operation.PC()
+		operation.SetPC(pc + uint64(inst.ByteSize))
+		u.alu.Run(operation)
+		operation.SetPC(pc)
+	} else {
+		u.alu.Run(operation)
+	}
+	u.cu.completeInstruction(wf, wf.InstID())
+	u.cu.UpdatePCAndSetReady(wf)
 }
 
 func (u *ScalarUnit) runReadStage() bool {
@@ -201,7 +363,16 @@ func (u *ScalarUnit) executeSMEMLoad(byteSize int) bool {
 				AccessByteSize: bytesLeftInCacheline,
 				PID:            u.cu.wave(u.state().Stages.Exec).PID()}}
 
+		readyAt := u.cu.CurrentTime()
+		if u.cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			u.cu.hasPeerSMEMInFlight(u.cu.wave(u.state().Stages.Exec)) {
+			// Concurrent scalar-memory transactions from two waves sharing a
+			// SIMD contend on the per-SIMD SMEM path (ATT and 0x11/0x7f/0xff
+			// hardware sweeps measure +2 cycles per overlapping L0S load).
+			readyAt = u.cu.comp.Spec.Freq.NCyclesLater(3, readyAt)
+		}
 		u.state().Reads = append(u.state().Reads, req)
+		u.state().ReadReadyAt = append(u.state().ReadReadyAt, readyAt)
 
 		info := &ScalarMemAccessInfo{
 			Req:       req,
@@ -276,6 +447,14 @@ func (u *ScalarUnit) runWriteStage() bool {
 func (u *ScalarUnit) sendRequest() bool {
 	madeProgress := false
 	for i := 0; i < 4 && len(u.state().Reads) > 0; i++ {
+		if len(u.state().ReadReadyAt) == 0 {
+			u.state().ReadReadyAt = append(
+				u.state().ReadReadyAt, timing.VTimeInPicoSec(0))
+		}
+		if readyAt := u.state().ReadReadyAt[0]; u.cu.CurrentTime() < readyAt {
+			u.cu.comp.TickAt(readyAt)
+			break
+		}
 		req := u.state().Reads[0]
 		if u.cu.waitForPublication(req) || !u.cu.scalarMemPort().CanSend() {
 			break
@@ -283,12 +462,26 @@ func (u *ScalarUnit) sendRequest() bool {
 
 		u.cu.scalarMemPort().Send(req)
 		u.state().Reads = u.state().Reads[1:]
+		u.state().ReadReadyAt = u.state().ReadReadyAt[1:]
 		madeProgress = true
 	}
 	return madeProgress
 }
 
-func (u *ScalarUnit) state() *ScalarUnitState { return &u.cu.comp.State.ScalarUnit }
+func (u *ScalarUnit) state() *ScalarUnitState {
+	if u.index == 0 {
+		return &u.cu.comp.State.ScalarUnit
+	}
+	for len(u.cu.comp.State.ScalarUnits) <= u.index {
+		u.cu.comp.State.ScalarUnits = append(
+			u.cu.comp.State.ScalarUnits, ScalarUnitState{})
+	}
+	state := &u.cu.comp.State.ScalarUnits[u.index]
+	if state.Tasks == nil {
+		state.Tasks = make(map[uint64]uint64)
+	}
+	return state
+}
 
 func (u *ScalarUnit) executeCoherent(op scalaratomic.Operation) bool {
 	c := u.cu.comp

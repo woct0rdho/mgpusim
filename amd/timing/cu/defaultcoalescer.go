@@ -38,12 +38,24 @@ func (c defaultCoalescer) validateVectorMemoryInstruction(inst *insts.Inst) {
 	panic("unsupported vector memory instruction")
 }
 
+func (c defaultCoalescer) dwordStride(wf *operationWave, inst *insts.Inst) uint64 {
+	if inst != nil && inst.FormatType == insts.FLAT && inst.Segment == 1 {
+		laneCount := uint64(wf.view.LaneCount())
+		if laneCount == 0 {
+			laneCount = 32
+		}
+		return laneCount * 4
+	}
+	return 4
+}
+
 func (c defaultCoalescer) generateReadReqs(
 	wf *operationWave, addresses *[64]uint64, active uint64, zeros zeroWords,
 ) []messaging.Msg {
 	inst := wf.Inst()
 	reqs := []messaging.Msg{}
 	regCount := c.instRegCount(inst)
+	stride := c.dwordStride(wf, inst)
 
 	for i := uint(0); i < 64; i++ {
 		if !laneMasked(active, i) {
@@ -55,7 +67,7 @@ func (c defaultCoalescer) generateReadReqs(
 			if laneMasked(zeros[j], i) {
 				break
 			}
-			c.findOrCreateReadReq(&reqs, addr+uint64(4*j))
+			c.findOrCreateReadReq(&reqs, addr+stride*uint64(j))
 		}
 	}
 
@@ -68,6 +80,7 @@ func (c defaultCoalescer) generateWriteReqs(
 	addresses, exec, zeros := c.readLaneAddresses(wf)
 	inst := wf.Inst()
 	reqs := []messaging.Msg{}
+	stride := c.dwordStride(wf, inst)
 
 	for i := uint(0); i < 64; i++ {
 		if !laneMasked(exec, i) {
@@ -77,6 +90,14 @@ func (c defaultCoalescer) generateWriteReqs(
 		addr := addresses[i]
 		if inst.FormatType == insts.MUBUF && inst.BufferBytes() < 4 {
 			c.findOrCreateWriteReq(&reqs, addr, wf.ReadOperandBytes(inst.Data, int(i), inst.BufferBytes()))
+			continue
+		}
+		if inst.FormatType == insts.FLAT && (inst.Opcode == 24 || inst.Opcode == 25) {
+			byteSize := 1
+			if inst.Opcode == 25 {
+				byteSize = 2
+			}
+			c.findOrCreateWriteReq(&reqs, addr, wf.ReadOperandBytes(inst.Data, int(i), byteSize))
 			continue
 		}
 		regCount := uint(c.instRegCount(inst))
@@ -90,7 +111,7 @@ func (c defaultCoalescer) generateWriteReqs(
 				1,
 			)
 			dataVal := uint32(wf.ReadOperand(dataReg, int(i)))
-			c.findOrCreateWriteReq(&reqs, addr+uint64(j*4),
+			c.findOrCreateWriteReq(&reqs, addr+stride*uint64(j),
 				insts.Uint32ToBytes(dataVal))
 		}
 	}
@@ -212,6 +233,7 @@ func (c defaultCoalescer) addLaneInfo(
 	inst := wf.Inst()
 	req := transaction.Read
 	regCount := c.instRegCount(inst)
+	stride := c.dwordStride(wf, inst)
 
 	for i := uint(0); i < 64; i++ {
 		if !laneMasked(active, i) {
@@ -222,7 +244,7 @@ func (c defaultCoalescer) addLaneInfo(
 			if laneMasked(zeros[j], i) {
 				break
 			}
-			addr := addresses[i] + uint64(j*4)
+			addr := addresses[i] + stride*uint64(j)
 			var reg *insts.Reg
 			if !inst.BufferLDS {
 				reg = insts.VReg(inst.Dst.Register.RegIndex() + j)
@@ -276,6 +298,27 @@ func (c defaultCoalescer) readFlatAddr(
 	inst *insts.Inst,
 	laneID int,
 ) uint64 {
+	if inst.Segment == 1 && wf.value.ScratchBase != 0 {
+		// RDNA 3.5 private scratch memory is dword-interleaved across the
+		// wavefront's 32 lanes (32 * 4 B = 128 B per dword slice).
+		var byteOff int64
+		if inst.Offset0 != 0 {
+			byteOff += int64(int32(inst.Offset0))
+		}
+		if inst.SAddr != nil && inst.SAddr.IntValue != 0x7F && inst.SAddr.IntValue != 124 {
+			sReg := int(inst.SAddr.IntValue)
+			byteOff += int64(uint32(wf.ReadOperand(insts.NewSRegOperand(sReg, sReg, 1), 0)))
+		}
+		if inst.ScratchVGPREnabled && inst.Addr != nil {
+			byteOff += int64(uint32(wf.ReadOperand(inst.Addr, laneID)))
+		}
+		if byteOff < 0 {
+			byteOff = 0
+		}
+		off := uint64(byteOff)
+		dwordStride := c.dwordStride(wf, inst)
+		return wf.value.ScratchBase + (off/4)*dwordStride + uint64(laneID)*4 + (off % 4)
+	}
 	// Handle SAddr mode.
 	// Use inst.Addr.RegCount to determine the addressing mode. The disassembler
 	// already resolves the architecture-dependent SADDR/OFF rule at decode time
@@ -284,9 +327,15 @@ func (c defaultCoalescer) readFlatAddr(
 	//   RegCount=2 -> OFF mode   (64-bit VGPR pair as the full address)
 	// This requires the timing CU to decode with the correct arch; the MI300X
 	// timing config wires a CDNA3 disassembler via WithDecoder.
-	hasSAddr := inst.Addr.RegCount == 1
+	// RDNA3.5 uses 124 (NULL) and CDNA/GCN3 use 0x7f as explicit OFF sentinels.
+	// GCN3's SAddr==0 OFF rule is already encoded in inst.Addr.RegCount == 2 by
+	// decodeFLAT, while RDNA3.5 and CDNA3 legitimately use SAddr==0 (s[0:1]).
+	hasSAddr := inst.Addr.RegCount == 1 &&
+		inst.SAddr != nil &&
+		inst.SAddr.IntValue != 0x7F &&
+		inst.SAddr.IntValue != 124
 	var scalarBase uint64
-	if hasSAddr && inst.SAddr != nil {
+	if hasSAddr {
 		sAddrReg := int(inst.SAddr.IntValue)
 		sAddrOperand := insts.NewSRegOperand(sAddrReg, sAddrReg, 2)
 		scalarBase = wf.ReadOperand(sAddrOperand, 0)
@@ -334,6 +383,19 @@ func (c defaultCoalescer) instRegCount(inst *insts.Inst) int {
 	if inst.FormatType == insts.MUBUF {
 		return max(1, inst.BufferBytes()/4)
 	}
+
+	switch inst.InstName {
+	case "flat_store_b64", "global_store_b64", "scratch_store_b64",
+		"flat_load_b64", "global_load_b64", "scratch_load_b64":
+		return 2
+	case "flat_store_b96", "global_store_b96", "scratch_store_b96",
+		"flat_load_b96", "global_load_b96", "scratch_load_b96":
+		return 3
+	case "flat_store_b128", "global_store_b128", "scratch_store_b128",
+		"flat_load_b128", "global_load_b128", "scratch_load_b128":
+		return 4
+	}
+
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20:
 		return 1
