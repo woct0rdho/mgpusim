@@ -37,7 +37,7 @@ var _ = Describe("ALU", func() {
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
 
-	It("should run S_SUB_U32", func() {
+	It("should run S_SUB_U32 and clear stale SCC when no underflow", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2
 		state.inst.Opcode = 1
@@ -45,6 +45,7 @@ var _ = Describe("ALU", func() {
 		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
 
+		state.SetSCC(1)
 		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(10))
 		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(5))
 
@@ -52,6 +53,39 @@ var _ = Describe("ALU", func() {
 
 		dst := state.ReadOperand(state.inst.Dst, 0)
 		Expect(dst).To(Equal(uint64(5)))
+		Expect(state.SCC()).To(Equal(byte(0)))
+	})
+
+	It("should clear stale SCC on false branch of S_MIN/S_MAX", func() {
+		cases := []struct {
+			opcode  insts.Opcode
+			src0    uint32
+			src1    uint32
+			wantDst uint32
+		}{
+			{6, 5, 2, 2},   // s_min_i32: src0 < src1 false
+			{7, 5, 2, 2},   // s_min_u32: src0 < src1 false
+			{8, 2, 5, 5},   // s_max_i32: src0 > src1 false
+			{9, 2, 5, 5},   // s_max_u32: src0 > src1 false
+		}
+		for _, tc := range cases {
+			state.inst = insts.NewInst()
+			state.inst.FormatType = insts.SOP2
+			state.inst.Opcode = tc.opcode
+			state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+			state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+			state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
+
+			state.SetSCC(1)
+			state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(tc.src0))
+			state.WriteReg(insts.SReg(2), 1, 0, insts.Uint32ToBytes(tc.src1))
+
+			alu.Run(state)
+
+			dst := state.ReadOperand(state.inst.Dst, 0)
+			Expect(uint32(dst)).To(Equal(tc.wantDst))
+			Expect(state.SCC()).To(Equal(byte(0)))
+		}
 	})
 
 	It("should run S_SUB_U32 with carry out", func() {
@@ -88,6 +122,25 @@ var _ = Describe("ALU", func() {
 
 		dst := state.ReadOperand(state.inst.Dst, 0)
 		Expect(uint32(dst)).To(Equal(uint32(2)))
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
+	It("should run RDNA35 S_AND_B32 by semantic name", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP2
+		state.inst.Opcode = 22
+		state.inst.InstName = "s_and_b32"
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(0x0f0f0f0f))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint32ToBytes(0x00ff00ff))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(dst)).To(Equal(uint32(0x000f000f)))
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
 
@@ -433,6 +486,25 @@ var _ = Describe("ALU", func() {
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
 
+	It("should run RDNA35 S_XOR_B32 by semantic name", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP2
+		state.inst.Opcode = 26
+		state.inst.InstName = "s_xor_b32"
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(0xf0))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(0xff))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(state.inst.Dst, 0)
+		Expect(dst).To(Equal(uint64(0x0f)))
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
 	It("should run S_XOR_B64", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2
@@ -612,6 +684,25 @@ var _ = Describe("ALU", func() {
 		Expect(uint32(dst)).To(Equal(int32ToBits(240)))
 	})
 
+	It("should run S_AND_NOT1_B32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOP2
+		state.inst.Opcode = 34
+		state.inst.InstName = "s_and_not1_b32"
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(0xFFFF00FF))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(0x00FF0F0F))
+
+		alu.Run(state)
+
+		dst := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(dst)).To(Equal(uint32(0xFF0000F0)))
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
 	It("should run S_MUL_I32", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.SOP2
@@ -620,13 +711,15 @@ var _ = Describe("ALU", func() {
 		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 4, 1)
 
-		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(5))
-		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(7))
+		state.SetSCC(0)
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(0x40000000))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(3))
 
 		alu.Run(state)
 
 		dst := state.ReadOperand(state.inst.Dst, 0)
-		Expect(dst).To(Equal(uint64(35)))
+		Expect(uint32(dst)).To(Equal(uint32(0xc0000000)))
+		Expect(state.SCC()).To(Equal(byte(0)))
 	})
 
 	It("should run S_BFE_I32", func() {

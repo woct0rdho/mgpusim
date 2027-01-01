@@ -273,4 +273,71 @@ var _ = Describe("ALU", func() {
 
 		Expect(state.SCC()).To(Equal(byte(1)))
 	})
+
+	It("should run S_CMP_GE_U32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Opcode = 9
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(2))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(1))
+
+		alu.Run(state)
+
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
+	It("should run S_CMP_LE_U32", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Opcode = 11
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewSRegOperand(0, 2, 1)
+
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint64ToBytes(1))
+		state.WriteReg(insts.SReg(2), 1, 0, insts.Uint64ToBytes(2))
+
+		alu.Run(state)
+
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
+	It("should run S_BITCMP0_B32 and S_BITCMP1_B32", func() {
+		state.WriteReg(insts.SReg(0), 1, 0, insts.Uint32ToBytes(0x00000055))
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewIntOperand(2, 2)
+
+		state.inst.Opcode = 12 // s_bitcmp0_b32: bit 2 is 1 -> SCC=0
+		alu.Run(state)
+		Expect(state.SCC()).To(Equal(byte(0)))
+
+		state.inst.Opcode = 13 // s_bitcmp1_b32: bit 2 is 1 -> SCC=1
+		alu.Run(state)
+		Expect(state.SCC()).To(Equal(byte(1)))
+
+		state.inst.Src1 = insts.NewIntOperand(3, 3) // bit 3 is 0
+		state.inst.Opcode = 12
+		alu.Run(state)
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
+
+	It("should run S_BITCMP0_B64 and S_BITCMP1_B64", func() {
+		state.WriteReg(insts.SReg(0), 2, 0, insts.Uint64ToBytes(uint64(1)<<41))
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.SOPC
+		state.inst.Src0 = insts.NewSRegOperand(0, 0, 2)
+		state.inst.Src1 = insts.NewIntOperand(41, 41)
+
+		state.inst.Opcode = 14 // s_bitcmp0_b64
+		alu.Run(state)
+		Expect(state.SCC()).To(Equal(byte(0)))
+
+		state.inst.Opcode = 15 // s_bitcmp1_b64
+		alu.Run(state)
+		Expect(state.SCC()).To(Equal(byte(1)))
+	})
 })

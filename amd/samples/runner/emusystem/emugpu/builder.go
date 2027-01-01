@@ -131,8 +131,7 @@ func (b Builder) buildComputeUnit(
 	name string,
 ) *emu.Comp {
 	disassembler := insts.NewDisassembler()
-	disassembler.IsCDNA3 = b.archType == arch.CDNA3
-	disassembler.IsCDNA4 = b.archType == arch.CDNA4
+	disassembler.SetArchitecture(b.archType)
 
 	storageAccessor := emu.NewStorageAccessor(
 		b.storage,
@@ -152,6 +151,7 @@ func (b Builder) buildComputeUnit(
 
 	spec := emu.DefaultSpec()
 	spec.Freq = b.freq
+	spec.Architecture = b.archType
 
 	cu := emu.MakeBuilder().
 		WithSimulation(b.simulation).

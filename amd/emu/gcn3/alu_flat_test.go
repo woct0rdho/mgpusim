@@ -275,4 +275,24 @@ var _ = Describe("ALU", func() {
 			Expect(insts.BytesToUint32(buf[12:16])).To(Equal(uint32(i)))
 		}
 	})
+
+	It("should use s[0:1] when RDNA35 GLOBAL SAddr is 0 with 32-bit vaddr", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.FLAT
+		state.inst.Segment = 2
+		state.inst.Opcode = 20
+		state.inst.Addr = insts.NewVRegOperand(0, 0, 1)
+		state.inst.SAddr = insts.NewIntOperand(0, 0)
+		state.inst.Dst = insts.NewVRegOperand(0, 4, 1)
+		state.inst.Offset0 = 16
+
+		state.exec = 0x1
+		state.WriteReg(insts.SReg(0), 2, 0, insts.Uint64ToBytes(256))
+		state.WriteReg(insts.VReg(0), 1, 0, insts.Uint32ToBytes(32))
+		storage.Write(256+32+16, insts.Uint32ToBytes(0xdeadbeef))
+
+		alu.Run(state)
+
+		Expect(insts.BytesToUint32(state.ReadReg(insts.VReg(4), 1, 0))).To(Equal(uint32(0xdeadbeef)))
+	})
 })

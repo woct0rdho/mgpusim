@@ -478,12 +478,68 @@ var _ = Describe("ALU", func() {
 		state.exec = 0x1
 
 		copy(state.vRegFile[0:], insts.Uint32ToBytes(math.Float32bits(8.0)))
+		copy(state.vRegFile[4:], insts.Uint32ToBytes(0xabcd0000))
 
 		alu.Run(state)
 
 		result := state.ReadOperand(state.inst.Dst, 0)
-		// value 8.0 => half - precision : 0x4800
-		Expect(uint16(result)).To(Equal(uint16(0x4800)))
+		Expect(uint32(result)).To(Equal(uint32(0xabcd4800)))
+	})
+
+	It("should run V_CVT_F16_F32 into high half", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP1
+		state.inst.Opcode = 10
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewVRegOperand(1, 1, 1)
+		state.inst.OpSelHi = 1
+		state.exec = 0x1
+
+		copy(state.vRegFile[0:], insts.Uint32ToBytes(math.Float32bits(8.0)))
+		copy(state.vRegFile[4:], insts.Uint32ToBytes(0x0000abcd))
+
+		alu.Run(state)
+
+		result := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(result)).To(Equal(uint32(0x4800abcd)))
+	})
+
+	It("should run V_MOV_B16_E32 into high half", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP1
+		state.inst.InstName = "v_mov_b16_e32"
+		state.inst.Opcode = 28
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewVRegOperand(1, 1, 1)
+		state.inst.OpSelHi = 1
+		state.exec = 0x1
+
+		copy(state.vRegFile[0:], insts.Uint32ToBytes(0x1234abcd))
+		copy(state.vRegFile[4:], insts.Uint32ToBytes(0x00005678))
+
+		alu.Run(state)
+
+		result := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(result)).To(Equal(uint32(0xabcd5678)))
+	})
+
+	It("should run V_MOV_B16_E32 from high half", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP1
+		state.inst.InstName = "v_mov_b16_e32"
+		state.inst.Opcode = 28
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Dst = insts.NewVRegOperand(1, 1, 1)
+		state.inst.OpSel = 1
+		state.exec = 0x1
+
+		copy(state.vRegFile[0:], insts.Uint32ToBytes(0xabcd1234))
+		copy(state.vRegFile[4:], insts.Uint32ToBytes(0xffff0000))
+
+		alu.Run(state)
+
+		result := state.ReadOperand(state.inst.Dst, 0)
+		Expect(uint32(result)).To(Equal(uint32(0xffffabcd)))
 	})
 
 	It("should run V_BREV_B32", func() {

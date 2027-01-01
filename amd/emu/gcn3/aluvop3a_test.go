@@ -216,10 +216,66 @@ var _ = Describe("ALU", func() {
 		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(1)))
 	})
 
+	It("should run v_mov_b16_e64 into high half", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.Opcode = 412
+		state.inst.Src0 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 2, 1)
+		state.inst.OpSelHi = 1
+		state.exec = 0x1
+
+		writeVRegU32(state, 0, 1, 0xA1B2C3D4)
+		writeVRegU32(state, 0, 2, 0x11223344)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(0xC3D43344)))
+	})
+
+	It("should run v_mov_b16_e64 from high half", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.Opcode = 412
+		state.inst.Src0 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 2, 1)
+		state.inst.OpSel = 1
+		state.exec = 0x1
+
+		writeVRegU32(state, 0, 1, 0xA1B2C3D4)
+		writeVRegU32(state, 0, 2, 0x11223344)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(0x1122A1B2)))
+	})
+
 	It("should run V_CMP_LE_U32 VOP3a", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP3a
 		state.inst.Opcode = 203
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 2)
+		state.exec = 0x7
+
+		writeVRegU32(state, 0, 0, 1)
+		writeVRegU32(state, 0, 1, 1)
+		writeVRegU32(state, 1, 0, 1)
+		writeVRegU32(state, 1, 1, 2)
+		writeVRegU32(state, 2, 0, 1)
+		writeVRegU32(state, 2, 1, 0)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(3)))
+	})
+
+	It("should run RDNA35 v_cmp_le_u32_e64 shared opcode", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.InstName = "v_cmp_le_u32_e64"
+		state.inst.Opcode = 75
 		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
 		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 0, 2)
@@ -262,6 +318,28 @@ var _ = Describe("ALU", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP3a
 		state.inst.Opcode = 205
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Dst = insts.NewSRegOperand(0, 0, 2)
+		state.exec = 0x7
+
+		writeVRegU32(state, 0, 0, 1)
+		writeVRegU32(state, 0, 1, 1)
+		writeVRegU32(state, 1, 0, 1)
+		writeVRegU32(state, 1, 1, 2)
+		writeVRegU32(state, 2, 0, 1)
+		writeVRegU32(state, 2, 1, 0)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(6)))
+	})
+
+	It("should run RDNA35 v_cmp_ne_u32_e64 shared opcode", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.InstName = "v_cmp_ne_u32_e64"
+		state.inst.Opcode = 77
 		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
 		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
 		state.inst.Dst = insts.NewSRegOperand(0, 0, 2)
@@ -386,6 +464,25 @@ var _ = Describe("ALU", func() {
 		state.inst = insts.NewInst()
 		state.inst.FormatType = insts.VOP3a
 		state.inst.Opcode = 450
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
+		state.inst.Src2 = insts.NewVRegOperand(0, 2, 1)
+		state.inst.Dst = insts.NewVRegOperand(0, 3, 1)
+		state.exec = 1
+
+		writeVRegU32(state, 0, 0, int32ToBits(-10))
+		writeVRegU32(state, 0, 1, int32ToBits(-20))
+		writeVRegU32(state, 0, 2, int32ToBits(-50))
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0) & 0xffffffff).To(Equal(uint64(150)))
+	})
+
+	It("should run RDNA35 V_MAD_I32_I24 opcode alias", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3a
+		state.inst.Opcode = 522
 		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
 		state.inst.Src1 = insts.NewVRegOperand(0, 1, 1)
 		state.inst.Src2 = insts.NewVRegOperand(0, 2, 1)

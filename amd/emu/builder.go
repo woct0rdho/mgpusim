@@ -3,13 +3,15 @@ package emu
 import (
 	"github.com/sarchlab/akita/v5/sim/modeling"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 )
 
 // DefaultSpec returns a copy of the default configuration. Callers obtain
 // it, tweak the fields they care about, and pass it to WithSpec.
 func DefaultSpec() Spec {
 	return Spec{
-		Freq: 1 * timing.GHz,
+		Freq:         1 * timing.GHz,
+		Architecture: arch.GCN3,
 	}
 }
 

@@ -105,6 +105,7 @@ func (b Builder) Build() *gpuruntime.Runtime {
 	if b.archType == arch.CDNA4 {
 		cuCount = 256
 	}
+	wavefrontSize := arch.ConfigForType(b.archType).WavefrontSize
 	var ports []messaging.Port
 	for i := 0; i < b.numGPUs; i++ {
 		gpu := gpuBuilder.Build(fmt.Sprintf("GPU[%d]", i+1))
@@ -112,6 +113,7 @@ func (b Builder) Build() *gpuruntime.Runtime {
 		spec.GPUs = append(spec.GPUs, gpu.CommandProcessorPort.AsRemote())
 		runtimeSpec.Devices = append(runtimeSpec.Devices, gpuruntime.DeviceProperties{
 			DRAMSize: b.memoryBytes, CUCount: cuCount,
+			WavefrontSize: wavefrontSize,
 		})
 	}
 	runtime := gpuruntime.NewRuntime(b.simulation, "Runtime", runtimeSpec, pageTable, storage)
