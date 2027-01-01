@@ -120,6 +120,12 @@ func MigrationPeers(
 		for _, at := range sa.L1VATs {
 			ats = append(ats, at.Ports.Control)
 		}
+		for _, at := range sa.L1VGLCATs {
+			ats = append(ats, at.Ports.Control)
+		}
+		for _, at := range sa.L1VGLCNTATs {
+			ats = append(ats, at.Ports.Control)
+		}
 
 		ats = append(ats, sa.L1SAT.Ports.Control, sa.L1IAT.Ports.Control)
 

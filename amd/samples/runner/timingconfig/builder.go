@@ -13,9 +13,11 @@ import (
 	"github.com/sarchlab/akita/v5/sim/messaging/twowaybuffered"
 	"github.com/sarchlab/akita/v5/sim/modeling"
 	"github.com/sarchlab/akita/v5/sim/timing"
+	"github.com/sarchlab/mgpusim/v5/amd/arch"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/cdna"
+	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gfx1151"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi300x"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/mi355x"
@@ -62,6 +64,8 @@ type Builder struct {
 	mi300xSkew                  bool
 	instructionTranslationProbe bool
 	mi300xCU                    [cdna.NumXCD][4]int
+	gfx1151SclkMHz              int
+	gfx1151FclkMHz              int
 
 	globalStorage     *mem.Storage
 	rdmaAddressMapper mem.AddressMapper
@@ -190,6 +194,20 @@ func (b Builder) WithMI300XProfilerPass(on bool) Builder {
 	return b
 }
 
+// WithGFX1151SclkMHz overrides the gfx1151 shader clock in MHz (0 keeps the
+// platform default of 1500 MHz). Other GPU types ignore it.
+func (b Builder) WithGFX1151SclkMHz(mhz int) Builder {
+	b.gfx1151SclkMHz = mhz
+	return b
+}
+
+// WithGFX1151FclkMHz overrides the gfx1151 Infinity Fabric / MALL clock in MHz
+// (0 keeps the platform default of 2133 MHz). Other GPU types ignore it.
+func (b Builder) WithGFX1151FclkMHz(mhz int) Builder {
+	b.gfx1151FclkMHz = mhz
+	return b
+}
+
 // WithWaferScaleMesh sets the mesh shape of a wafer-scale GPU. The host takes
 // the centre position and every other position holds a GPU tile, so a
 // width x height mesh has width*height-1 GPUs. The default is
@@ -201,6 +219,8 @@ func (b Builder) WithWaferScaleMesh(width, height int) Builder {
 
 // Build registers the hardware platform and returns its Runtime. The Driver,
 // GPUs, and all the connections register themselves with the simulation.
+//
+//nolint:funlen
 func (b Builder) Build() *gpuruntime.Runtime {
 	b.adjustConfigForGPUType()
 	b.sampler = sampling.NewSimulationEngine(
@@ -251,7 +271,11 @@ func (b Builder) Build() *gpuruntime.Runtime {
 		// Count the dispatch destinations. An array can have inactive CUs.
 		runtimeSpec.Devices = append(
 			runtimeSpec.Devices,
-			gpuruntime.DeviceProperties{CUCount: len(gpu.CommandProcessor.Spec.CUs), DRAMSize: b.gpuMemSize},
+			gpuruntime.DeviceProperties{
+				CUCount:       len(gpu.CommandProcessor.Spec.CUs),
+				DRAMSize:      b.gpuMemSize,
+				WavefrontSize: wavefrontSizeForGPUType(b.gpuType),
+			},
 		)
 	}
 	runtime := gpuruntime.NewRuntime(b.simulation, "Runtime", runtimeSpec, pageTable, b.globalStorage)
@@ -311,6 +335,11 @@ func (b *Builder) cpuGPUMemSizeMustEqual() {
 }
 
 func (b *Builder) adjustConfigForGPUType() {
+	if b.gpuType == "gfx1151" {
+		// ROCm/HIP backs device allocations with 2 MB pages; 4 KB pages
+		// inject cold page walks that the hardware does not pay.
+		b.log2PageSize = 21
+	}
 	if newGPU := b.cdnaFactory(); newGPU != nil {
 		device := newGPU().Device()
 		b.log2PageSize = device.Log2PageSize
@@ -408,6 +437,7 @@ func (b *Builder) cdnaFactory() func() cdna.Builder {
 	}
 }
 
+//nolint:funlen
 func (b *Builder) createGPUBuilder(
 	mmuComponent *mmu.Comp, index int,
 ) gpubuilder.GPUBuilder {
@@ -425,6 +455,23 @@ func (b *Builder) createGPUBuilder(
 	}
 
 	switch newGPU := b.cdnaFactory(); {
+	case kind == "gfx1151":
+		gpu := gfx1151.MakeBuilder().WithSampler(b.sampler).WithMonitor(b.monitor).
+			WithSimulation(b.simulation).
+			WithLog2PageSize(b.log2PageSize).
+			WithGlobalStorage(b.globalStorage)
+		if b.gfx1151SclkMHz > 0 {
+			gpu = gpu.WithFreq(timing.Freq(b.gfx1151SclkMHz) * timing.MHz)
+		}
+		if b.gfx1151FclkMHz > 0 {
+			gpu = gpu.WithMALLFreq(timing.Freq(b.gfx1151FclkMHz) * timing.MHz)
+		}
+		if mmuComponent != nil {
+			gpu = gpu.WithMMU(mmuComponent)
+		} else {
+			gpu = gpu.WithPageTableMMU(local)
+		}
+		gpuBuilder = gpu
 	case newGPU != nil:
 		gpu := newGPU().WithSampler(b.sampler).WithMonitor(b.monitor).
 			WithDramSize(b.gpuMemSize).
@@ -536,4 +583,13 @@ func (b *Builder) createGPU(
 	}
 
 	return gpu
+}
+
+// wavefrontSizeForGPUType returns the launch wave size of a timing GPU type.
+func wavefrontSizeForGPUType(gpuType string) int {
+	if gpuType == "gfx1151" {
+		return arch.RDNA35Config.WavefrontSize
+	}
+
+	return 64
 }
