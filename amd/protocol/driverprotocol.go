@@ -28,9 +28,12 @@ type LaunchKernelReq struct {
 	TrailingRelease    bool   // Request a release after the dispatch without changing its AQL packet.
 	PID                vm.PID
 
-	Packet        kernels.HsaKernelDispatchPacket
-	Preload       kernels.KernargPreload
-	PacketAddress uint64
+	Packet           kernels.HsaKernelDispatchPacket
+	Preload          kernels.KernargPreload
+	ScratchBase      uint64
+	ScratchWaveBytes uint64
+	ScratchSlotCount uint32
+	PacketAddress    uint64
 	CodeObject    insts.CodeObjectMetadata
 	Selection     kernels.WGSelection
 
@@ -38,6 +41,9 @@ type LaunchKernelReq struct {
 	// image, one for each run of physically contiguous pages. Pages that are
 	// not mapped are left out.
 	CodeRanges []memcontrolprotocol.AddressRange
+
+	// WavefrontSize is the launch's wave size (64 for GCN3/CDNA3).
+	WavefrontSize int
 }
 
 // LaunchKernelRsp is the response that is sent by the GPU to the driver when

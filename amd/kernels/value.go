@@ -16,9 +16,12 @@ type KernargPreload struct {
 
 // PacketValue preserves an optional dispatch packet without an object pointer.
 type PacketValue struct {
-	Present bool
-	Packet  HsaKernelDispatchPacket
-	Preload KernargPreload
+	Present          bool
+	Packet           HsaKernelDispatchPacket
+	Preload          KernargPreload
+	ScratchBase      uint64
+	ScratchWaveBytes uint64
+	ScratchSlotCount uint32
 }
 
 func PacketSnapshot(p *HsaKernelDispatchPacket) PacketValue {
@@ -57,10 +60,20 @@ type WorkItemValue struct{ IDX, IDY, IDZ int }
 type WavefrontValue struct {
 	UID                   uint64
 	PacketAddress         uint64
+	WavefrontSize         int
 	FirstWiFlatID         int
 	InitExecMask          uint64
 	WorkItems             []int
 	FinishTime, IssueTime timing.VTimeInPicoSec
+}
+
+// LaneCount returns the number of lanes the wavefront was formed with.
+func (v WavefrontValue) LaneCount() int {
+	if v.WavefrontSize <= 0 {
+		return 64
+	}
+
+	return v.WavefrontSize
 }
 
 func WorkGroupSnapshot(wg *WorkGroup) WorkGroupValue {
@@ -87,6 +100,7 @@ func WorkGroupSnapshot(wg *WorkGroup) WorkGroupValue {
 		w := WavefrontValue{
 			UID:           wf.UID,
 			PacketAddress: wf.PacketAddress,
+			WavefrontSize: wf.WavefrontSize,
 			FirstWiFlatID: wf.FirstWiFlatID,
 			InitExecMask:  wf.InitExecMask,
 			FinishTime:    wf.FinishTime,
@@ -135,6 +149,7 @@ func (v WorkGroupValue) Restore() (*WorkGroup, error) {
 			CodeObject:    wg.CodeObject,
 			Packet:        wg.Packet,
 			PacketAddress: w.PacketAddress,
+			WavefrontSize: w.WavefrontSize,
 			FirstWiFlatID: w.FirstWiFlatID,
 			InitExecMask:  w.InitExecMask,
 			FinishTime:    w.FinishTime,

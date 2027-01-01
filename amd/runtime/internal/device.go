@@ -22,8 +22,9 @@ const (
 
 // DeviceProperties defines the properties of a device
 type DeviceProperties struct {
-	CUCount  int
-	DRAMSize uint64
+	CUCount       int
+	DRAMSize      uint64
+	WavefrontSize int
 }
 
 // Device is a CPU or GPU managed by the driver.

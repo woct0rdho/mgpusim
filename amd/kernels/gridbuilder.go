@@ -7,7 +7,10 @@ type KernelLaunchInfo struct {
 	CodeObject *insts.KernelCodeObject
 	Packet     *HsaKernelDispatchPacket
 	PacketAddr uint64
-	Selection  WGSelection
+	// WavefrontSize overrides the launch wavefront size. Zero keeps the
+	// architecture default of 64, matching the legacy GCN3/CDNA3 layout.
+	WavefrontSize int
+	Selection     WGSelection
 }
 
 // A GridBuilder is the unit that can build a grid and its internal structure
@@ -27,12 +30,13 @@ func NewGridBuilder(ids interface{ NewID() uint64 }) GridBuilder {
 }
 
 type gridBuilderImpl struct {
-	ids        interface{ NewID() uint64 }
-	hsaco      *insts.KernelCodeObject
-	packet     *HsaKernelDispatchPacket
-	selection  WGSelection
-	packetAddr uint64
-	numWG      int
+	ids           interface{ NewID() uint64 }
+	hsaco         *insts.KernelCodeObject
+	packet        *HsaKernelDispatchPacket
+	selection     WGSelection
+	packetAddr    uint64
+	wavefrontSize int
+	numWG         int
 
 	xid, yid, zid int
 }
@@ -43,6 +47,7 @@ func (b *gridBuilderImpl) SetKernel(
 	b.hsaco = info.CodeObject
 	b.packet = info.Packet
 	b.packetAddr = info.PacketAddr
+	b.wavefrontSize = info.WavefrontSize
 	b.selection = info.Selection
 	b.xid = 0
 	b.yid = 0
@@ -141,12 +146,13 @@ func (b *gridBuilderImpl) spawnWorkItems(wg *WorkGroup) {
 
 func (b *gridBuilderImpl) formWavefronts(wg *WorkGroup) {
 	var wf *Wavefront
-	wavefrontSize := 64
+	wavefrontSize := b.effectiveWavefrontSize()
 	for i, wi := range wg.WorkItems {
 		wg := wi.WG
 		inWGID := wi.IDZ*wg.SizeX*wg.SizeY + wi.IDY*wg.SizeX + wi.IDX
 		if inWGID%wavefrontSize == 0 {
 			wf = NewWavefront(b.ids.NewID())
+			wf.WavefrontSize = wavefrontSize
 			wf.FirstWiFlatID = wg.WorkItems[i].FlattenedID()
 			wf.CodeObject = b.hsaco
 			wf.Packet = b.packet
@@ -157,6 +163,14 @@ func (b *gridBuilderImpl) formWavefronts(wg *WorkGroup) {
 		wf.WorkItems = append(wf.WorkItems, wi)
 		wf.InitExecMask |= 1 << uint32(inWGID%wavefrontSize)
 	}
+}
+
+func (b *gridBuilderImpl) effectiveWavefrontSize() int {
+	if b.wavefrontSize > 0 {
+		return b.wavefrontSize
+	}
+
+	return 64
 }
 
 func min(a, b int) int {
@@ -173,6 +187,7 @@ type GridBuilderState struct {
 	Packet        PacketValue
 	Selection     WGSelection
 	PacketAddress uint64
+	WavefrontSize int
 	NumWG         int
 	X, Y, Z       int
 }
@@ -194,6 +209,7 @@ func (b *gridBuilderImpl) Snapshot() GridBuilderState {
 		Packet:        PacketSnapshot(b.packet),
 		Selection:     b.selection,
 		PacketAddress: b.packetAddr,
+		WavefrontSize: b.wavefrontSize,
 		NumWG:         b.numWG,
 		X:             b.xid,
 		Y:             b.yid,
@@ -206,6 +222,7 @@ func (b *gridBuilderImpl) Restore(state GridBuilderState) {
 	b.packet = state.Packet.Restore()
 	b.selection = state.Selection
 	b.packetAddr = state.PacketAddress
+	b.wavefrontSize = state.WavefrontSize
 	b.numWG = state.NumWG
 	b.xid, b.yid, b.zid = state.X, state.Y, state.Z
 }

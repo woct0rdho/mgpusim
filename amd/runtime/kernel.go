@@ -188,7 +188,27 @@ func (r *Runtime) stageDispatchPacket(q CommandQueue, cmd *Command, launch *Kern
 		r.stageFirstUpload(q, packetAddress, packet)
 		cmd.Owned = append(cmd.Owned, packetAddress)
 	}
-	cmd.Packets = append(cmd.Packets, kernels.PacketValue{Present: true, Packet: packet, Preload: preload})
+	pktVal := kernels.PacketValue{Present: true, Packet: packet, Preload: preload}
+	if priv := max(uint64(packet.PrivateSegmentSize), uint64(co.PrivateSegmentByteSize)); priv > 0 {
+		h := r.QueueContext(q)
+		gpu := r.context(h).GPU
+		if gpu >= 1 && gpu <= len(r.config.Devices) &&
+			r.DeviceWavefrontSize(gpu) == 32 && r.DeviceCUCount(gpu) > 0 {
+			// Allocate a 128 B-aligned, dword-interleaved device scratch backing
+			// region indexed by physical hardware wave slot (64 wave slots/WGP).
+			const maxWaveSlotsPerWGP = 64
+			alignedPerLane := (priv + 3) &^ 3
+			waveBytes := (alignedPerLane*32 + 127) &^ 127
+			slots := uint32(r.DeviceCUCount(gpu) * maxWaveSlotsPerWGP)
+			totalBytes := uint64(slots) * waveBytes
+			scratchPtr := r.allocateLaunchMetadata(q, totalBytes, 128)
+			cmd.Owned = append(cmd.Owned, scratchPtr)
+			pktVal.ScratchBase = uint64(scratchPtr)
+			pktVal.ScratchWaveBytes = waveBytes
+			pktVal.ScratchSlotCount = slots
+		}
+	}
+	cmd.Packets = append(cmd.Packets, pktVal)
 	cmd.PacketAddresses = append(cmd.PacketAddresses, packetAddress)
 }
 
@@ -346,6 +366,7 @@ func prepareLocalMemory(co *insts.KernelCodeObject, args any, packet *kernels.Hs
 		}
 	}
 	packet.GroupSegmentSize = lds
+	packet.PrivateSegmentSize = co.PrivateSegmentByteSize
 	return captured.Interface()
 }
 
