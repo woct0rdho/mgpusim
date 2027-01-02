@@ -34,6 +34,7 @@ ALL_PROBES = (
     "cache-hierarchy-bw",
     "launch-epilogue-valu",
     "mm-fp16",
+    "attn-pipe",
 )
 PROBE_TARGETS = {
     "lds": "./amd/tests/deterministic/gfx1151/lds_fragment_probe",
@@ -46,6 +47,7 @@ PROBE_TARGETS = {
     "cache-hierarchy-bw": "./amd/tests/deterministic/gfx1151/cache_hierarchy_bw_probe",
     "launch-epilogue-valu": "./amd/tests/deterministic/gfx1151/launch_epilogue_valu_probe",
     "mm-fp16": "./amd/tests/deterministic/mm_fp16_gfx1151",
+    "attn-pipe": "./amd/tests/deterministic/gfx1151/attn_pipe_probe",
 }
 FATBIN_SPECS = {
     "lds": [
@@ -122,6 +124,14 @@ FATBIN_SPECS = {
         ),
     ],
     "mm-fp16": [],
+    "attn-pipe": [
+        (
+            "amd/tests/deterministic/gfx1151/attn_pipe_probe/hip/build.sh",
+            [
+                "amd/tests/deterministic/gfx1151/attn_pipe_probe/hip/build/attn_pipe_probe.cuda.o"
+            ],
+        ),
+    ],
 }
 REPEATS = (32, 96)
 LDS_MULTI_WGP_REPEATS = (16, 48)
@@ -391,6 +401,20 @@ def mm_fp16_tasks(binary, work_dir):
     return root, tasks
 
 
+def attn_pipe_tasks(binary, work_dir):
+    root = os.path.join(work_dir, "attn-pipe-validation")
+    os.makedirs(root, exist_ok=True)
+    tasks = []
+    for case in load_manifest("attn_pipe_models.json"):
+        for rep in case["repeats"]:
+            name = f"{case['name']}-n{rep}"
+            out = os.path.join(root, name)
+            args = [a.replace("__REPEAT__", str(rep)) for a in case["args"]]
+            cmd, log = base_cmd(binary, args, out + ".sqlite3", out + ".log")
+            tasks.append((out + ".sqlite3.sqlite3", log, cmd))
+    return root, tasks
+
+
 TASKS = {
     "lds": lds_tasks,
     "wmma": wmma_tasks,
@@ -402,6 +426,7 @@ TASKS = {
     "cache-hierarchy-bw": cache_hierarchy_bw_tasks,
     "launch-epilogue-valu": launch_epilogue_valu_tasks,
     "mm-fp16": mm_fp16_tasks,
+    "attn-pipe": attn_pipe_tasks,
 }
 COMPARATORS = {
     "lds": ("compare_lds_fragment.py", "MGPUSIM_LDS_MODEL_ROOT"),
@@ -414,6 +439,7 @@ COMPARATORS = {
     "cache-hierarchy-bw": ("compare_cache_hierarchy_bw.py", "MGPUSIM_CHBW_MODEL_ROOT"),
     "launch-epilogue-valu": ("compare_launch_epilogue_valu.py", "MGPUSIM_LEV_MODEL_ROOT"),
     "mm-fp16": ("compare_mm_fp16.py", "MGPUSIM_MM_FP16_MODEL_ROOT"),
+    "attn-pipe": ("compare_attn_pipe.py", "MGPUSIM_ATTN_PIPE_MODEL_ROOT"),
 }
 REFERENCE_FILES = {
     "lds": "lds_fragment.json",
@@ -426,6 +452,7 @@ REFERENCE_FILES = {
     "cache-hierarchy-bw": "cache_hierarchy_bw.json",
     "launch-epilogue-valu": "launch_epilogue_valu.json",
     "mm-fp16": "mm_fp16.json",
+    "attn-pipe": "attn_pipe.json",
 }
 
 
@@ -554,6 +581,7 @@ def run_comparator(probe, model_root):
         "cache-hierarchy-bw": "MGPUSIM_CHBW_REFERENCE",
         "launch-epilogue-valu": "MGPUSIM_LEV_REFERENCE",
         "mm-fp16": "MGPUSIM_MM_FP16_REFERENCE",
+        "attn-pipe": "MGPUSIM_ATTN_PIPE_REFERENCE",
     }[probe]
     env[ref_env] = reference
     print(f"\n===== {probe} timing gate =====", flush=True)

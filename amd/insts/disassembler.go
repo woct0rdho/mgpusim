@@ -292,7 +292,8 @@ func (d *Disassembler) decodeSOP2(inst *Inst, buf []byte) error {
 
 func (d *Disassembler) decodeVOP1Src0(inst *Inst, src0Value uint32, buf []byte) error {
 	if (inst.InstName == "v_mov_b16_e32" ||
-		(d.ArchType == arch.RDNA35 && inst.InstName == "v_cvt_f32_f16")) &&
+		(d.ArchType == arch.RDNA35 &&
+			(inst.InstName == "v_cvt_f32_f16" || inst.InstName == "v_exp_f16_e32"))) &&
 		src0Value&(1<<8) != 0 {
 		base := int(src0Value & 0x7f)
 		inst.Src0 = NewVRegOperand(base+256, base, 0)
@@ -341,7 +342,8 @@ func (d *Disassembler) decodeVOP1(inst *Inst, buf []byte) error {
 	case inst.Opcode == 2 || inst.InstName == "v_readfirstlane_b32":
 		inst.Dst, _ = d.getOperand(uint16(dstValue))
 	case d.ArchType == arch.RDNA35 &&
-		(inst.InstName == "v_cvt_f16_f32" || inst.InstName == "v_mov_b16_e32"):
+		(inst.InstName == "v_cvt_f16_f32" || inst.InstName == "v_mov_b16_e32" ||
+			inst.InstName == "v_exp_f16_e32"):
 		// RDNA3.5 encodes the destination half selector in the top bit.
 		base := int(dstValue & 0x7f)
 		inst.Dst = NewVRegOperand(base+256, base, 0)
@@ -1076,7 +1078,7 @@ func (d *Disassembler) decodeVOP3a(inst *Inst, buf []byte) error {
 		}
 	}
 	bits := int(extractBits(bytesLo, 0, 7))
-	if inst.Opcode <= 255 || inst.Opcode == 649 {
+	if inst.Opcode <= 255 || inst.Opcode == 649 || inst.InstName == "v_readlane_b32" {
 		inst.Dst, _ = d.getOperand(uint16(bits))
 	} else {
 		inst.Dst = NewVRegOperand(bits, bits, 0)
@@ -1145,9 +1147,12 @@ func decodeOpSel(inst *Inst, bytesLo, bytesHi uint32) {
 	// RDNA3.5 encodes the 16-bit selection fields of the b16 moves and
 	// conversions in the high bit of each operand field.
 	switch inst.InstName {
-	case "v_mov_b16_e64", "v_cvt_f16_f32", "v_cvt_f32_f16_e64":
+	case "v_mov_b16_e64", "v_cvt_f16_f32", "v_cvt_f32_f16_e64", "v_exp_f16_e64":
 		inst.OpSel = int(extractBits(bytesLo, 11, 11))
 		inst.OpSelHi = int(extractBits(bytesLo, 14, 14))
+	case "v_permlane16_b32", "v_permlanex16_b32":
+		// OPSEL[0] = FI (Fetch Inactive), OPSEL[1] = BOUND_CTRL.
+		inst.OpSel = int(extractBits(bytesLo, 11, 14))
 	}
 }
 

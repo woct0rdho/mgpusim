@@ -550,38 +550,48 @@ func (s *SchedulerImpl) recordIssueBookkeeping(
 		}
 	}
 	if isRDNA35 && inst.ExeUnit == insts.ExeUnitVALU {
-		if scalarSourceOperand(inst) {
-			if ready := s.cu.comp.Spec.Freq.NCyclesLater(
-				depCtrVaSsrcCycles, s.cu.CurrentTime()); ready > wf.execution().VALUToScalarNotBefore {
-				wf.execution().VALUToScalarNotBefore = ready
-			}
-		}
-		if instWritesNonVCCSDst(inst) {
-			// Hardware ATT (depctr_va_sdst_s8 [32]->[33]) and bare-metal
-			// gfx1151 sweeps (probe_va_ssrc m7..m15, Study 4A op16/op17):
-			// any VALU writing a non-VCC scalar destination — including VOP3b
-			// carry/64b ops whose SDst is an SGPR or null (v_add_co_u32 null,
-			// v_add_co_ci_u32_e64 null, v_mad_u64_u32 null) — arms VA_SDST
-			// and holds subsequent SALUs of the same wave for 18 cycles
-			// (depCtrVaSdstCycles). VALU writes to VCC only stall SALU readers
-			// of VCC (via SetVCCBusy) or explicit depctr_va_vcc(0), not
-			// unrelated SALUs (v_cmp=22.1, v_add_co vcc=23.0).
-			if ready := s.cu.comp.Spec.Freq.NCyclesLater(
-				depCtrVaSdstCycles, s.cu.CurrentTime()); ready > wf.execution().VALUToScalarNotBefore {
-				wf.execution().VALUToScalarNotBefore = ready
-			}
-		}
-		if isVCmpxInst(inst) {
-			// v_cmpx_* writes EXEC without stalling unrelated SALUs; EXEC
-			// branches (s_cbranch_execz/nz) wait +18 cy (probe_isa_interlocks).
-			if ready := s.cu.comp.Spec.Freq.NCyclesLater(
-				depCtrVaSdstCycles, s.cu.CurrentTime()); ready > wf.execution().SCCBranchNotBefore {
-				wf.execution().SCCBranchNotBefore = ready
-			}
-		}
+		s.recordRDNA35VALUToScalarDeadlines(wf, inst, execCycle, now)
 	}
 	if inst.ExeUnit == insts.ExeUnitVMem {
 		wf.state().VectorIssuedAt = s.cu.CurrentTime()
+	}
+}
+
+func (s *SchedulerImpl) recordRDNA35VALUToScalarDeadlines(
+	wf *Wavefront, inst *insts.Inst, execCycle, now uint64,
+) {
+	if scalarSourceOperand(inst) {
+		if ready := s.cu.comp.Spec.Freq.NCyclesLater(
+			depCtrVaSsrcCycles, s.cu.CurrentTime()); ready > wf.execution().VALUToScalarNotBefore {
+			wf.execution().VALUToScalarNotBefore = ready
+		}
+	}
+	if instWritesNonVCCSDst(inst) {
+		// Hardware ATT (depctr_va_sdst_s8 [32]->[33], attn-pipe-probe
+		// Study 2 s2_m04 v_readlane->v_xor) and bare-metal gfx1151 sweeps
+		// (probe_va_ssrc m7..m15, Study 4A op16/op17): any VALU writing a
+		// non-VCC scalar destination - including VOP3b carry/64b ops whose
+		// SDst is an SGPR or null - arms VA_SDST from its post-FIFO
+		// execution cycle (execCycle) and holds subsequent SALUs of the
+		// same wave for 18 cycles (depCtrVaSdstCycles). VALU writes to VCC
+		// only stall SALU readers of VCC (via SetVCCBusy) or explicit
+		// depctr_va_vcc(0), not unrelated SALUs.
+		sdstCycles := depCtrVaSdstCycles
+		if execCycle > now {
+			sdstCycles += int(execCycle - now)
+		}
+		if ready := s.cu.comp.Spec.Freq.NCyclesLater(
+			sdstCycles, s.cu.CurrentTime()); ready > wf.execution().VALUToScalarNotBefore {
+			wf.execution().VALUToScalarNotBefore = ready
+		}
+	}
+	if isVCmpxInst(inst) {
+		// v_cmpx_* writes EXEC without stalling unrelated SALUs; EXEC
+		// branches (s_cbranch_execz/nz) wait +18 cy (probe_isa_interlocks).
+		if ready := s.cu.comp.Spec.Freq.NCyclesLater(
+			depCtrVaSdstCycles, s.cu.CurrentTime()); ready > wf.execution().SCCBranchNotBefore {
+			wf.execution().SCCBranchNotBefore = ready
+		}
 	}
 }
 

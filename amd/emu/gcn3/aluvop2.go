@@ -74,6 +74,10 @@ func (u *ALU) runVOP2(state emu.InstEmuState) {
 		u.runVLSHLREVB16(state)
 	case "v_add_nc_u32_e32":
 		u.runVADDNCU32(state)
+	case "v_sub_nc_u32_e32":
+		u.runVSUBNCU32(state)
+	case "v_subrev_nc_u32_e32":
+		u.runVSUBREVNCU32(state)
 	case "v_cvt_pk_rtz_f16_f32_e32":
 		u.runVCVTPKRTZF16F32(state)
 	default:
@@ -287,12 +291,9 @@ func (u *ALU) runVMINF32(state emu.InstEmuState) {
 				continue
 			}
 
-			src0 := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
-			src1 := math.Float32frombits(uint32(state.ReadOperand(inst.Src1, i)))
-			dst := src0
-			if src1 < src0 {
-				dst = src1
-			}
+			src0 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src0, i), 0, inst)))
+			src1 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src1, i), 1, inst)))
+			dst := amdMinF32(src0, src1)
 
 			state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(dst)))
 		}
@@ -310,12 +311,9 @@ func (u *ALU) runVMAXF32(state emu.InstEmuState) {
 				continue
 			}
 
-			src0 := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
-			src1 := math.Float32frombits(uint32(state.ReadOperand(inst.Src1, i)))
-			dst := src0
-			if src1 > src0 {
-				dst = src1
-			}
+			src0 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src0, i), 0, inst)))
+			src1 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src1, i), 1, inst)))
+			dst := amdMaxF32(src0, src1)
 
 			state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(dst)))
 		}

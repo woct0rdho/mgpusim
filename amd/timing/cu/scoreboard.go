@@ -20,7 +20,8 @@ import (
 type Scoreboard struct {
 	AccumulatorOffset int       // first physical AGPR in the unified VGPR file
 	VGPRBusyUntil     [512]int  // cycle counter for each VGPR
-	VGPRFromVALU      [512]bool // busy entry was set by an ordinary VALU
+	VGPRFromVALU      [512]bool // busy entry was set by a VALU/WMMA instruction
+	VGPRFromWMMA      [512]bool // busy entry was set by a WMMA instruction
 	SGPRBusyUntil [102]int  // cycle counter for each SGPR
 	SGPRFromSALU  [102]bool // busy entry was set by a scalar ALU instruction
 	SGPRFromVALU  [102]bool // busy entry was set by a VALU SDst carry/mask write
@@ -80,6 +81,7 @@ func (s *Scoreboard) Tick() {
 			s.VGPRBusyUntil[i]--
 			if s.VGPRBusyUntil[i] == 0 {
 				s.VGPRFromVALU[i] = false
+				s.VGPRFromWMMA[i] = false
 			}
 		}
 	}
@@ -131,11 +133,12 @@ func (s *Scoreboard) MarkBusy(inst *insts.Inst, latency int) {
 	}
 
 	fromVALU := inst.ExeUnit == insts.ExeUnitVALU
+	fromWMMA := isWMMAInst(inst)
 	fromSALU := isSALUFIFOInst(inst)
-	s.markOperandBusy(destination(inst), latency, fromVALU, fromSALU)
-	s.markOperandBusy(inst.VOPDDstX, latency, fromVALU, fromSALU)
-	s.markOperandBusy(inst.VOPDDstY, latency, fromVALU, fromSALU)
-	s.markOperandBusy(inst.SDst, latency, fromVALU, fromSALU)
+	s.markOperandBusy(destination(inst), latency, fromVALU, fromWMMA, fromSALU)
+	s.markOperandBusy(inst.VOPDDstX, latency, fromVALU, fromWMMA, fromSALU)
+	s.markOperandBusy(inst.VOPDDstY, latency, fromVALU, fromWMMA, fromSALU)
+	s.markOperandBusy(inst.SDst, latency, fromVALU, fromWMMA, fromSALU)
 
 	// Scalar ALU instructions that set flags implicitly write SCC.
 	if inst.ExeUnit == insts.ExeUnitScalar && writesSCC(inst) {
@@ -167,7 +170,7 @@ func (s *Scoreboard) raise(counter *int, latency int) {
 }
 
 func (s *Scoreboard) markOperandBusy(
-	op *insts.Operand, latency int, fromVALU, fromSALU bool,
+	op *insts.Operand, latency int, fromVALU, fromWMMA, fromSALU bool,
 ) {
 	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
 		return
@@ -191,6 +194,7 @@ func (s *Scoreboard) markOperandBusy(
 			}
 			if latency >= s.VGPRBusyUntil[idx] {
 				s.VGPRFromVALU[idx] = fromVALU
+				s.VGPRFromWMMA[idx] = fromWMMA
 			}
 			s.raise(&s.VGPRBusyUntil[idx], latency)
 		}
@@ -248,7 +252,11 @@ func isFLATLoad(inst *insts.Inst) bool {
 }
 
 func isFLATStore(inst *insts.Inst) bool {
-	return inst.Format != nil && inst.FormatType == insts.FLAT && inst.Opcode >= 24 && inst.Opcode <= 31
+	if inst.Format == nil || inst.FormatType != insts.FLAT {
+		return false
+	}
+	return (inst.Opcode >= 24 && inst.Opcode <= 31) ||
+		inst.Opcode == 36 || inst.Opcode == 37
 }
 
 func isSMEMLoad(inst *insts.Inst) bool {
@@ -362,7 +370,7 @@ func (s *Scoreboard) MarkSMEMReturnBusy(op *insts.Operand, latency int) {
 		op.Register == nil || !op.Register.IsSReg() {
 		return
 	}
-	s.markOperandBusy(op, latency, false, true)
+	s.markOperandBusy(op, latency, false, false, true)
 }
 
 // MarkSALUForward records that the scalar destination registers of inst are in
@@ -715,6 +723,7 @@ func (s *Scoreboard) hazardOnlyFromVALUVGPR(inst *insts.Inst) bool {
 func (s *Scoreboard) Clear() {
 	s.VGPRBusyUntil = [512]int{}
 	s.VGPRFromVALU = [512]bool{}
+	s.VGPRFromWMMA = [512]bool{}
 	s.SGPRBusyUntil = [102]int{}
 	s.SGPRFromSALU = [102]bool{}
 	s.SGPRFromVALU = [102]bool{}
@@ -1187,42 +1196,81 @@ func operandWritesEXEC(op *insts.Operand) bool {
 	}
 }
 
-// VALUDependencyCycle returns the cycle at which the ordinary-VALU VGPR
-// sources of inst become available, given the scoreboard countdown state and
-// the current cycle. Non-VGPR and scalar hazards are handled by the arbiter.
+// VALUDependencyCycle returns the cycle at which the ordinary-VALU VGPR and
+// VALU-produced SGPR sources of inst become available.
 func (s *Scoreboard) VALUDependencyCycle(inst *insts.Inst, now uint64) uint64 {
+	allReady, _ := s.VALUDependencyCycles(inst, now)
+	return allReady
+}
+
+// VALUDependencyCycles returns both the overall VALU operand readiness cycle
+// (including WMMA VGPR producers) and the non-WMMA readiness cycle (ordinary
+// VALU/TRANS32 VGPR producers and VALU-produced scalar SGPR data sources).
+// VOP3b carry-in Src2 (*_co_ci_*) uses the 0-cycle in-VALU carry forwarding
+// path (launch-epilogue-valu Study 4A op16/op17) rather than the 5-cycle
+// VALU->SGPR data path (attn-pipe-probe Study 2 s2_m04 v_readlane->v_xor).
+func (s *Scoreboard) VALUDependencyCycles(
+	inst *insts.Inst, now uint64,
+) (allReady, nonWMMAReady uint64) {
 	if inst == nil {
-		return now
+		return now, now
 	}
-	ready := now
+	allReady, nonWMMAReady = now, now
 	data := inst.Data
 	if isFLATLoad(inst) {
 		data = nil
 	}
+	isCarryIn := inst.FormatType == insts.VOP3b &&
+		strings.Contains(inst.InstName, "_co_ci_")
 	for _, op := range []*insts.Operand{
 		inst.Src0, inst.Src1, inst.Src2,
 		inst.VOPDSrc0X, inst.VOPDSrc1X, inst.VOPDSrc0Y, inst.VOPDSrc1Y,
 		inst.Addr, data, inst.Data1, inst.Base, inst.Offset,
 	} {
-		if op == nil || op.OperandType != insts.RegOperand || op.Register == nil ||
-			!op.Register.IsVReg() {
-			continue
-		}
-		base := op.Register.RegIndex()
-		count := max(op.RegCount, 1)
+		skipSGPR := isCarryIn && op == inst.Src2
+		opAll, opNonWMMA := s.operandVALUDependencyCycles(op, now, skipSGPR)
+		allReady = max(allReady, opAll)
+		nonWMMAReady = max(nonWMMAReady, opNonWMMA)
+	}
+	return allReady, nonWMMAReady
+}
+
+func (s *Scoreboard) operandVALUDependencyCycles(
+	op *insts.Operand, now uint64, skipSGPR bool,
+) (allReady, nonWMMAReady uint64) {
+	if op == nil || op.OperandType != insts.RegOperand || op.Register == nil {
+		return now, now
+	}
+	allReady, nonWMMAReady = now, now
+	base := op.Register.RegIndex()
+	count := max(op.RegCount, 1)
+	if op.Register.IsVReg() {
 		if op.Accumulator {
 			base += s.AccumulatorOffset
 		}
 		for i := 0; i < count && base+i < len(s.VGPRBusyUntil); i++ {
-			if s.VGPRBusyUntil[base+i] > 0 {
-				at := now + uint64(s.VGPRBusyUntil[base+i])
-				if at > ready {
-					ready = at
-				}
+			idx := base + i
+			if s.VGPRBusyUntil[idx] <= 0 {
+				continue
+			}
+			at := now + uint64(s.VGPRBusyUntil[idx])
+			allReady = max(allReady, at)
+			if !s.VGPRFromWMMA[idx] {
+				nonWMMAReady = max(nonWMMAReady, at)
+			}
+		}
+		return allReady, nonWMMAReady
+	}
+	if op.Register.IsSReg() && !skipSGPR {
+		for i := 0; i < count && base+i < len(s.SGPRBusyUntil); i++ {
+			if s.SGPRFromVALU[base+i] && s.SGPRBusyUntil[base+i] > 0 {
+				at := now + uint64(s.SGPRBusyUntil[base+i])
+				allReady = max(allReady, at)
+				nonWMMAReady = max(nonWMMAReady, at)
 			}
 		}
 	}
-	return ready
+	return allReady, nonWMMAReady
 }
 
 // WMMADependencyCycle returns the cycle at which a WMMA's non-forwarded VGPR

@@ -1,4 +1,4 @@
-# Feather `mm_fp16` Timing Validation (Phase 2)
+# Feather `mm_fp16` Timing Validation
 
 ## Status
 

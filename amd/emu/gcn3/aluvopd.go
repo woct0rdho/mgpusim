@@ -87,9 +87,9 @@ func (u *ALU) vopdResult(
 	case "v_dual_mul_dx9_zero_f32":
 		return 0
 	case "v_dual_max_f32":
-		return uint64(math.Float32bits(max(lhs, rhs)))
+		return uint64(math.Float32bits(amdMaxF32(lhs, rhs)))
 	case "v_dual_min_f32":
-		return uint64(math.Float32bits(min(lhs, rhs)))
+		return uint64(math.Float32bits(amdMinF32(lhs, rhs)))
 	case "v_dual_cndmask_b32":
 		if vccBit {
 			return src1

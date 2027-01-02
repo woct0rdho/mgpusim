@@ -32,7 +32,9 @@ func (u *ALU) runVOP3P(state emu.InstEmuState) {
 	case "v_fma_mixhi_f16":
 		u.runVFMAMixF16(state, true)
 	case "v_wmma_f32_16x16x16_f16":
-		u.runVWMMAF32_16x16x16F16W32(state)
+		u.runVWMMAF32_16x16x16W32(state, false)
+	case "v_wmma_f32_16x16x16_bf16":
+		u.runVWMMAF32_16x16x16W32(state, true)
 	default:
 		log.Panicf("Opcode %d for VOP3P format is not implemented", inst.Opcode)
 	}
@@ -148,17 +150,21 @@ func mixedFMASourceNeg(inst *insts.Inst, srcIndex int) bool {
 	}
 }
 
-func (u *ALU) runVWMMAF32_16x16x16F16W32(state emu.InstEmuState) {
+func (u *ALU) runVWMMAF32_16x16x16W32(state emu.InstEmuState, isBF16 bool) {
 	inst := state.Inst()
 
 	if inst.Neg != 0 || inst.Clamp {
-		log.Panic("v_wmma_f32_16x16x16_f16 modifiers are not implemented")
+		log.Panicf("%s modifiers are not implemented", inst.InstName)
 	}
 
 	// CK's gfx11 WMMA tests use the same builtin and document the live wave32
 	// fragment layout this kernel relies on: A and B are duplicated across the
 	// two 16-lane halves, and each lane holds one output column with eight rows
 	// interleaved across the half-wave.
+	decodeHalf := float16ToFloat32
+	if isBF16 {
+		decodeHalf = bfloat16ToFloat32
+	}
 	var a [wmmaMatrixSize][wmmaMatrixSize]float32
 	var b [wmmaMatrixSize][wmmaMatrixSize]float32
 	for lane := 0; lane < wmmaMatrixSize; lane++ {
@@ -167,24 +173,12 @@ func (u *ALU) runVWMMAF32_16x16x16F16W32(state emu.InstEmuState) {
 
 		for k := 0; k < wmmaPackedHalfPerLane; k++ {
 			offset := k * vpkPackedHalfWordStride
-			a[lane][k] = float16ToFloat32(binary.LittleEndian.Uint16(aBytes[offset:]))
-			b[lane][k] = float16ToFloat32(binary.LittleEndian.Uint16(bBytes[offset:]))
+			a[lane][k] = decodeHalf(binary.LittleEndian.Uint16(aBytes[offset:]))
+			b[lane][k] = decodeHalf(binary.LittleEndian.Uint16(bBytes[offset:]))
 		}
 	}
 
-	var c [wmmaMatrixSize][wmmaMatrixSize]float32
-	for lane := 0; lane < wmmaWave32LaneCount; lane++ {
-		accumBytes := state.ReadOperandBytes(inst.Src2, lane, wmmaFloatAccumByteSize)
-		col := lane % wmmaMatrixSize
-		rowParity := lane / wmmaMatrixSize
-
-		for i := 0; i < wmmaFloatAccumPerLane; i++ {
-			row := i*2 + rowParity
-			c[row][col] = math.Float32frombits(
-				binary.LittleEndian.Uint32(accumBytes[i*4:]),
-			)
-		}
-	}
+	c := readWMMACMatrix(state, inst.Src2)
 
 	var d [wmmaMatrixSize][wmmaMatrixSize]float32
 	for row := 0; row < wmmaMatrixSize; row++ {
@@ -209,6 +203,30 @@ func (u *ALU) runVWMMAF32_16x16x16F16W32(state emu.InstEmuState) {
 
 		state.WriteOperandBytes(inst.Dst, lane, out[:])
 	}
+}
+
+func readWMMACMatrix(
+	state emu.InstEmuState, src2 *insts.Operand,
+) [wmmaMatrixSize][wmmaMatrixSize]float32 {
+	var c [wmmaMatrixSize][wmmaMatrixSize]float32
+	for lane := 0; lane < wmmaWave32LaneCount; lane++ {
+		col := lane % wmmaMatrixSize
+		rowParity := lane / wmmaMatrixSize
+		if src2.OperandType == insts.RegOperand {
+			accumBytes := state.ReadOperandBytes(src2, lane, wmmaFloatAccumByteSize)
+			for i := 0; i < wmmaFloatAccumPerLane; i++ {
+				c[i*2+rowParity][col] = math.Float32frombits(
+					binary.LittleEndian.Uint32(accumBytes[i*4:]),
+				)
+			}
+			continue
+		}
+		scalar := math.Float32frombits(uint32(state.ReadOperand(src2, lane)))
+		for i := 0; i < wmmaFloatAccumPerLane; i++ {
+			c[i*2+rowParity][col] = scalar
+		}
+	}
+	return c
 }
 
 func float16ToFloat32(h uint16) float32 {

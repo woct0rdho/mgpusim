@@ -36,7 +36,8 @@ func (cu *ComputeUnit) decodeDescription(raw []byte, pc uint64) (*insts.Inst, er
 		return value, err
 	}
 	if value, ok := cu.decoded[decodeKey{
-		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
+		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3,
+		cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
 	}]; ok {
 		return value, nil
 	}
@@ -48,7 +49,8 @@ func (cu *ComputeUnit) decodeDescription(raw []byte, pc uint64) (*insts.Inst, er
 		cu.decoded = make(map[decodeKey]*insts.Inst)
 	}
 	cu.decoded[decodeKey{
-		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
+		decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3,
+		cdna4: decoder.IsCDNA4, encoding: string(raw), pc: pc,
 	}] = value
 	return value, nil
 }
@@ -65,7 +67,8 @@ func (cu *ComputeUnit) decodeNext(buf []byte) (*insts.Inst, error) {
 	// encoding in the cache is never the beginning of a longer instruction.
 	for size := 4; size <= min(len(buf), maxInstBytes); size += 4 {
 		if value, ok := cu.decoded[decodeKey{
-			decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3, cdna4: decoder.IsCDNA4, encoding: string(buf[:size]),
+			decoder: decoder, archType: decoder.ArchType, cdna3: decoder.IsCDNA3,
+			cdna4: decoder.IsCDNA4, encoding: string(buf[:size]),
 		}]; ok {
 			return value, nil
 		}

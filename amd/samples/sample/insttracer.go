@@ -2,6 +2,7 @@ package sample
 
 import (
 	"github.com/sarchlab/akita/v5/sim/tasks"
+	"github.com/sarchlab/mgpusim/v5/amd/timing/cu"
 	"github.com/tebeka/atexit"
 )
 
@@ -71,13 +72,17 @@ func (t *instTracer) TaskEnded(task tasks.Task) {
 // SALU instruction: SQ_INSTS_SALU excludes SMEM. The task detail records the
 // decoded format so the counter can keep the two apart.
 func instructionTaskType(task tasks.Task) string {
-	detail, ok := task.Detail.(map[string]interface{})
-	if !ok {
-		return task.What
-	}
-
-	format, ok := detail["format"].(string)
-	if !ok {
+	var format string
+	switch detail := task.Detail.(type) {
+	case cu.InstTaskDetail:
+		format = detail.Format
+	case map[string]interface{}:
+		var ok bool
+		format, ok = detail["format"].(string)
+		if !ok {
+			return task.What
+		}
+	default:
 		return task.What
 	}
 

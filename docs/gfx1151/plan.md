@@ -24,7 +24,7 @@ The work proceeds in increasing levels of complexity.
 
 Use small kernels that isolate one hardware property at a time. Each probe must first be functionally correct on both hardware and the emulator. Hardware measurements then become calibration targets for the timing model.
 
-Current microkernel status (all nine Phase 1 probes complete. See each probe doc for detailed measurements and gates):
+Current microkernel status:
 - `placement-probe.md`: Complete. WGP/CU placement and `HW_ID1` slot behavior.
 - `wmma-dualwave-scheduler.md`: Complete. Register-only WMMA/VALU/VOPD scheduling and compute pipe behavior.
 - `load-use-delay-probe.md`: Complete. Single-WGP VMEM latency, L0V retention, hiding, burst scaling, and per-CU return ordering.
@@ -45,11 +45,11 @@ Complete (see `mm-fp16-validation.md` and the tracked `mm-fp16` timing gate in `
 
 ### Phase 3: More complicated kernels
 
-After the FP16 milestone, generalize the model and validation method to kernels with additional data types, control flow, memory patterns, and scheduling interactions. The current Feather `scaled_mm` family is the first mixed-precision extension, but it is not the final scope of gfx1151 support.
+After the FP16 milestone, generalize the model and validation method to kernels with additional data types, control flow, memory patterns, and scheduling interactions. The current Feather `scaled_mm` family is the first mixed-precision extension, while `FeatherAttn` bf16 D128 forward (`~/feather-attn/csrc/fwd/bf16/`) is the primary Phase 3 validation target (FP8 attention is deferred, and backward `bwd` is deferred to a later milestone).
 
 New instructions and timing mechanisms should be added from evidence supplied by the next target workload rather than by silently falling back to legacy GCN behavior.
 
-The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It is not a larger GEMM: it runs two WMMA streams with an online softmax, reads fragments from LDS, stages K/V through VMEM, and is limited by LDS fragment bandwidth and non-WMMA issue slots, not arithmetic. It must wait for the Phase 2 gates: LDS-fed WMMA throughput, per-CU VMEM issue port and per-wave tracker, WMMA/VALU issue scaling, barrier/de-phasing, and L2/MALL/LLC behavior. The emulator should reproduce the direction and magnitude of those mechanisms, not just total runtime.
+`FeatherAttn` bf16 D128 forward is not a larger GEMM: it runs two BF16 WMMA streams with an online softmax (`v_exp_f32`, `v_permlanex16_b32`, `v_readlane_b32`, `v_perm_b32`, `v_max3_f32`), reads duplicated-half-wave fragments from LDS with counted `lgkmcnt(N)` prefetching, stages K/V through VMEM, and writes `global_store_d16_hi_b16` epilogues. All decode/emulation gaps across the `8` compiled specializations and the pre-validation microkernel `attn-pipe-probe.md` (tracked `attn-pipe` gate) are now closed. Next is validating the full `FeatherAttn` bf16 D128 forward kernel against silicon.
 
 ## Target platform
 
@@ -137,6 +137,7 @@ Functional correctness is now the regression baseline. Timing changes must not w
 - Added combined VMEM+LDS+WMMA staging mechanisms: single-ported 32-bank LDS SRAM array per 64 KiB partition (one `{read, write}` bank round per cycle), post-FIFO queued VALU `VA_VDST` deadline (`execCycle + valuToDSIssueCycles`), shared per-SIMD MEM/LDS issue port + shared per-CU SQ->TA/LDS operand bus + same-wave `VMEM -> LDS` drain (`EndCycle + 6`), `s_clause` per-CU operand-bus burst ownership, `s_sleep` wait attribution (`WavefrontState.sleep_wait`), and RDNA 3.5 `s_bitset{0,1}_b{32,64}` / `s_bitcmp{0,1}_b{32,64}` scalar ops (closed in `load-wmma-dualwave-scheduler.md`).
 - Replaced the flat post-L0V placeholder with the calibrated 5-tier multi-clock gfx1151 memory hierarchy (`L0V` -> `GL1` -> `GL2` -> `MALL` -> `LPDDR5X`), `wnacache` byte-valid subline write-allocate (zero RFO), `lineadapter` dirty-sector beats and full-duplex R/W channels, `fairconn` fair xbars, `L0S` + `SALU <-> SMEM` hazards, `buffer_gl0_inv`, cached `scratch_*`, and `64 B` sector-based store bus + `waveHasPendingBusWAR` (closed in `cache-hierarchy-bw-probe.md`).
 - Added dual-clock CP/MEC launch/completion and 2-SE SPI wave pacing, balanced SIMD allocation, `s_sendmsg(MSG_DEALLOC_VGPRS)` early VGPR release, native 2B `ds_store_b16`/`d16_hi` + quad-paired `ds_load_b128/b96`, separate parallel `TRANS32` pipe, half-rate SALU/SFPU/64b-VALU, `v_cmpx_*` decode/emu and EXEC hazards, `ExeUnitSpecial` non-LFSR arbitration, SMEM `s_clause`, physical 4-bank `{A},{B},{C,C+1}` WMMA cadence, and RDNA 3.5 interlock fixes (closed in `launch-epilogue-valu-probe.md`).
+- Added `FeatherAttn` bf16 D128 forward decode/emulation support (`v_wmma_f32_16x16x16_bf16`, `global_store_d16_hi_b16`, `v_permlane16`/`x16_b32`, `v_readlane_b32`, `v_exp_f16`, `v_max3_f32`, `v_xad_u32`, IEEE `amdMaxF32`/`amdMinF32`, `operationWave.LaneCount()`) and silicon-backed `TRANS32 <-> WMMA` serialization with free `VALU` overlap, behind-WMMA `VALU -> VALU` RAW `PipeEnd`, `v_readlane_b32 -> VALU` `SGPRFromVALU` RAW + post-FIFO `VA_SDST`, and BF16 literal-`0` `Src2` bank-conflict accounting (closed in `attn-pipe-probe.md`).
 - Added wavefront-state, front-end, scheduler-population, LDS-metric, and VMEM-metric diagnostics plus a recorded per-CU specification.
 - Sped up the centralized 9-probe timing gate suite to `~2.7 min` on 32 cores via parallel binary builds, a single global longest-first worker pool, and compact deterministic model repeat pairs (see `amd/tests/deterministic/gfx1151/timing_gates/README.md`).
 - Implemented mechanisms and platform configuration are summarized in `timing-infrastructure.md`.
@@ -227,7 +228,7 @@ It records raw SQLite metrics plus wavefront-state, front-end, scheduler-populat
 
 - Phase 1 (complete): replaced all single-WGP and off-WGP gfx1151 placeholders with structural models backed by silicon measurements across all nine tracked timing gates (`placement-probe.md` through `launch-epilogue-valu-probe.md`).
 - Phase 2 (complete): validated Feather `mm_fp16` with counter-level parity, multi-clock scaling, `WGSelection` + two-point `K` reduction methodology, and a tracked `mm-fp16` timing gate (`mm-fp16-validation.md`), preserving all Feather hardware matrices and all nine Phase 1 gates.
-- Phase 3 (next): extend evidence-driven timing calibration to `scaled_mm`, `FeatherAttn` bf16 D128 forward, and more complicated gfx1151 kernels, validating optimization decisions against silicon.
+- Phase 3 (in progress): `FeatherAttn` bf16 D128 forward decode/emulation closure and `attn-pipe-probe.md` pre-validation are complete (`11/11` tracked timing gates passing). Next is validating `FeatherAttn` bf16 D128 forward optimization decisions against silicon (with `scaled_mm`, FP8 attention, and backward attention deferred to subsequent milestones).
 
 ## References
 

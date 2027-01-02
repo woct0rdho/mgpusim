@@ -24,6 +24,7 @@ import (
 	"github.com/sarchlab/akita/v5/sim/queueing"
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
+	"github.com/sarchlab/mgpusim/v5/amd/insts"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/gpubuilder"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner/timingconfig/shaderarray"
 	"github.com/sarchlab/mgpusim/v5/amd/sampling"
@@ -767,10 +768,14 @@ func (b *Builder) newSABuilder() shaderarray.Builder {
 	l0sSets := int((16 * mem.KB) / (4 * (1 << b.log2CacheLineSize)))
 	l0sIndexing, l0sXORMasks := primitiveSetXORMasks(l0sSets, int(63-b.log2CacheLineSize))
 
+	decoder := insts.NewDisassembler()
+	decoder.SetArchitecture(arch.RDNA35)
+
 	return shaderarray.MakeBuilder().WithSampler(b.sampler).
 		WithSimulation(b.simulation).
 		WithFreq(b.freq).
 		WithGPUID(b.gpuID).
+		WithDecoder(decoder).
 		WithNumCUs(b.numCUPerShaderArray).
 		// A logical timing CU is one WGP with two physical CU halves. Each
 		// half has its own 32 KiB write-evict L0V and vector service path.

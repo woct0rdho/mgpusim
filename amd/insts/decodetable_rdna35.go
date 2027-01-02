@@ -77,6 +77,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"s_wakeup", 52, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_setprio", 53, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_sendmsg", 54, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"s_icache_inv", 60, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"s_barrier", 61, FormatTable[SOPP], 0, ExeUnitSpecial, 32, 32, 32, 0, 0})
 
 	// SOPK instructions
@@ -138,9 +139,13 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"flat_load_dword", 20, FormatTable[FLAT], 0, ExeUnitVMem, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"flat_load_dwordx2", 21, FormatTable[FLAT], 0, ExeUnitVMem, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"flat_load_b128", 23, FormatTable[FLAT], 0, ExeUnitVMem, 128, 0, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_b8", 24, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_b16", 25, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
 	d.addInstType(&InstType{"flat_store_b32", 26, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
 	d.addInstType(&InstType{"flat_store_b64", 27, FormatTable[FLAT], 0, ExeUnitVMem, 0, 64, 0, 0, 0})
 	d.addInstType(&InstType{"flat_store_b128", 29, FormatTable[FLAT], 0, ExeUnitVMem, 0, 128, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_d16_hi_b8", 36, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
+	d.addInstType(&InstType{"flat_store_d16_hi_b16", 37, FormatTable[FLAT], 0, ExeUnitVMem, 0, 32, 0, 0, 0})
 
 	// SMEM instructions
 	d.addInstType(&InstType{"s_load_dword", 0, FormatTable[SMEM], 0, ExeUnitScalar, 32, 32, 32, 0, 0})
@@ -208,6 +213,8 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_xor_b32_e32", 29, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_add_co_ci_u32_e32", 32, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_add_nc_u32_e32", 37, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_sub_nc_u32_e32", 38, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_subrev_nc_u32_e32", 39, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_fmamk_f32", 44, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_fmaak_f32", 45, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_cvt_pk_rtz_f16_f32_e32", 47, FormatTable[VOP2], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
@@ -254,6 +261,7 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_bfrev_b32_e32", 56, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_clz_i32_u32", 57, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_ctz_i32_b32", 58, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
+	d.addInstType(&InstType{"v_exp_f16_e32", 88, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cvt_i32_i16", 106, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cvt_u32_u16", 107, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_cvt_f16_u16", 108, FormatTable[VOP1], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
@@ -372,9 +380,13 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_cmp_ge_u32_e64", 206, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 64})
 	d.addInstType(&InstType{"v_bfe_u32", 528, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_bfe_i32", 529, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_exp_f32_e64", 421, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
+	d.addInstType(&InstType{"v_exp_f16_e64", 472, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 0, 0, 0})
 	d.addInstType(&InstType{"v_fma_f32", 531, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_max3_f32", 540, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_xor3_b32", 576, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_perm_b32", 580, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_xad_u32", 581, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_lshl_add_u32", 582, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_add_lshl_u32", 583, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_mad_i32_i24", 522, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
@@ -382,8 +394,11 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_lshl_or_b32", 598, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_and_or_b32", 599, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_or3_b32", 600, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_permlane16_b32", 603, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
+	d.addInstType(&InstType{"v_permlanex16_b32", 604, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{"v_mul_lo_u32", 812, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 	d.addInstType(&InstType{"v_lshlrev_b64", 828, FormatTable[VOP3a], 0, ExeUnitVALU, 64, 64, 64, 0, 0})
+	d.addInstType(&InstType{"v_readlane_b32", 864, FormatTable[VOP3a], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
 
 	// VOP3P instructions
 	d.addInstType(&InstType{"v_pk_add_f16", 15, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 0, 0})
@@ -392,6 +407,10 @@ func (d *Disassembler) initializeRDNA35DecodeTables() {
 	d.addInstType(&InstType{"v_fma_mixhi_f16", 34, FormatTable[VOP3P], 0, ExeUnitVALU, 32, 32, 32, 32, 0})
 	d.addInstType(&InstType{
 		"v_wmma_f32_16x16x16_f16", 64, FormatTable[VOP3P],
+		0, ExeUnitVALU, 256, 256, 256, 256, 0,
+	})
+	d.addInstType(&InstType{
+		"v_wmma_f32_16x16x16_bf16", 65, FormatTable[VOP3P],
 		0, ExeUnitVALU, 256, 256, 256, 256, 0,
 	})
 

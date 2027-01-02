@@ -253,6 +253,7 @@ type VALUFIFOEntry struct {
 	WF         waveHandle
 	Inst       uint64
 	ExecCycle  uint64
+	PipeEnd    uint64
 	ReadyCycle uint64
 }
 
@@ -309,6 +310,11 @@ type SIMDState struct {
 	// WMMAPipeReady is the completion of the last admitted shared-pipe vector
 	// operation (WMMA or queued VALU/VOPD behind a WMMA).
 	WMMAPipeReady uint64
+
+	// TransPipeReady is the back-end completion cycle of the last admitted
+	// TRANS32 instruction on this SIMD. Ordinary VALU overlaps freely with
+	// TRANS32, whereas WMMA serializes with TRANS32 on the execution array.
+	TransPipeReady uint64
 
 	// VALUCredits holds the per-SIMD 8-entry post-issue FIFO credits shared by
 	// WMMA, VOPD, and ordinary VALU instructions (and gating SALU dispatch).

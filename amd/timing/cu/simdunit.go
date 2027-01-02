@@ -110,18 +110,22 @@ func (u *SIMDUnit) AcceptWave(wave *Wavefront) {
 }
 
 // canAcceptWMMA reports whether the SIMD's shared 8-entry post-issue vector
-// FIFO and main VALU issue port can accept another WMMA instruction at now.
+// FIFO and main VALU/TRANS32 execution array can accept another WMMA at now.
 func (u *SIMDUnit) canAcceptWMMA(now uint64) bool {
 	u.pruneWMMAPipe(now)
 	u.pruneVALUCredits(now)
-	return now >= u.state().VALUIssueFreeAt &&
-		len(u.state().VALUCredits) < valuPostIssueDepth
+	st := u.state()
+	return now >= st.VALUIssueFreeAt &&
+		now >= st.TransIssueFreeAt &&
+		len(st.VALUCredits) < valuPostIssueDepth
 }
 
 // canAcceptWMMAAt is the read-only counterpart of canAcceptWMMA for
 // diagnostic sampling without mutating FIFO slices.
 func (u *SIMDUnit) canAcceptWMMAAt(cycle uint64) bool {
-	return cycle >= u.state().VALUIssueFreeAt &&
+	st := u.state()
+	return cycle >= st.VALUIssueFreeAt &&
+		cycle >= st.TransIssueFreeAt &&
 		u.valuCreditsAt(cycle) < valuPostIssueDepth
 }
 
@@ -236,6 +240,9 @@ func (u *SIMDUnit) canAcceptVALUFor(inst *insts.Inst, now uint64) bool {
 		if now < st.TransIssueFreeAt {
 			return false
 		}
+		if len(st.WMMAPipe) > 0 && st.WMMAPipeReady > now {
+			return len(st.VALUCredits) < valuPostIssueDepth
+		}
 		pending := 0
 		for _, entry := range st.TransFIFO {
 			if entry.ExecCycle > now {
@@ -274,6 +281,15 @@ func (u *SIMDUnit) canAcceptVALUForAt(inst *insts.Inst, cycle uint64) bool {
 	if isTrans32VALU(inst) {
 		if cycle < st.TransIssueFreeAt {
 			return false
+		}
+		wmma := 0
+		for _, e := range st.WMMAPipe {
+			if e.End > cycle {
+				wmma++
+			}
+		}
+		if wmma > 0 && st.WMMAPipeReady > cycle {
+			return u.valuCreditsAt(cycle) < valuPostIssueDepth
 		}
 		pending := 0
 		for _, entry := range st.TransFIFO {
@@ -314,10 +330,14 @@ func (u *SIMDUnit) nextVALUIssueReadyCycle(inst *insts.Inst, now uint64) uint64 
 		}
 		return now
 	}
-	if st.VALUIssueFreeAt > now {
-		return st.VALUIssueFreeAt
+	ready := now
+	if st.VALUIssueFreeAt > ready {
+		ready = st.VALUIssueFreeAt
 	}
-	return now
+	if isWMMAInst(inst) && st.TransIssueFreeAt > ready {
+		ready = st.TransIssueFreeAt
+	}
+	return ready
 }
 
 // pruneVALUFIFO releases entries whose result is ready at or before now.
@@ -403,11 +423,12 @@ func (u *SIMDUnit) chargeVALUInstructionWithExec(
 	var wfHandle waveHandle
 	var instID uint64
 	depReady := now
+	nonWMMADepReady := now
 	if wf != nil {
 		wfHandle = wf.handle
 		instID = wf.InstID()
 		if wf.scoreboard() != nil {
-			depReady = wf.scoreboard().VALUDependencyCycle(inst, now)
+			depReady, nonWMMADepReady = wf.scoreboard().VALUDependencyCycles(inst, now)
 		}
 	}
 	if isTrans32VALU(inst) {
@@ -417,13 +438,7 @@ func (u *SIMDUnit) chargeVALUInstructionWithExec(
 		return execEnd, ready, delayReady, true
 	}
 
-	passes := uint64(1)
-	switch {
-	case isQuarterRateVALU(inst):
-		passes = quarterRateVALUPasses
-	case isHalfRateVALU(inst):
-		passes = halfRateVALUPasses
-	}
+	passes := valuPipePasses(inst)
 	opDelayLatency := passes - 1 + valuFIFOLatency
 	if passes > 1 {
 		u.state().VALUIssueFreeAt = now + passes
@@ -431,7 +446,7 @@ func (u *SIMDUnit) chargeVALUInstructionWithExec(
 
 	if len(u.state().WMMAPipe) > 0 && u.state().WMMAPipeReady > now {
 		execEnd, ready, delayReady = u.chargeQueuedVALUInstruction(
-			wfHandle, instID, inst, now, depReady, passes, opDelayLatency,
+			wfHandle, instID, inst, now, depReady, nonWMMADepReady, passes, opDelayLatency,
 		)
 		return execEnd, ready, delayReady, true
 	}
@@ -439,19 +454,30 @@ func (u *SIMDUnit) chargeVALUInstructionWithExec(
 	u.chargeVALUCredit(wfHandle, now, passes)
 	u.state().LastOpWasVALU = true
 	u.invalidateWMMACReuseIfOverwritten(wfHandle, inst)
-	exec := now
-	if fifo := u.state().VALUFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
-		exec = fifo[len(fifo)-1].ExecCycle + 1
-	}
-	if depReady > exec {
-		exec = depReady
+	exec := max(now, depReady)
+	pipeEnd := max(now, nonWMMADepReady) + passes
+	if fifo := u.state().VALUFIFO; len(fifo) > 0 {
+		last := fifo[len(fifo)-1]
+		exec = max(exec, last.ExecCycle+1)
+		pipeEnd = max(pipeEnd, last.PipeEnd+passes)
 	}
 	execEnd = exec + passes - 1
 	ready = execEnd + valuFIFOLatency
 	u.state().VALUFIFO = append(u.state().VALUFIFO, VALUFIFOEntry{
-		WF: wfHandle, Inst: instID, ExecCycle: execEnd, ReadyCycle: ready,
+		WF: wfHandle, Inst: instID, ExecCycle: execEnd, PipeEnd: pipeEnd, ReadyCycle: ready,
 	})
 	return execEnd, ready, ready, true
+}
+
+func valuPipePasses(inst *insts.Inst) uint64 {
+	switch {
+	case isQuarterRateVALU(inst):
+		return quarterRateVALUPasses
+	case isHalfRateVALU(inst):
+		return halfRateVALUPasses
+	default:
+		return 1
+	}
 }
 
 func (u *SIMDUnit) chargeTrans32Instruction(
@@ -461,7 +487,22 @@ func (u *SIMDUnit) chargeTrans32Instruction(
 	st := u.state()
 	st.TransIssueFreeAt = now + trans32PipePasses
 	u.invalidateWMMACReuseIfOverwritten(wfHandle, inst)
+	behindWMMA := len(st.WMMAPipe) > 0 && st.WMMAPipeReady > now
 	exec := now
+	if st.TransPipeReady > exec {
+		exec = st.TransPipeReady
+	}
+	if behindWMMA {
+		// On RDNA 3.5, WMMA occupies the SIMD vector/matrix execution array
+		// and prevents TRANS32 from overlapping with it (attn-pipe-probe
+		// Study 1 ATT s1_m10/m12/m18/m19: TRANS32 issues into the shared
+		// 8-entry post-issue vector FIFO at the 4-cycle Stage-1 port rate,
+		// executes after WMMAPipeReady + 1 switch cycle, overlaps freely with
+		// ordinary VALU, and serializes with subsequent WMMAs via TransPipeReady).
+		if afterWMMA := st.WMMAPipeReady + wmmaVALUSwitchCycles; afterWMMA > exec {
+			exec = afterWMMA
+		}
+	}
 	if fifo := st.TransFIFO; len(fifo) > 0 && fifo[len(fifo)-1].ExecCycle+1 > exec {
 		exec = fifo[len(fifo)-1].ExecCycle + 1
 	}
@@ -469,6 +510,13 @@ func (u *SIMDUnit) chargeTrans32Instruction(
 		exec = depReady
 	}
 	execEnd = exec + trans32PipePasses - 1
+	st.TransPipeReady = execEnd + 1
+	if behindWMMA {
+		st.VALUCredits = append(st.VALUCredits, VALUCreditEntry{
+			WF:        wfHandle,
+			FreeCycle: execEnd + 1 + valuCreditTailCycles,
+		})
+	}
 	ready = exec + trans32ResultLatency
 	delayReady = ready
 	st.TransFIFO = append(st.TransFIFO, VALUFIFOEntry{
@@ -479,18 +527,21 @@ func (u *SIMDUnit) chargeTrans32Instruction(
 
 func (u *SIMDUnit) chargeQueuedVALUInstruction(
 	wfHandle waveHandle, instID uint64, inst *insts.Inst,
-	now, depReady, passes, opDelayLatency uint64,
+	now, depReady, nonWMMADepReady, passes, opDelayLatency uint64,
 ) (execEnd, ready, delayReady uint64) {
 	st := u.state()
 	delayReady = u.valuDelayALUReady(now, len(st.VALUCredits), opDelayLatency)
 	pipeBase := st.WMMAPipeReady
 	exec := max(pipeBase, depReady)
 	execEnd = exec + passes - 1
-	// Advance the shared matrix/VALU pipe and its monotonic FIFO credit
-	// release by this instruction's issue passes without stalling unrelated
-	// waves on this wave's private VGPR RAW wait (ATT dep_valu_0_m11:
-	// 70 cy/iter, val=28.0, sca=66.0).
+	// An in-order VALU->VALU RAW stall behind WMMA holds the back-end VALU
+	// pipe (attn-pipe-probe Study 1 ATT s1_m19 and Study 2 ATT s2_m16/m18),
+	// whereas a private WMMA->VALU writeback tail does not stall peer waves
+	// (wmma-hazard dep_valu_0_m11).
 	pipeEnd := pipeBase + passes
+	if nonWMMADepReady > pipeBase {
+		pipeEnd = nonWMMADepReady + passes
+	}
 	st.WMMAPipeReady = pipeEnd
 	st.VALUCredits = append(st.VALUCredits, VALUCreditEntry{
 		WF:        wfHandle,
@@ -500,7 +551,7 @@ func (u *SIMDUnit) chargeQueuedVALUInstruction(
 	st.LastOpWasVALU = true
 	u.invalidateWMMACReuseIfOverwritten(wfHandle, inst)
 	st.VALUFIFO = append(st.VALUFIFO, VALUFIFOEntry{
-		WF: wfHandle, Inst: instID, ExecCycle: execEnd, ReadyCycle: ready,
+		WF: wfHandle, Inst: instID, ExecCycle: execEnd, PipeEnd: pipeEnd, ReadyCycle: ready,
 	})
 	return execEnd, ready, delayReady
 }
@@ -567,8 +618,17 @@ func (u *SIMDUnit) wmmaPipeStartAndForward(
 			pipeBusy = true
 		}
 	}
+	if fifo := st.VALUFIFO; len(fifo) > 0 {
+		if lastEnd := fifo[len(fifo)-1].PipeEnd; lastEnd > base {
+			base = lastEnd
+			pipeBusy = true
+		}
+	}
 	if pipeBusy && st.LastOpWasVALU {
 		base += wmmaVALUSwitchCycles
+	}
+	if st.TransPipeReady > base {
+		base = st.TransPipeReady
 	}
 
 	cAccumulatorForward = wfHandle != 0 &&
@@ -634,21 +694,25 @@ func wmmaOperandBankConflicts(inst *insts.Inst) int {
 	a := operandRegIndex(inst.Src0)
 	b := operandRegIndex(inst.Src1)
 	c := operandRegIndex(inst.Src2)
-	if a < 0 || b < 0 || c < 0 {
-		return 0
-	}
 	var reads [4]int
-	reads[a&3]++
-	if b != a {
+	if a >= 0 {
+		reads[a&3]++
+	}
+	if b >= 0 && b != a {
 		reads[b&3]++
 	}
-	reads[c&3]++
-	reads[(c+1)&3]++
-	maxReads := reads[0]
-	for i := 1; i < 4; i++ {
+	if c >= 0 {
+		reads[c&3]++
+		reads[(c+1)&3]++
+	}
+	maxReads := 0
+	for i := 0; i < 4; i++ {
 		if reads[i] > maxReads {
 			maxReads = reads[i]
 		}
+	}
+	if maxReads <= 1 {
+		return 0
 	}
 	return maxReads - 1
 }
@@ -730,8 +794,22 @@ func (u *SIMDUnit) slipWMMAPipeFrom(idx int, oldEnd uint64) {
 				}
 			}
 		}
+		if st.VALUFIFO[j].PipeEnd >= oldEnd {
+			st.VALUFIFO[j].PipeEnd++
+		}
 		if st.VALUFIFO[j].ReadyCycle >= oldEnd {
 			st.VALUFIFO[j].ReadyCycle++
+		}
+	}
+	if st.TransPipeReady >= oldEnd {
+		st.TransPipeReady++
+	}
+	for j := range st.TransFIFO {
+		if st.TransFIFO[j].ExecCycle >= oldEnd {
+			st.TransFIFO[j].ExecCycle++
+		}
+		if st.TransFIFO[j].ReadyCycle >= oldEnd {
+			st.TransFIFO[j].ReadyCycle++
 		}
 	}
 	u.extendWMMAPipeVAVDST(idx)

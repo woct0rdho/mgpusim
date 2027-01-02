@@ -45,6 +45,8 @@ func (u *ALU) runVOP1(state emu.InstEmuState) {
 		u.runRNDNEF32(state)
 	case "v_exp_f32_e32":
 		u.runEXPF32(state)
+	case "v_exp_f16_e32":
+		u.runEXPF16(state)
 	case "v_log_f32":
 		u.runLOGF32(state)
 	case "v_cvt_i32_i16":
@@ -296,9 +298,49 @@ func (u *ALU) runEXPF32(state emu.InstEmuState) {
 			continue
 		}
 
-		src := math.Float32frombits(uint32(state.ReadOperand(inst.Src0, i)))
+		src := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src0, i), 0, inst)))
 		dst := float32(math.Exp2(float64(src)))
+		if inst.Clamp {
+			dst = max(0, min(1, dst))
+		}
 		state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(dst)))
+	}
+}
+
+func (u *ALU) runEXPF16(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	srcHi := inst.OpSel != 0
+	dstHi := inst.OpSelHi != 0
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		raw := uint32(state.ReadOperand(inst.Src0, i))
+		half := uint16(raw)
+		if srcHi {
+			half = uint16(raw >> 16)
+		}
+		val := float16ToFloat32(half)
+		if inst.Abs&1 != 0 {
+			val = float32(math.Abs(float64(val)))
+		}
+		if inst.Neg&1 != 0 {
+			val = -val
+		}
+		res := float32(math.Exp2(float64(val)))
+		if inst.Clamp {
+			res = max(0, min(1, res))
+		}
+		outHalf := uint32(float32ToFloat16(res))
+		dst := uint32(state.ReadOperand(inst.Dst, i))
+		if dstHi {
+			dst = (dst & 0x0000ffff) | (outHalf << 16)
+		} else {
+			dst = (dst & 0xffff0000) | outHalf
+		}
+		state.WriteOperand(inst.Dst, i, uint64(dst))
 	}
 }
 

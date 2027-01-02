@@ -165,6 +165,34 @@ func (u *ALU) runVOP3A(state emu.InstEmuState) {
 		u.runVFMAF32(state)
 		u.vop3aPostprocess(state)
 		return
+	case "v_exp_f32_e64":
+		u.runEXPF32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_exp_f16_e64":
+		u.runEXPF16(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_max3_f32":
+		u.runVMAX3F32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_xad_u32":
+		u.runVXADU32(state)
+		u.vop3aPostprocess(state)
+		return
+	case "v_permlane16_b32":
+		u.runVPERMLANE16B32(state, false)
+		u.vop3aPostprocess(state)
+		return
+	case "v_permlanex16_b32":
+		u.runVPERMLANE16B32(state, true)
+		u.vop3aPostprocess(state)
+		return
+	case "v_readlane_b32":
+		u.runVREADLANEB32(state)
+		u.vop3aPostprocess(state)
+		return
 	case "v_cndmask_b32_e64":
 		// Shared with the GCN3 table; the mask operand is explicit in Src2.
 		u.runVCNDMASKB32VOP3a(state)
@@ -1163,13 +1191,7 @@ func (u *ALU) runVMAX3F32(state emu.InstEmuState) {
 		src0 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src0, i), 0, inst)))
 		src1 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src1, i), 1, inst)))
 		src2 := math.Float32frombits(uint32(applyF32Modifier(state.ReadOperand(inst.Src2, i), 2, inst)))
-		dst := src0
-		if src1 > dst {
-			dst = src1
-		}
-		if src2 > dst {
-			dst = src2
-		}
+		dst := amdMaxF32(amdMaxF32(src0, src1), src2)
 		state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(dst)))
 	}
 }
@@ -1616,4 +1638,62 @@ func (u *ALU) runVFMACF32E64(state emu.InstEmuState) {
 		src2 := math.Float32frombits(uint32(state.ReadOperand(inst.Src2, i)))
 		state.WriteOperand(inst.Dst, i, uint64(math.Float32bits(src0*src1+src2)))
 	}
+}
+
+func (u *ALU) runVXADU32(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	for i := 0; i < execLaneCount(state); i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		src0 := uint32(state.ReadOperand(inst.Src0, i))
+		src1 := uint32(state.ReadOperand(inst.Src1, i))
+		src2 := uint32(state.ReadOperand(inst.Src2, i))
+		state.WriteOperand(inst.Dst, i, uint64((src0^src1)+src2))
+	}
+}
+
+func (u *ALU) runVPERMLANE16B32(state emu.InstEmuState, crossRow bool) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	laneCount := execLaneCount(state)
+	var tmp [64]uint32
+	for i := 0; i < laneCount; i++ {
+		tmp[i] = uint32(state.ReadOperand(inst.Src0, i))
+	}
+	laneSel := uint64(uint32(state.ReadOperand(inst.Src1, 0))) |
+		(uint64(uint32(state.ReadOperand(inst.Src2, 0))) << 32)
+	fi := inst.OpSel&1 != 0
+	bc := inst.OpSel&2 != 0
+
+	rows := laneCount / 16
+	for row := 0; row < rows; row++ {
+		srcRow := row
+		if crossRow {
+			srcRow = row ^ 1
+		}
+		for i := 0; i < 16; i++ {
+			dstLane := row*16 + i
+			if exec&(1<<uint(dstLane)) == 0 {
+				continue
+			}
+			sel := int((laneSel >> uint(i*4)) & 0xf)
+			srcLane := srcRow*16 + sel
+			if exec&(1<<uint(srcLane)) != 0 || fi {
+				state.WriteOperand(inst.Dst, dstLane, uint64(tmp[srcLane]))
+			} else if bc {
+				state.WriteOperand(inst.Dst, dstLane, 0)
+			}
+		}
+	}
+}
+
+func (u *ALU) runVREADLANEB32(state emu.InstEmuState) {
+	inst := state.Inst()
+	laneMask := uint32(execLaneCount(state) - 1)
+	lane := int(uint32(state.ReadOperand(inst.Src1, 0)) & laneMask)
+	// Per RDNA 3.5 ISA, V_READLANE_B32 ignores EXEC for the source VGPR read.
+	val := uint32(state.ReadOperand(inst.Src0, lane))
+	state.WriteOperand(inst.Dst, 0, uint64(val))
 }

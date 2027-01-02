@@ -31,7 +31,8 @@ func (c defaultCoalescer) validateVectorMemoryInstruction(inst *insts.Inst) {
 		inst.BufferBytes() // rejects unsupported MUBUF opcodes
 		return
 	case insts.FLAT:
-		if inst.Opcode >= 16 && inst.Opcode <= 31 {
+		if (inst.Opcode >= 16 && inst.Opcode <= 31) ||
+			inst.Opcode == 36 || inst.Opcode == 37 {
 			return
 		}
 	}
@@ -92,12 +93,25 @@ func (c defaultCoalescer) generateWriteReqs(
 			c.findOrCreateWriteReq(&reqs, addr, wf.ReadOperandBytes(inst.Data, int(i), inst.BufferBytes()))
 			continue
 		}
-		if inst.FormatType == insts.FLAT && (inst.Opcode == 24 || inst.Opcode == 25) {
-			byteSize := 1
-			if inst.Opcode == 25 {
-				byteSize = 2
+		if inst.FormatType == insts.FLAT &&
+			(inst.Opcode == 24 || inst.Opcode == 25 ||
+				inst.Opcode == 36 || inst.Opcode == 37) {
+			dataReg := insts.NewVRegOperand(
+				inst.Data.Register.RegIndex(),
+				inst.Data.Register.RegIndex(),
+				1,
+			)
+			raw := insts.Uint32ToBytes(uint32(wf.ReadOperand(dataReg, int(i))))
+			switch inst.Opcode {
+			case 24:
+				c.findOrCreateWriteReq(&reqs, addr, raw[0:1])
+			case 25:
+				c.findOrCreateWriteReq(&reqs, addr, raw[0:2])
+			case 36:
+				c.findOrCreateWriteReq(&reqs, addr, raw[2:3])
+			case 37:
+				c.findOrCreateWriteReq(&reqs, addr, raw[2:4])
 			}
-			c.findOrCreateWriteReq(&reqs, addr, wf.ReadOperandBytes(inst.Data, int(i), byteSize))
 			continue
 		}
 		regCount := uint(c.instRegCount(inst))
@@ -399,7 +413,7 @@ func (c defaultCoalescer) instRegCount(inst *insts.Inst) int {
 	switch inst.Opcode {
 	case 16, 17, 18, 19, 20:
 		return 1
-	case 24, 25, 26, 27, 28:
+	case 24, 25, 26, 27, 28, 36, 37:
 		return 1
 	case 21, 29:
 		return 2

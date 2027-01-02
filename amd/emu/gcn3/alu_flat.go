@@ -94,6 +94,14 @@ func (u *ALU) runFlat(state emu.InstEmuState) {
 		u.runFlatLoadDWordX2(state)
 	case "flat_load_dwordx4", "flat_load_b128":
 		u.runFlatLoadDWordX4(state)
+	case "flat_store_b8", "flat_store_byte":
+		u.runFlatStoreSubDWord(state, 0, 1)
+	case "flat_store_b16", "flat_store_short":
+		u.runFlatStoreSubDWord(state, 0, 2)
+	case "flat_store_d16_hi_b8", "global_store_d16_hi_b8":
+		u.runFlatStoreSubDWord(state, 2, 1)
+	case "flat_store_d16_hi_b16", "global_store_d16_hi_b16":
+		u.runFlatStoreSubDWord(state, 2, 2)
 	case "flat_store_b32", "flat_store_dword":
 		u.runFlatStoreDWord(state)
 	case "flat_store_b64", "flat_store_dwordx2":
@@ -305,6 +313,25 @@ func (u *ALU) runFlatLoadDWordX4(state emu.InstEmuState) {
 		addr := u.flatAddrWithScalar(state, i, hasSAddr, scalarBase)
 		buf := u.storageAccessor.Read(pid, addr, 16)
 		state.WriteOperandBytes(inst.Dst, i, buf)
+	}
+}
+
+func (u *ALU) runFlatStoreSubDWord(
+	state emu.InstEmuState, byteOffset, byteSize int,
+) {
+	inst := state.Inst()
+	pid := state.PID()
+	exec := state.EXEC()
+	hasSAddr, scalarBase := u.flatPrecomputeScalarBase(state)
+
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+
+		addr := u.flatAddrWithScalar(state, i, hasSAddr, scalarBase)
+		data := state.ReadOperandBytes(inst.Data, i, 4)
+		u.storageAccessor.Write(pid, addr, data[byteOffset:byteOffset+byteSize])
 	}
 }
 

@@ -76,11 +76,18 @@ func (wf *operationWave) SetEXEC(v uint64) {
 	wf.value.EXEC = v & wf.execLaneMask()
 }
 
-func (wf *operationWave) execLaneMask() uint64 {
-	laneCount := 64
+// LaneCount returns the wavefront width (32 on RDNA 3.5, 64 on GCN3/CDNA).
+func (wf *operationWave) LaneCount() int {
 	if wf.view != nil && wf.view.raw() != nil {
-		laneCount = wf.view.raw().LaneCount()
+		if n := wf.view.raw().LaneCount(); n > 0 {
+			return n
+		}
 	}
+	return 64
+}
+
+func (wf *operationWave) execLaneMask() uint64 {
+	laneCount := wf.LaneCount()
 	if laneCount <= 0 || laneCount >= 64 {
 		return ^uint64(0)
 	}

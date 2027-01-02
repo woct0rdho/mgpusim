@@ -354,9 +354,9 @@ func rdna35VMemStoreByteSize(inst *insts.Inst) int {
 	}
 	if inst.FormatType == insts.FLAT {
 		switch inst.Opcode {
-		case 24:
+		case 24, 36:
 			return 1
-		case 25:
+		case 25, 37:
 			return 2
 		case 26:
 			return 4

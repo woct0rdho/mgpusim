@@ -134,7 +134,11 @@ func valuMetricName(inst *insts.Inst) string {
 }
 
 func isWMMAInst(inst *insts.Inst) bool {
-	return inst != nil && inst.InstName == "v_wmma_f32_16x16x16_f16"
+	if inst == nil {
+		return false
+	}
+	return inst.InstName == "v_wmma_f32_16x16x16_f16" ||
+		inst.InstName == "v_wmma_f32_16x16x16_bf16"
 }
 
 func isVOPDInst(inst *insts.Inst) bool {

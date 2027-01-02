@@ -2,7 +2,7 @@
 
 This note tracks which profiler outputs are trustworthy enough to use while calibrating the gfx1151 emulator.
 
-## What Works
+## What works
 
 - Counter discovery on gfx1151 is usable (477 PMCs on the local `~/rocm-systems/` stack):
   - `rocprofv3-avail list --pmc`

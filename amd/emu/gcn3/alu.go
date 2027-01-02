@@ -209,7 +209,7 @@ func (u *ALU) runSOPP(state emu.InstEmuState) {
 			return
 		case "s_waitcnt", "s_setprio", "s_sendmsg", "s_clause", "s_delay_alu",
 			"s_set_inst_prefetch_distance", "s_sleep", "s_wakeup", "s_code_end",
-			"s_waitcnt_depctr":
+			"s_waitcnt_depctr", "s_icache_inv":
 			return
 		}
 	}
