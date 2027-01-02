@@ -55,40 +55,43 @@ const (
 	gl1BankInterleaveB  = 256 // addr[9:8] selects GL1 bank 0..3
 	log2MALLLineSize    = 6   // 64 B MALL and LPDDR5X service lines
 
-	// Default multi-clock domains calibrated from cache-hierarchy-bw-probe at
-	// 1500 MHz and 2500 MHz SCLK:
+	// Default multi-clock domains calibrated from cache-hierarchy-bw-probe and
+	// mm-fp16 stride sweeps at 1500 MHz and 2500 MHz SCLK:
 	//   - SCLK: 1500 MHz default (overridable via WithFreq / -gfx1151-sclk-mhz).
-	//   - MALL (FCLK): 2133 MHz (8 × 64 B × 2133 MHz = 1092 GB/s vs 1079–1123 GB/s HW).
-	//   - DRAM (LPDDR5X-8000): 460 MHz effective channel rate (8 × 64 B × 460 MHz = 235.5 GB/s
-	//     vs 235–236 GB/s HW, independent of SCLK).
+	//   - MALL (FCLK): 2133 MHz across 16 × 2 MiB slices interleaved at 256 B
+	//     (addr[11:8], 16 × 32 B × 2133 MHz = 1092 GB/s vs 1079–1123 GB/s HW).
+	//   - DRAM (LPDDR5X-8000): 16 × 16-bit subchannels at 230 MHz effective
+	//     64 B service rate (16 × 64 B × 230 MHz = 235.5 GB/s vs 235–241 GB/s
+	//     HW, saturating at S=4096 B = 16 × 256 B stride, independent of SCLK).
 	defaultSCLKFreq = 1500 * timing.MHz
 	defaultMALLFreq = 2133 * timing.MHz
-	defaultDRAMFreq = 460 * timing.MHz
+	defaultDRAMFreq = 230 * timing.MHz
 
 	// Silicon-calibrated primitive tier bank/link latencies:
 	//   L0V -> GL1 -> GL2 -> MALL -> LPDDR5X
 	//   75.9 / 122.9 / 217.2 / 346.7..367 / 515.6 SCLK cy @ 1500 MHz
 	//   75.9 / 122.9 / 217.2 / 390.0 / 658.3 SCLK cy @ 2500 MHz
-	// GL2 latency splits into the 37-cy GL1->GL2 crossbar link (GL1Link) plus
-	// the 50-cy GL2 bank access (L2Cache), so instruction fetches bypassing GL1
-	// see the silicon 50-cy GL2 bank latency while vector/scalar GL2 hits see
-	// the full 87-cy GL1->GL2 round trip.
+	// GL2 latency splits into the 37-cy GL1->GL2 crossbar link (1-cy BankOut
+	// hop + 36-cy GL1Link) plus the 50-cy GL2 bank access (L2Cache). L0I
+	// fetches bypass GL1 allocation while crossing the 37-cy SA<->GL2 link
+	// (1-cy hop + 36-cy L0ILink) with 256 B (even+odd) pair prefetch, matching
+	// fp65536 ATT (144-cy even GL2 miss + 47-cy odd L0I hit).
 	// MALL FCLK latency splits into the 75-FCLK-cy (35.2 ns) GCEA<->SDF fabric
-	// crossing (MALLFabric) plus the 12-FCLK-cy (5.6 ns) MALL SRAM bank access,
-	// so DRAM fills/evictions only pay the SRAM bank latency once per access.
-	// mallInterfaceLatency (65 SCLK cy) spans the GL2->GCEA crossing in the
-	// SCLK domain, while MALLFabric (75 FCLK cy = 35.2 ns) + MALL bank (12 FCLK
-	// cy = 5.6 ns) sit in the FCLK domain (2133 MHz sustained; ~1660 MHz under
-	// low-traffic single-WGP DPM).
-	gl1BankLatency       = 40
-	gl1LinkLatency       = 37
-	gl2BankLatency       = 50
-	glcBypassLatency     = 80
-	l0sMissLinkLatency   = 9
-	mallInterfaceLatency = 65
-	mallFabricLatency    = 75
-	mallBankLatency      = 12
-	dramPipelineDepth    = 43
+	// crossing (8 FCLK MALLFabric bridges with shared 64 B/FCLK-cy R+W data
+	// port and 1-cycle write header, splitting on addr[11] into 16 × 2 MiB
+	// MALL slices) plus the 12-FCLK-cy (5.6 ns) MALL SRAM bank access, so DRAM
+	// fills/evictions only pay the SRAM bank latency once per access.
+	gl1BankLatency            = 40
+	gl1LinkLatency            = 35
+	l0iLinkLatency            = 36
+	l0iPairPrefetchHitLatency = 16
+	gl2BankLatency            = 50
+	glcBypassLatency          = 82
+	l0sMissLinkLatency        = 9
+	mallInterfaceLatency      = 65
+	mallFabricLatency         = 75
+	mallBankLatency           = 12
+	dramPipelineDepth         = 21
 
 	// Dual-clock CP/MEC kernel dispatch overheads calibrated from uninstrumented
 	// hipEvent empty-kernel sweeps at 1500 MHz and 2500 MHz SCLK (Study 1):
@@ -144,11 +147,14 @@ type Builder struct {
 	saPhysIdx          []int
 	l0vLinks           [][]*lineadapter.Comp
 	gl1Banks           [numPhysShaderArrays][]*writethroughcache.Comp
+	gl1BankOuts        [numPhysShaderArrays][]*lineadapter.Comp
 	gl1Links           [numPhysShaderArrays]*lineadapter.Comp
+	l0iLinks           [numPhysShaderArrays]*lineadapter.Comp
 	glcBypasses        [numPhysShaderArrays]*lineadapter.Comp
 	glcNTBypasses      [numPhysShaderArrays]*lineadapter.Comp
 	l0sLinks           [numPhysShaderArrays]*lineadapter.Comp
 	gl1Mappers         [numPhysShaderArrays]mem.AddressMapper
+	l0iMappers         [numPhysShaderArrays]mem.AddressMapper
 	glcMappers         [numPhysShaderArrays]mem.AddressMapper
 	glcNTMappers       [numPhysShaderArrays]mem.AddressMapper
 	l0sMappers         [numPhysShaderArrays]mem.AddressMapper
@@ -592,9 +598,14 @@ func (b *Builder) connectL0AndGL1() {
 		gl1ToLink := fairconn.NewConnection(
 			fmt.Sprintf("%s.SA%d.GL1ToLink", b.name, physSA), b.simulation, b.freq)
 
-		for _, bank := range b.gl1Banks[physSA] {
+		for bankIdx, bank := range b.gl1Banks[physSA] {
 			l0ToGL1.BindPort(bank.Ports.Top)
-			gl1ToLink.BindPort(bank.Ports.Bottom)
+			bankOut := b.gl1BankOuts[physSA][bankIdx]
+			bankToOut := directconnection.NewConnection(
+				fmt.Sprintf("%s.SA%d.GL1Bank%dToOut", b.name, physSA, bankIdx), b.simulation, b.freq)
+			bankToOut.BindPort(bank.Ports.Bottom)
+			bankToOut.BindPort(bankOut.Ports.Top)
+			gl1ToLink.BindPort(bankOut.Ports.Bottom)
 		}
 		l0ToGL1.BindPort(b.l0sLinks[physSA].Ports.Bottom)
 		l0sToLink.BindPort(b.l0sLinks[physSA].Ports.Top)
@@ -641,7 +652,7 @@ func (b *Builder) connectGL1AndGL2() {
 		gl1ToGL2.BindPort(b.gl2Inputs[i].Ports.Top)
 	}
 
-	// Connect GL2Input.Bottom, L0I instruction fetches (which bypass GL1
+	// Connect GL2Input.Bottom, per-SA L0I->GL2 crossbar links (bypassing GL1
 	// allocation, verified by fp65536 PMCs), RDMA, and the page walker
 	// directly to L2Cache.Top.
 	gl2Direct := directconnection.NewConnection(b.name+".GL2Direct", b.simulation, b.freq)
@@ -651,8 +662,16 @@ func (b *Builder) connectGL1AndGL2() {
 	}
 	gl2Direct.BindPort(b.rdmaEngine.Ports.RDMARequestInside)
 	gl2Direct.BindPort(b.rdmaEngine.Ports.RDMADataInside)
-	for _, sa := range b.sas {
-		gl2Direct.BindPort(sa.L1IAT.Ports.Bottom)
+	for physSA := range numPhysShaderArrays {
+		l0iToLink := directconnection.NewConnection(
+			fmt.Sprintf("%s.SA%d.L0IToLink", b.name, physSA), b.simulation, b.freq)
+		l0iToLink.BindPort(b.l0iLinks[physSA].Ports.Top)
+		for i, sa := range b.sas {
+			if b.saPhysIdx[i] == physSA {
+				l0iToLink.BindPort(sa.L1IAT.Ports.Bottom)
+			}
+		}
+		gl2Direct.BindPort(b.l0iLinks[physSA].Ports.Bottom)
 	}
 	if b.walker != nil {
 		gl2Direct.BindPort(b.walker.Ports.Memory)
@@ -666,13 +685,17 @@ func (b *Builder) connectL2AndMALLAndDRAM() {
 		l2ToIF.BindPort(b.mallInterfaces[i].Ports.Top)
 	}
 
-	// Connect MALLInterface.Bottom -> MALLFabric.Top -> MALL.Top (alongside
-	// HostMover/DataMover/RDMA) and MALL.Bottom -> DRAM.Top in the FCLK domain.
+	// Connect MALLInterface.Bottom (8 GL2 slices) -> MALLFabric.Top (8 FCLK
+	// bridges splitting on addr[11]) -> MALL.Top (16 MALL slices, alongside
+	// HostMover/DataMover/RDMA) and MALL.Bottom -> DRAM.Top (16 LPDDR5X
+	// subchannels) in the FCLK domain.
 	mallTopConn := directconnection.NewConnection(b.name+".MALLTop", b.simulation, b.mallFreq)
-	for i := range b.malls {
+	for i := range b.mallInterfaces {
 		mallTopConn.BindPort(b.mallInterfaces[i].Ports.Bottom)
 		mallTopConn.BindPort(b.mallFabrics[i].Ports.Top)
 		mallTopConn.BindPort(b.mallFabrics[i].Ports.Bottom)
+	}
+	for i := range b.malls {
 		mallTopConn.BindPort(b.malls[i].Ports.Top)
 	}
 	mallTopConn.BindPort(b.hostMover.Ports.Inside)
@@ -723,6 +746,7 @@ func defaultGFX1151CUSpec() cu.Spec {
 	cuSpec.InstBlockByteSize = 64
 	cuSpec.InstBlockFetchCycles = 0
 	cuSpec.InstBufByteSize = 64 * 4
+	cuSpec.InstPrefetchLines = 1
 	cuSpec.RDNA35LDSReturnCycles = 29
 	cuSpec.RDNA35LDSStoreExtraCycles = 2
 	cuSpec.RDNA35LDSBarrierActiveCycles = 4
@@ -810,7 +834,7 @@ func (b *Builder) buildSAs() {
 			WithL1AddressMapper(&b.gl1Mappers[physSA]).
 			WithL1VPartitionAddressMappers(partMappers).
 			WithL1SAddressMapper(&b.l0sMappers[physSA]).
-			WithL1IAddressMapper(b.gl2DirectMapper).
+			WithL1IAddressMapper(&b.l0iMappers[physSA]).
 			WithL1VGLCAddressMapper(&b.glcMappers[physSA]).
 			WithL1VGLCNTAddressMapper(&b.glcNTMappers[physSA]).
 			WithCUSpec(saSpec).
@@ -908,6 +932,8 @@ func (b *Builder) buildGL1SALinks(physSA int) *lineadapter.Comp {
 	b.buildPort(ntBypass, "Bottom", gl1LinkPortBufSize)
 	b.glcNTBypasses[physSA] = ntBypass
 
+	b.buildGL1L0ILink(physSA)
+
 	b.gl1Mappers[physSA] = mem.AddressMapper{InterleavingSize: gl1BankInterleaveB}
 	b.glcMappers[physSA] = mem.AddressMapper{
 		Destinations: []messaging.RemotePort{bypass.Ports.Top.AsRemote()},
@@ -916,6 +942,30 @@ func (b *Builder) buildGL1SALinks(physSA int) *lineadapter.Comp {
 		Destinations: []messaging.RemotePort{ntBypass.Ports.Top.AsRemote()},
 	}
 	return link
+}
+
+func (b *Builder) buildGL1L0ILink(physSA int) {
+	// Per-SA L0I->GL2 crossbar link with GL1-side 256 B (even+odd) pair
+	// prefetch buffer: instruction fetches bypass GL1 vector allocation
+	// (GL1C_REQ = 0 on fp65536), pay l0iLinkLatency on even-line GL2 misses
+	// (~144 cy ATT), and hit the prefetched odd line in l0iPairPrefetchHitLatency
+	// (~47 cy ATT on 0x01; hidden behind 64 VALUs on 0xff).
+	l0iSpec := lineadapter.DefaultSpec()
+	l0iSpec.Freq = b.freq
+	l0iSpec.Width = 8
+	l0iSpec.LowerLineBytes = 1 << b.log2CacheLineSize
+	l0iSpec.Latency = l0iLinkLatency
+	l0iSpec.PairPrefetchHitLatency = l0iPairPrefetchHitLatency
+	l0iSpec.LowerMemory = *b.gl2DirectMapper
+	l0iName := fmt.Sprintf("%s.GL1[%d].L0ILink", b.name, physSA)
+	l0iLink := modeling.MakeBuilder[*lineadapter.Comp](l0iSpec).
+		WithSimulation(b.simulation).Build(l0iName)
+	b.buildPort(l0iLink, "Top", gl1LinkPortBufSize)
+	b.buildPort(l0iLink, "Bottom", gl1LinkPortBufSize)
+	b.l0iLinks[physSA] = l0iLink
+	b.l0iMappers[physSA] = mem.AddressMapper{
+		Destinations: []messaging.RemotePort{l0iLink.Ports.Top.AsRemote()},
+	}
 }
 
 func (b *Builder) buildGL1SABanks(
@@ -951,14 +1001,20 @@ func (b *Builder) buildGL1SABanks(
 		Destinations: []messaging.RemotePort{link.Ports.Top.AsRemote()},
 	}
 
+	bankOutSpec := b.gl1BankOutSpec(link)
 	for bankIdx := range gl1BanksPerSA {
+		bankOut := b.buildGL1BankOut(physSA, bankIdx, bankOutSpec)
+		spec := bankSpec
+		spec.Bottom = mem.AddressMapper{
+			Destinations: []messaging.RemotePort{bankOut.Ports.Top.AsRemote()},
+		}
 		bankName := fmt.Sprintf("%s.GL1[%d].Bank[%d]", b.name, physSA, bankIdx)
-		bank := modeling.MakeBuilder[*writethroughcache.Comp](bankSpec).
+		bank := modeling.MakeBuilder[*writethroughcache.Comp](spec).
 			WithSimulation(b.simulation).
 			WithResources(writethroughcache.Resources{
 				Storage: mem.MakeStorageBuilder().
 					WithSimulation(b.simulation).
-					WithCapacity(bankSpec.ByteSize()).
+					WithCapacity(spec.ByteSize()).
 					Build(bankName + ".Storage"),
 			}).
 			Build(bankName)
@@ -969,6 +1025,34 @@ func (b *Builder) buildGL1SABanks(
 		b.gl1Mappers[physSA].Destinations = append(
 			b.gl1Mappers[physSA].Destinations, bank.Ports.Top.AsRemote())
 	}
+}
+
+func (b *Builder) gl1BankOutSpec(link *lineadapter.Comp) lineadapter.Spec {
+	// Each GL1 bank forwards read misses at 128 B/cy and write-evict stores at
+	// 1 write every 2 SCLK cycles (2 writes/cy across 4 balanced banks/SA,
+	// halving to 1 write/cy when row-stride/SE placement concentrates stores
+	// onto 2 banks/SA; proven by probe_store_banks m0..m4: 22.0k vs 11.6k cy).
+	spec := lineadapter.DefaultSpec()
+	spec.Freq = b.freq
+	spec.Width = 4
+	spec.WriteWidth = 1
+	spec.LowerLineBytes = 1 << b.log2CacheLineSize
+	spec.MinWriteCycles = 2
+	spec.MaxOutstanding = 256
+	spec.Destination = link.Ports.Top.AsRemote()
+	return spec
+}
+
+func (b *Builder) buildGL1BankOut(
+	physSA, bankIdx int, spec lineadapter.Spec,
+) *lineadapter.Comp {
+	name := fmt.Sprintf("%s.GL1[%d].BankOut[%d]", b.name, physSA, bankIdx)
+	bankOut := modeling.MakeBuilder[*lineadapter.Comp](spec).
+		WithSimulation(b.simulation).Build(name)
+	b.buildPort(bankOut, "Top", gl1PortBufSize)
+	b.buildPort(bankOut, "Bottom", gl1PortBufSize)
+	b.gl1BankOuts[physSA] = append(b.gl1BankOuts[physSA], bankOut)
+	return bankOut
 }
 
 func (b *Builder) buildL0SLink(physSA int) {
@@ -1013,8 +1097,8 @@ func (b *Builder) buildL2Caches() {
 	spec.WriteNoAllocatePartial = false
 	spec.NumMSHREntries = 256
 	spec.MaxInFlightFetches = 256
-	spec.MaxInFlightWrites = 128
-	spec.WriteBufferCapacity = 128
+	spec.MaxInFlightWrites = 64
+	spec.WriteBufferCapacity = 64
 	spec.NumReqPerCycle = 32
 	spec.TagLookupsPerCycle = 1
 	spec.DirLatency = 2
@@ -1068,25 +1152,37 @@ func (b *Builder) buildL2InputAdapter(i int, l2 *wnacache.Comp) {
 		b.gl2DirectMapper.Destinations, l2.Ports.Top.AsRemote())
 }
 
+func (b *Builder) numMALLSlices() int {
+	return 2 * b.numMemoryBank
+}
+
 func (b *Builder) buildMALLInterfaces() {
+	splitInterleave := (uint64(1) << b.log2MemoryBankInterleavingSize) * uint64(b.numMemoryBank)
 	for i := 0; i < b.numMemoryBank; i++ {
-		// FCLK-domain GCEA<->SDF Infinity Fabric crossing (75 FCLK cy = 35.2 ns
-		// round trip) fronting the MALL SRAM bank:
-		//   - Read channel: 64 B/FCLK-cy (1092 GB/s across 8 slices).
-		//   - Write channel: 1 command/header FCLK cycle + 1 FCLK cycle per
-		//     dirty 64 B half (3 FCLK cy per 128 B GL2 writeback = 728 GB/s vs
-		//     732 GB/s HW at 2500 MHz SCLK; skips untouched clean 64 B halves
-		//     on partial stores; independent of read channel for 50/50 copy).
+		// FCLK-domain GCEA<->SDF Infinity Fabric crossing (75 FCLK cy = 35.2 ns)
+		// fronting each GL2 slice and splitting on addr[11] (2048 B interleave)
+		// between paired 2 MiB MALL slices i and i+8:
+		//   - Shared 64 B/FCLK-cy R+W data port (Width=1): 1092 GB/s pure read
+		//     or 50/50 copy across 8 GCEA ports, independent of addr[11] phase.
+		//   - Write channel adds 1 FCLK header cycle per 128 B GL2 writeback
+		//     (3 FCLK cy / 128 B = 728 GB/s pure write vs 732 GB/s HW; overlaps
+		//     with reads on 50/50 copy and skips untouched clean 64 B halves).
 		fabSpec := lineadapter.DefaultSpec()
 		fabSpec.Freq = b.mallFreq
-		fabSpec.Width = 2
+		fabSpec.Width = 1
 		fabSpec.LowerLineBytes = 1 << log2MALLLineSize
 		fabSpec.ReadBeatBytes = 1 << log2MALLLineSize
 		fabSpec.WriteBeatBytes = 1 << log2MALLLineSize
 		fabSpec.WriteHeaderCycles = 1
 		fabSpec.SkipCleanWriteFragments = true
 		fabSpec.Latency = mallFabricLatency
-		fabSpec.Destination = b.malls[i].Ports.Top.AsRemote()
+		fabSpec.LowerMemory = mem.AddressMapper{
+			InterleavingSize: splitInterleave,
+			Destinations: []messaging.RemotePort{
+				b.malls[i].Ports.Top.AsRemote(),
+				b.malls[i+b.numMemoryBank].Ports.Top.AsRemote(),
+			},
+		}
 		fabName := fmt.Sprintf("%s.MALLFabric[%d]", b.name, i)
 		fab := modeling.MakeBuilder[*lineadapter.Comp](fabSpec).
 			WithSimulation(b.simulation).Build(fabName)
@@ -1095,9 +1191,7 @@ func (b *Builder) buildMALLInterfaces() {
 		b.mallFabrics = append(b.mallFabrics, fab)
 
 		// Full-duplex SCLK-domain GL2<->GCEA interface: independent 64 B/SCLK-cy
-		// read and 64 B/SCLK-cy write channels per slice (512 B/SCLK-cy each,
-		// matching 764 GB/s pure read and 920 GB/s 50/50 copy at 1500 MHz SCLK)
-		// plus the 65-SCLK-cy GL2->GCEA crossing.
+		// read and 64 B/SCLK-cy write channels per GL2 slice plus 65-SCLK-cy delay.
 		spec := lineadapter.DefaultSpec()
 		spec.Freq = b.freq
 		spec.Width = 2
@@ -1116,13 +1210,14 @@ func (b *Builder) buildMALLInterfaces() {
 }
 
 func (b *Builder) buildMALL() {
-	byteSize := b.mallCacheSize / uint64(b.numMemoryBank)
+	numMALL := b.numMALLSlices()
+	byteSize := b.mallCacheSize / uint64(numMALL)
 	numSets := int(byteSize / (16 * (1 << log2MALLLineSize)))
-	fixedBits := fixedInterleaveBits(b.numMemoryBank, 1<<b.log2MemoryBankInterleavingSize, log2MALLLineSize)
+	fixedBits := fixedInterleaveBits(numMALL, 1<<b.log2MemoryBankInterleavingSize, log2MALLLineSize)
 	mallIndexing, mallXORMasks := primitiveSetXORMasks(numSets, int(63-log2MALLLineSize), fixedBits...)
 
-	// 32 MiB write-back MALL (Infinity Cache) in the 2133 MHz FCLK domain with
-	// subline byte-valid write-allocate (zero DRAM RFO on cold 32 B stores).
+	// 32 MiB write-back MALL (16 × 2 MiB slices interleaved on addr[11:8])
+	// in the 2133 MHz FCLK domain with subline byte-valid write-allocate.
 	spec := wnacache.DefaultSpec()
 	spec.Freq = b.mallFreq
 	spec.Log2BlockSize = log2MALLLineSize
@@ -1134,21 +1229,20 @@ func (b *Builder) buildMALL() {
 	spec.SublineWriteAllocate = true
 	spec.WriteNoAllocatePartial = false
 	spec.SameLineWriteHitInterval = 1
-	spec.NumMSHREntries = 512
-	spec.MaxInFlightFetches = 512
-	spec.MaxInFlightWrites = 128
-	spec.WriteBufferCapacity = 128
+	spec.NumMSHREntries = 256
+	spec.MaxInFlightFetches = 256
+	spec.MaxInFlightWrites = 64
+	spec.WriteBufferCapacity = 64
 	spec.NumReqPerCycle = 64
-	// 1 × 64 B lookup per FCLK cycle per slice (8 × 64 B × 2133 MHz = 1092 GB/s).
 	spec.TagLookupsPerCycle = 1
 	spec.DirLatency = 2
 	spec.DirIssueWindow = 64
 	spec.BankLatency = mallBankLatency
 
-	for i := 0; i < b.numMemoryBank; i++ {
-		cacheName := fmt.Sprintf("%s.MALL[%d]", b.name, i)
+	for j := 0; j < numMALL; j++ {
+		cacheName := fmt.Sprintf("%s.MALL[%d]", b.name, j)
 		spec.Bottom = mem.AddressMapper{
-			Destinations: []messaging.RemotePort{b.drams[i].Ports.Top.AsRemote()},
+			Destinations: []messaging.RemotePort{b.drams[j].Ports.Top.AsRemote()},
 		}
 		mall := modeling.MakeBuilder[*wnacache.Comp](spec).WithSimulation(b.simulation).
 			WithResources(wnacache.Resources{
@@ -1168,6 +1262,7 @@ func (b *Builder) buildMALL() {
 }
 
 func (b *Builder) buildDRAMControllers() {
+	numSubch := b.numMALLSlices()
 	spec := simplebankedmemory.DefaultSpec()
 	spec.Freq = b.dramFreq
 	spec.NumBanks = 1
@@ -1176,8 +1271,8 @@ func (b *Builder) buildDRAMControllers() {
 	spec.StageLatency = 1
 	spec.BankSelectorLog2InterleaveSize = log2MALLLineSize
 
-	for i := 0; i < b.numMemoryBank; i++ {
-		dramName := fmt.Sprintf("%s.DRAM[%d]", b.name, i)
+	for j := 0; j < numSubch; j++ {
+		dramName := fmt.Sprintf("%s.DRAM[%d]", b.name, j)
 		dramComp := modeling.MakeBuilder[*simplebankedmemory.Comp](spec).WithSimulation(b.simulation).
 			WithResources(simplebankedmemory.Resources{
 				Storage: b.globalStorage,

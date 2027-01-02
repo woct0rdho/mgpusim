@@ -250,6 +250,16 @@ func (cu *ComputeUnit) retireGroup(index int) {
 		cu.releaseInstruction(next)
 	}
 	*group = WorkGroupState{}
+	hasOccupied := false
+	for i := range s.Groups {
+		if s.Groups[i].Occupied {
+			hasOccupied = true
+			break
+		}
+	}
+	if !hasOccupied {
+		s.InstPreload = InstPreloadState{}
+	}
 }
 
 // allocateScratch sizes the private segment of a wavefront from the dispatch

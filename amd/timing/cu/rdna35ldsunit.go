@@ -655,11 +655,92 @@ func (u *rdna35LDSUnit) finishBankRound(p int, port *RDNA35LDSPortState) {
 	}
 }
 
+// waveHasOlderOppositeInFront reports whether the same wavefront still has an
+// older opposite-direction LDS command waiting to cross the CU send interface
+// (before entering the bank queues). Holding younger opposite-direction ops in
+// the front-end send buffer until older ops enter the bank queues ensures no
+// queued bank command ever waits on a front-end buffer, preventing circular
+// queue deadlocks.
+func (u *rdna35LDSUnit) waveHasOlderOppositeInFront(
+	slot, simd int, inst uint64, isWrite bool,
+) bool {
+	s := u.state()
+	cu := simd % 2
+	if !isWrite {
+		if cu >= 0 && cu < 2 && s.CUStoreActive[cu] &&
+			slotIndex(s.CUStoreCmd[cu].Command.Wave) == slot &&
+			s.CUStoreCmd[cu].Command.Inst < inst {
+			return true
+		}
+		if simd >= 0 && simd < len(s.StoreSends) {
+			for i := range s.StoreSends[simd] {
+				cmd := &s.StoreSends[simd][i].Command
+				if slotIndex(cmd.Wave) == slot && cmd.Inst < inst {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if simd >= 0 && simd < len(s.LoadSends) {
+		for i := range s.LoadSends[simd] {
+			cmd := &s.LoadSends[simd][i]
+			if slotIndex(cmd.Wave) == slot && cmd.Inst < inst {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (u *rdna35LDSUnit) waveHasOlderOpposite(slot, simd int, inst uint64, isWrite bool) bool {
+	s := u.state()
+	if slot >= 0 && slot < len(s.WaveCommands) {
+		for i := range s.WaveCommands[slot] {
+			cmd := &s.WaveCommands[slot][i]
+			if cmd.Write != isWrite && cmd.Inst < inst {
+				return true
+			}
+		}
+	}
+	return u.waveHasOlderOppositeInFront(slot, simd, inst, isWrite)
+}
+
+// firstReadyTaskIndex returns the index of the earliest bank-ready task in
+// port.CUQueue[cu] that does not overtake an earlier same-wavefront task in
+// the same queue or an older opposite-direction (store<->load) LDS operation
+// from the same wavefront.
+func (u *rdna35LDSUnit) firstReadyTaskIndex(
+	port *RDNA35LDSPortState, cu, d int, nowCycle uint64,
+) int {
+	isWrite := d == 1
+	var seenSlot uint64
+	for i := range port.CUQueue[cu] {
+		task := &port.CUQueue[cu][i]
+		bit := uint64(1) << uint(task.Slot&63)
+		if seenSlot&bit != 0 {
+			continue
+		}
+		seenSlot |= bit
+		if nowCycle < task.ReadyAt {
+			continue
+		}
+		if u.waveHasOlderOpposite(task.Slot, task.SIMD, task.Inst, isWrite) {
+			continue
+		}
+		return i
+	}
+	return -1
+}
+
 func (u *rdna35LDSUnit) startBankRounds(nowCycle uint64) bool {
 	// Each 64 KiB LDS partition has one single-ported 32-bank SRAM array shared
 	// between the read (d=0) and write (d=1) bank queues (proven by pipelined
 	// p128/p256 ATT: 512 cy ds_load + 512 cy ds_store serialize to 1150 cy).
-	// When both read and write queues have ready tasks, service the older
+	// Within a wavefront, LDS preserves strict store<->load bank order
+	// (verified on gfx1151 silicon: st_b128->ld_b128 = 67 cy for both same and
+	// distinct addresses, +6 cy over st_b128 alone as ld waits for st's bank
+	// write completion). When both queues have ready tasks, service the older
 	// arrival (ReadyAt), breaking ties in favor of reads.
 	s := u.state()
 	madeProgress := false
@@ -667,8 +748,8 @@ func (u *rdna35LDSUnit) startBankRounds(nowCycle uint64) bool {
 		if s.Ports[p][0].Active || s.Ports[p][1].Active {
 			continue
 		}
-		r0, ok0 := portEarliestReady(&s.Ports[p][0], nowCycle)
-		r1, ok1 := portEarliestReady(&s.Ports[p][1], nowCycle)
+		r0, ok0 := u.portEarliestReady(&s.Ports[p][0], 0, nowCycle)
+		r1, ok1 := u.portEarliestReady(&s.Ports[p][1], 1, nowCycle)
 		var dir int
 		switch {
 		case ok0 && ok1:
@@ -691,14 +772,17 @@ func (u *rdna35LDSUnit) startBankRounds(nowCycle uint64) bool {
 	return madeProgress
 }
 
-func portEarliestReady(port *RDNA35LDSPortState, nowCycle uint64) (uint64, bool) {
+func (u *rdna35LDSUnit) portEarliestReady(
+	port *RDNA35LDSPortState, d int, nowCycle uint64,
+) (uint64, bool) {
 	var best uint64
 	found := false
 	for cu := 0; cu < 2; cu++ {
-		if len(port.CUQueue[cu]) == 0 || nowCycle < port.CUQueue[cu][0].ReadyAt {
+		idx := u.firstReadyTaskIndex(port, cu, d, nowCycle)
+		if idx < 0 {
 			continue
 		}
-		r := port.CUQueue[cu][0].ReadyAt
+		r := port.CUQueue[cu][idx].ReadyAt
 		if !found || r < best {
 			best = r
 			found = true
@@ -713,9 +797,11 @@ func (u *rdna35LDSUnit) startPortBankRound(p, d int, nowCycle uint64) bool {
 	if port.Active {
 		return false
 	}
-	ready0 := len(port.CUQueue[0]) > 0 && nowCycle >= port.CUQueue[0][0].ReadyAt
-	ready1 := len(port.CUQueue[1]) > 0 && nowCycle >= port.CUQueue[1][0].ReadyAt
-	var pickedCU int
+	idx0 := u.firstReadyTaskIndex(port, 0, d, nowCycle)
+	idx1 := u.firstReadyTaskIndex(port, 1, d, nowCycle)
+	ready0 := idx0 >= 0
+	ready1 := idx1 >= 0
+	var pickedCU, pickedIdx int
 	switch {
 	case ready0 && ready1:
 		pickedCU = port.NextCU % 2
@@ -729,7 +815,12 @@ func (u *rdna35LDSUnit) startPortBankRound(p, d int, nowCycle uint64) bool {
 	default:
 		return false
 	}
-	task := &port.CUQueue[pickedCU][0]
+	if pickedCU == 0 {
+		pickedIdx = idx0
+	} else {
+		pickedIdx = idx1
+	}
+	task := &port.CUQueue[pickedCU][pickedIdx]
 	if d == 0 && task.FirstPhase && !task.Started {
 		task.Started = true
 		u.recordCULoadDequeue(p, pickedCU, task.CmdPhases, nowCycle)
@@ -742,7 +833,8 @@ func (u *rdna35LDSUnit) startPortBankRound(p, d int, nowCycle uint64) bool {
 	port.Inst = task.Inst
 	port.EndCycle = nowCycle + 1
 	if lastRound {
-		port.CUQueue[pickedCU] = port.CUQueue[pickedCU][1:]
+		q := port.CUQueue[pickedCU]
+		port.CUQueue[pickedCU] = append(q[:pickedIdx], q[pickedIdx+1:]...)
 		if d == 0 && len(port.CUQueue[pickedCU]) == 0 &&
 			s.CULoadDonePhases[p][pickedCU] > 0 {
 			u.flushCULoadDequeue(p, pickedCU, nowCycle)
@@ -1202,9 +1294,12 @@ func (u *rdna35LDSUnit) pickCULoadHalf(cu, nSimd int) int {
 	for off := 0; off < 2; off++ {
 		half := (s.CULoadNext[cu] + off) % 2
 		simd := cu + 2*half
-		if simd < nSimd && len(s.LoadSends[simd]) > 0 &&
-			u.loadPhaseQueueHasRoom(cu, simd, &s.LoadSends[simd][0]) {
-			return half
+		if simd < nSimd && len(s.LoadSends[simd]) > 0 {
+			head := &s.LoadSends[simd][0]
+			if !u.waveHasOlderOppositeInFront(slotIndex(head.Wave), simd, head.Inst, false) &&
+				u.loadPhaseQueueHasRoom(cu, simd, head) {
+				return half
+			}
 		}
 	}
 	return -1
@@ -1362,7 +1457,10 @@ func (u *rdna35LDSUnit) pickCUStoreSIMD(cu, nSimd int) int {
 		half := (s.CUStoreNext[cu] + off) % 2
 		simd := cu + 2*half
 		if simd < nSimd && len(s.StoreSends[simd]) > 0 {
-			return simd
+			head := &s.StoreSends[simd][0].Command
+			if !u.waveHasOlderOppositeInFront(slotIndex(head.Wave), simd, head.Inst, true) {
+				return simd
+			}
 		}
 	}
 	return -1
@@ -1390,8 +1488,11 @@ func (u *rdna35LDSUnit) nextPortWakeCycle(nowCycle uint64) uint64 {
 		for d := 0; d < 2; d++ {
 			port := s.Ports[p][d]
 			for cu := 0; cu < 2; cu++ {
-				if len(port.CUQueue[cu]) > 0 {
-					next = minWakeCycle(next, port.CUQueue[cu][0].ReadyAt, nowCycle)
+				for i := range port.CUQueue[cu] {
+					if port.CUQueue[cu][i].ReadyAt > nowCycle {
+						next = minWakeCycle(next, port.CUQueue[cu][i].ReadyAt, nowCycle)
+						break
+					}
 				}
 			}
 		}

@@ -517,8 +517,8 @@ func (u *ALU) runVADDI32(state emu.InstEmuState) {
 		if exec&(1<<uint(i)) == 0 {
 			continue
 		}
-		src0 := state.ReadOperand(inst.Src0, i)
-		src1 := state.ReadOperand(inst.Src1, i)
+		src0 := uint64(uint32(state.ReadOperand(inst.Src0, i)))
+		src1 := uint64(uint32(state.ReadOperand(inst.Src1, i)))
 		result := src0 + src1
 		state.WriteOperand(inst.Dst, i, result&0xFFFFFFFF)
 		if result > 0xFFFFFFFF {
@@ -574,8 +574,8 @@ func (u *ALU) runVADDCU32(state emu.InstEmuState) {
 		if exec&(1<<uint(i)) == 0 {
 			continue
 		}
-		src0 := state.ReadOperand(inst.Src0, i)
-		src1 := state.ReadOperand(inst.Src1, i)
+		src0 := uint64(uint32(state.ReadOperand(inst.Src0, i)))
+		src1 := uint64(uint32(state.ReadOperand(inst.Src1, i)))
 		carry := (vcc >> uint(i)) & 1
 		result := src0 + src1 + carry
 		state.WriteOperand(inst.Dst, i, result&0xFFFFFFFF)
@@ -596,8 +596,8 @@ func (u *ALU) runVSUBBU32(state emu.InstEmuState) {
 		if exec&(1<<uint(i)) == 0 {
 			continue
 		}
-		src0 := state.ReadOperand(inst.Src0, i)
-		src1 := state.ReadOperand(inst.Src1, i)
+		src0 := uint64(uint32(state.ReadOperand(inst.Src0, i)))
+		src1 := uint64(uint32(state.ReadOperand(inst.Src1, i)))
 		borrow := (vcc >> uint(i)) & 1
 		result := src0 - src1 - borrow
 		state.WriteOperand(inst.Dst, i, result&0xFFFFFFFF)
@@ -618,8 +618,8 @@ func (u *ALU) runVSUBBREVU32(state emu.InstEmuState) {
 		if exec&(1<<uint(i)) == 0 {
 			continue
 		}
-		src0 := state.ReadOperand(inst.Src0, i)
-		src1 := state.ReadOperand(inst.Src1, i)
+		src0 := uint64(uint32(state.ReadOperand(inst.Src0, i)))
+		src1 := uint64(uint32(state.ReadOperand(inst.Src1, i)))
 		borrow := (vcc >> uint(i)) & 1
 		result := src1 - src0 - borrow
 		state.WriteOperand(inst.Dst, i, result&0xFFFFFFFF)

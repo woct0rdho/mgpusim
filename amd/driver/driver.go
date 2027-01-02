@@ -176,8 +176,9 @@ func (m *executionMW) launch(e *Execution) {
 			ScratchWaveBytes: cmd.Packets[i].ScratchWaveBytes,
 			ScratchSlotCount: cmd.Packets[i].ScratchSlotCount,
 			PacketAddress:    uint64(cmd.PacketAddresses[i]),
-			CodeRanges:      m.codeRanges(pid, cmd.Packets[i].Packet.KernelObject, uint64(len(cmd.Code.Data))),
-			WavefrontSize:   r.DeviceWavefrontSize(gpu),
+			CodeRanges:       m.codeRanges(pid, cmd.Packets[i].Packet.KernelObject, uint64(len(cmd.Code.Data))),
+			WavefrontSize:    r.DeviceWavefrontSize(gpu),
+			Selection:        cmd.Selection,
 		}
 		if cmd.AQLIndex != 0 {
 			r.PublishPacket(e.Queue, *cmd)

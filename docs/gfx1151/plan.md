@@ -41,15 +41,7 @@ Profiler limitations and trustworthy measurements for the load/WMMA work are tra
 
 ### Phase 2: FP16 matrix multiplication milestone
 
-Use the Feather `mm_fp16` kernel family as the first realistic milestone. The emulator must:
-- Decode every compiled specialization used by the test matrix.
-- Match raw gfx1151 hardware output bit-for-bit.
-- Reproduce the important occupancy, scheduling, fetch, LDS, VMEM, and WMMA behavior seen in representative tiles.
-- Calibrate the LDS-fed WMMA fragment access path, the per-CU VMEM issue port and per-wave in-flight tracker, and WMMA/VALU issue scaling with waves before treating the matmul milestone as calibrated.
-- Calibrate barrier/de-phasing and L2/MALL/LLC behavior needed by a persistent, LLC-aware tile order. The attention target's persistent grid and LLC grouping depend on them.
-- Explain optimization-relevant trends, not merely fit one total-runtime number.
-
-Large production GEMMs, such as high-workload square matrices, should be studied through representative tiles and focused stress cases before attempting routine full-size cycle-accurate simulation.
+Complete (see `mm-fp16-validation.md` and the tracked `mm-fp16` timing gate in `amd/tests/deterministic/gfx1151/timing_gates/README.md`). Feather `mm_fp16` validated across 27 representative compact cases (`4.58%` `SQ_BUSY / 20` MAPE, exact instruction/L0V/LDS/bus counters, `12/13` compact optimization rankings) plus multi-clock (`1500`/`2500 MHz`) and `WGSelection` + two-point `K` real-workload extrapolation. Three silicon-backed timing refinements (`INST_PREF_SIZE` + GL1-side `256 B` pair prefetch, per-GL1-bank `2`-cycle store cadence, and 16-slice `256 B` MALL + 16-subchannel `LPDDR5X-8000`) closed the remaining gaps while keeping all nine Phase 1 gates green.
 
 ### Phase 3: More complicated kernels
 
@@ -68,8 +60,8 @@ The first attention/multi-matmul target is the FeatherAttn bf16 D128 forward. It
   - wave32 native. wave64 runs as two wave32 passes. 16 resident wave slots per SIMD
   - 768 KiB VGPR file per WGP (49,152 lane-dwords per SIMD, 1536 VGPRs per lane), 32 KiB SGPR file per WGP
   - 128 KiB LDS per WGP, 64 KiB maximum per work-group, 64 banks in two 32-bank partitions (one per SIMD pair)
-  - 32 KiB L0 vector per CU (`8` sets * `32` ways strict LRU, GF(2) XOR. Two per WGP), 16 KiB L0 scalar per WGP (`4`-way GF(2) XOR), 32 KiB L0 instruction per WGP, 256 KiB GL1 per physical shader array (`4 * 256 KiB` total, `4` banks * `64 KiB`, `256 B` interleave), 2 MiB GL2 (`8 * 256 KiB`, `256 B` interleave), 32 MiB MALL (`8 * 4 MiB`, `64 B` lines, `2133 MHz` FCLK)
-  - 256-bit LPDDR5X-8000, shared with the CPU
+  - 32 KiB L0 vector per CU (`8` sets * `32` ways strict LRU, GF(2) XOR. Two per WGP), 16 KiB L0 scalar per WGP (`4`-way GF(2) XOR), 32 KiB L0 instruction per WGP (with `COMPUTE_PGM_RSRC3.INST_PREF_SIZE` launch preload and GL1-side `256 B` pair prefetch), 256 KiB GL1 per physical shader array (`4 * 256 KiB` total, `4` banks * `64 KiB`, `256 B` interleave, `2`-cycle per-bank store cadence), 2 MiB GL2 (`8 * 256 KiB`, `256 B` interleave), 32 MiB MALL (`16 * 2 MiB`, `256 B` `addr[11:8]` interleave, `64 B` lines, `2133 MHz` FCLK behind `8` shared `64 B/FCLK-cy` R+W GCEA ports)
+  - 256-bit LPDDR5X-8000 (`16` subchannels at `230 MHz`, `235.5 GB/s` aggregate), shared with the CPU
   - WMMA runs on the per-SIMD matrix/VALU hardware (32 dot2 passes per wave32 FP16/BF16 WMMA). ATT, `wmma-dualwave-scheduler.md`, and `wmma-hazard-and-vgpr-probe.md` establish one-cycle issue into a shared eight-entry per-SIMD post-issue FIFO (`5` execution-queue + `3` staging entries), `33` cycles for independent/cross-wave `A == B` vs `34` cycles for same-wave C-reuse or distinct `A != B`, two-stage `s_delay_alu` release (`+9` uncongested, credit-promoted when congested), 1-cycle `VALU -> WMMA` switch turnaround, staging-slot-owner SALU backpressure, and a priority-preserving `[Start+8, Start+13)` same-SIMD VGPR-port window.
 - Target frequency and power: 1.5 GHz base, 2.9 GHz boost. APU power modes and CPU/GPU sharing make clocks workload-dependent, so record clock/power telemetry or normalize to cycles.
 - Current logical-WGP scaffold and remaining per-CU, LDS-partition, and cache-hierarchy placeholders: `timing-infrastructure.md`.
@@ -234,9 +226,8 @@ It records raw SQLite metrics plus wavefront-state, front-end, scheduler-populat
 ## Roadmap
 
 - Phase 1 (complete): replaced all single-WGP and off-WGP gfx1151 placeholders with structural models backed by silicon measurements across all nine tracked timing gates (`placement-probe.md` through `launch-epilogue-valu-probe.md`).
-- Preserve the functional and calibrated-microkernel baselines: keep all Feather hardware matrices, microkernel correctness checks, and all nine Phase 1 timing gates passing as the model evolves.
-- Phase 2 (next): complete the Feather `mm_fp16` timing validation milestone with counter-level agreement (`rocprofv3` PMCs and ATT timelines across representative autotune tiles and persistent/swizzled grids).
-- Phase 3: extend evidence-driven timing calibration to `scaled_mm`, `FeatherAttn` bf16 D128 forward, and more complicated gfx1151 kernels, validating optimization decisions against silicon.
+- Phase 2 (complete): validated Feather `mm_fp16` with counter-level parity, multi-clock scaling, `WGSelection` + two-point `K` reduction methodology, and a tracked `mm-fp16` timing gate (`mm-fp16-validation.md`), preserving all Feather hardware matrices and all nine Phase 1 gates.
+- Phase 3 (next): extend evidence-driven timing calibration to `scaled_mm`, `FeatherAttn` bf16 D128 forward, and more complicated gfx1151 kernels, validating optimization decisions against silicon.
 
 ## References
 

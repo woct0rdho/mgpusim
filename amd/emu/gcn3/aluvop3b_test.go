@@ -204,4 +204,49 @@ var _ = Describe("ALU", func() {
 		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(math.Float64bits(math.Pow(2.0, 128))))
 	})
 
+	It("should produce carry out for V_ADD_CO_U32 with negative inline constant", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3b
+		state.inst.Opcode = 768 // RDNA v_add_co_u32
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src1 = insts.NewIntOperand(208, -16)
+		state.inst.Dst = insts.NewVRegOperand(1, 1, 1)
+		state.inst.SDst = insts.NewSRegOperand(0, 0, 1)
+		state.exec = 0x3
+
+		writeVRegU32(state, 0, 0, 48)
+		writeVRegU32(state, 1, 0, 8)
+
+		alu.Run(state)
+
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(32)))
+		Expect(state.ReadOperand(state.inst.Dst, 1)).To(Equal(uint64(0xfffffff8)))
+		// Lane 0: 48 + 0xfffffff0 = 0x100000020 (carry=1); lane 1: 8 + 0xfffffff0 = 0xfffffff8 (carry=0).
+		Expect(state.ReadOperand(state.inst.SDst, 0)).To(Equal(uint64(0x1)))
+	})
+
+	It("should produce carry out for V_ADD_CO_CI_U32 with negative inline constant", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOP3b
+		state.inst.Opcode = 288 // RDNA v_add_co_ci_u32_e64
+		state.inst.Src0 = insts.NewIntOperand(193, -1)
+		state.inst.Src1 = insts.NewVRegOperand(0, 0, 1)
+		state.inst.Src2 = insts.NewSRegOperand(2, 2, 1)
+		state.inst.Dst = insts.NewVRegOperand(1, 1, 1)
+		state.inst.SDst = insts.NewSRegOperand(0, 0, 1)
+		state.exec = 0x3
+
+		writeVRegU32(state, 0, 0, 0)
+		writeVRegU32(state, 1, 0, 0)
+		copy(state.sRegFile[2*4:], insts.Uint32ToBytes(0x1))
+
+		alu.Run(state)
+
+		// Lane 0: 0xffffffff + 0 + 1 = 0x100000000 (dst=0, carry=1).
+		// Lane 1: 0xffffffff + 0 + 0 = 0xffffffff (dst=0xffffffff, carry=0).
+		Expect(state.ReadOperand(state.inst.Dst, 0)).To(Equal(uint64(0)))
+		Expect(state.ReadOperand(state.inst.Dst, 1)).To(Equal(uint64(0xffffffff)))
+		Expect(state.ReadOperand(state.inst.SDst, 0)).To(Equal(uint64(0x1)))
+	})
+
 })

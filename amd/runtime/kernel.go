@@ -25,6 +25,21 @@ func (r *Runtime) EnqueueLaunchKernel(
 	return r.enqueue(q, r.prepareDispatch(q, Command{Kind: LaunchKernel}, co, grid, group, args, dispatchOptions{}))
 }
 
+// EnqueueLaunchKernelWithSelection captures a kernel launch restricted to a
+// contiguous work-group slice while preserving each work-group's true grid
+// coordinates. A zero selection launches the entire grid.
+func (r *Runtime) EnqueueLaunchKernelWithSelection(
+	q CommandQueue,
+	co *insts.KernelCodeObject,
+	grid [3]uint32,
+	group [3]uint16,
+	args any,
+	selection kernels.WGSelection,
+) CommandID {
+	return r.enqueue(q, r.prepareDispatch(
+		q, Command{Kind: LaunchKernel, Selection: selection}, co, grid, group, args, dispatchOptions{}))
+}
+
 // EnqueueLaunchKernelWithReleaseFence stages an ordered AQL dispatch with
 // system acquire and the requested release field. Timing platforms decide
 // which fence behavior they model. On MI300X, FenceScopeNone is intended for

@@ -322,6 +322,10 @@ func (cu *ComputeUnit) handleMapWGReq(
 				Location: cu.names.wavefrontPool,
 			})
 		}
+		if cu.comp.Spec.ArchitectureType == arch.RDNA35 &&
+			cu.comp.Spec.InstPrefetchLines > 0 && len(wg.waves()) > 0 {
+			cu.armRDNA35InstPreload(wg.waves()[0])
+		}
 	}
 
 	cu.comp.State.Running = true
@@ -438,18 +442,26 @@ func (cu *ComputeUnit) wrapWG(
 
 // processInputFromInstPrefetch takes the response of a prefetched line.
 func (cu *ComputeUnit) processInputFromInstPrefetch() bool {
-	rsp, ok := cu.instPrefetchPort().RetrieveIncoming()
-	if !ok {
-		return false
+	maxReplies := 1
+	if cu.comp.Spec.ArchitectureType == arch.RDNA35 && len(cu.WfPools) > 1 {
+		maxReplies = len(cu.WfPools)
+	}
+	madeProgress := false
+	for i := 0; i < maxReplies; i++ {
+		rsp, ok := cu.instPrefetchPort().RetrieveIncoming()
+		if !ok {
+			break
+		}
+
+		if _, isData := rsp.Payload.(memprotocol.DataReadyRsp); !isData {
+			log.Panicf("cannot handle request of type %s from InstPrefetch port",
+				reflect.TypeOf(rsp))
+		}
+		cu.handleFetchReturn(rsp)
+		madeProgress = true
 	}
 
-	if _, isData := rsp.Payload.(memprotocol.DataReadyRsp); !isData {
-		log.Panicf("cannot handle request of type %s from InstPrefetch port",
-			reflect.TypeOf(rsp))
-	}
-	cu.handleFetchReturn(rsp)
-
-	return true
+	return madeProgress
 }
 
 func (cu *ComputeUnit) processInputFromInstMem() bool {

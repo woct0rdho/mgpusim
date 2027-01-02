@@ -3,6 +3,7 @@ package cu
 import (
 	"testing"
 
+	"github.com/sarchlab/akita/v5/mem/memprotocol"
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/timing"
 	"github.com/sarchlab/mgpusim/v5/amd/arch"
@@ -771,5 +772,54 @@ func TestRDNA35SMEMClauseDoesNotBlockSiblingSALUAndBreaksOnICacheMiss(t *testing
 	if owner.execution().ActiveClauseLength != 0 {
 		t.Fatalf("SMEM clause did not break on I$ miss: ActiveClauseLength=%d",
 			owner.execution().ActiveClauseLength)
+	}
+}
+
+func TestRDNA35InstPreloadFromComputePgmRsrc3(t *testing.T) {
+	cu := newTestComputeUnit("CU", newFakeEngine())
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.Log2CachelineSize = 7
+	cu.comp.Spec.InstBlockByteSize = 64
+	cu.comp.Spec.InstPrefetchLines = 63
+	cu.comp.Spec.InstPrefetchMem = "L1I"
+	toPrefetch := newFakePort("CU.ToInstPrefetch")
+	cu.ToInstPrefetch = toPrefetch
+	cu.WfPools = []*WavefrontPool{NewWavefrontPool(cu, 0, 10), NewWavefrontPool(cu, 1, 10)}
+
+	wf := newTestWave()
+	registerTestWave(cu, wf)
+	co := &cu.comp.State.Groups[wf.state().Group].Raw.CodeObject
+	co.Present, co.HasMeta, co.Meta.ComputePgmRsrc3 = true, true, 5<<4
+	wf.SetPC(0x240)
+	recordCodeEnd(wf, 0x200, 0x600)
+
+	cu.armRDNA35InstPreload(wf)
+	if st := cu.comp.State.InstPreload; st.NextLine != 0x200 || st.EndLine != 0x480 {
+		t.Fatalf("preload range = [%#x, %#x), want [0x200, 0x480)", st.NextLine, st.EndLine)
+	}
+
+	s := NewScheduler(cu, nil, nil)
+	if !s.doRDNA35InstPreload() || len(toPrefetch.sent) != 1 {
+		t.Fatalf("first cycle sent %d preloads, want 1", len(toPrefetch.sent))
+	}
+	for s.doRDNA35InstPreload() {
+	}
+	if len(toPrefetch.sent) != 5 {
+		t.Fatalf("total preloads sent = %d, want 5", len(toPrefetch.sent))
+	}
+	for i, msg := range toPrefetch.sent {
+		if req := msg.Payload.(memprotocol.ReadReq); req.Address != uint64(0x200+i*128) || req.AccessByteSize != 128 {
+			t.Fatalf("preload[%d] = (%#x, %d), want (%#x, 128)", i, req.Address, req.AccessByteSize, 0x200+i*128)
+		}
+	}
+
+	cu.armRDNA35InstPreload(wf)
+	if s.doRDNA35InstPreload() {
+		t.Fatal("same-kernel re-arming re-issued preload stream")
+	}
+	cu.comp.State.InstPreload = InstPreloadState{}
+	cu.armRDNA35InstPreload(wf)
+	if st := cu.comp.State.InstPreload; st.NextLine != 0x200 || st.EndLine != 0x480 {
+		t.Fatalf("re-armed preload range = [%#x, %#x), want [0x200, 0x480)", st.NextLine, st.EndLine)
 	}
 }

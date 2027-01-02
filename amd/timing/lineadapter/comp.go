@@ -45,6 +45,10 @@ type Spec struct {
 	// paired with ReadBeatBytes > 0, serializes the write channel independently
 	// of the read channel on a full-duplex link).
 	WriteBeatBytes int `json:"write_beat_bytes"`
+	// MinWriteCycles optionally enforces a minimum cycle interval per WriteReq
+	// on a single-lane link (e.g. 2 cycles per write-evict on a GL1 bank),
+	// regardless of whether the write is partial or full-line.
+	MinWriteCycles int `json:"min_write_cycles,omitempty"`
 	// ReadBeatBytes optionally serializes reads on an independent read channel
 	// (e.g. a full-duplex 64 B/SCLK-cy GL2<->GCEA link with Width=2,
 	// ReadBeatBytes=64, WriteBeatBytes=64).
@@ -61,6 +65,12 @@ type Spec struct {
 	// (0 disables extra delay). Used to model SCLK-domain fabric crossings
 	// (e.g., GL2->GCEA/SDF or GLC L0V+GL1 miss traversal) at full bandwidth.
 	Latency int `json:"latency,omitempty"`
+	// PairPrefetchHitLatency enables RDNA 3.5 SQC->GL1 256 B (even+odd) line
+	// pair prefetch on aligned ReadReqs of size LowerLineBytes: fetching an
+	// even line prefetches its paired odd line within the same 4 KiB page into
+	// a small FIFO buffer and serves subsequent odd-line misses at
+	// PairPrefetchHitLatency cycles instead of Latency + lower-tier miss.
+	PairPrefetchHitLatency int `json:"pair_prefetch_hit_latency,omitempty"`
 	// ForceNonTemporal marks every outgoing ReadReq as non-temporal when an
 	// upstream address translator does not preserve ReadReq.NonTemporal.
 	ForceNonTemporal bool `json:"force_non_temporal,omitempty"`
@@ -117,19 +127,45 @@ type delayedResponse struct {
 	RecvTaskID uint64
 }
 
+type pairPrefetchLine struct {
+	PID        vm.PID
+	Address    uint64
+	ReadyCycle uint64
+	Data       []byte
+}
+
+type pairPrefetchWaiter struct {
+	RspTo         uint64
+	Dst           messaging.RemotePort
+	MinReadyCycle uint64
+	RecvTaskID    uint64
+}
+
+type pairPrefetchPending struct {
+	ReqID   uint64
+	PID     vm.PID
+	Address uint64
+	Size    int
+	Waiters []pairPrefetchWaiter
+}
+
+const pairPrefetchCapacity = 16
+
 type State struct {
 	// The partially issued request stays at Top until its final fragment is sent.
-	NextOffset       int
-	WriteBeatsLeft   int
-	ReadBeatsLeft    int
-	ReturnBeatsLeft  int
-	ReadQueue        []messaging.Msg
-	WriteQueue       []messaging.Msg
-	ReadNextOffset   int
-	WriteNextOffset  int
-	Parents          map[uint64]parentRequest
-	Fragments        map[uint64]fragment
-	DelayedResponses []delayedResponse
+	NextOffset          int
+	WriteBeatsLeft      int
+	ReadBeatsLeft       int
+	ReturnBeatsLeft     int
+	ReadQueue           []messaging.Msg
+	WriteQueue          []messaging.Msg
+	ReadNextOffset      int
+	WriteNextOffset     int
+	Parents             map[uint64]parentRequest
+	Fragments           map[uint64]fragment
+	DelayedResponses    []delayedResponse
+	PairPrefetchLines   []pairPrefetchLine
+	PairPrefetchPending []pairPrefetchPending
 
 	// The fields below are used with Spec.CombineWrites. WriteInFlight maps a
 	// lower line to the unanswered write that was sent to it. Waiting holds
@@ -154,14 +190,18 @@ type Middlewares struct{ Forward *forwarder }
 type forwarder struct{ c *Comp }
 
 func (m *Middlewares) Initialize(c *Comp) {
-	if c.Spec.WriteBeatBytes < 0 || c.Spec.ReadBeatBytes < 0 || c.Spec.WriteHeaderCycles < 0 {
-		panic("lineadapter: beat and header cycles must be non-negative")
+	if c.Spec.WriteBeatBytes < 0 || c.Spec.ReadBeatBytes < 0 || c.Spec.WriteHeaderCycles < 0 ||
+		c.Spec.MinWriteCycles < 0 || c.Spec.PairPrefetchHitLatency < 0 {
+		panic("lineadapter: beat, header, and latency cycles must be non-negative")
 	}
 	if c.Spec.ReadBeatBytes > 0 && c.Spec.CombineWrites {
 		panic("lineadapter: read beats cannot be combined with CombineWrites")
 	}
 	if c.Spec.WriteBeatBytes > 0 && c.Spec.ReadBeatBytes == 0 && (c.Spec.Width != 1 || c.Spec.CombineWrites) {
 		panic("write beats require a single non-combining link")
+	}
+	if c.Spec.MinWriteCycles > 1 && c.Spec.CombineWrites {
+		panic("lineadapter: MinWriteCycles cannot be combined with CombineWrites")
 	}
 	if c.Spec.LowerLineBytes <= 0 || c.Spec.Width <= 0 || c.Spec.MaxOutstanding <= 0 {
 		panic("invalid line adapter configuration")
@@ -216,15 +256,27 @@ func (m *forwarder) Tick() bool {
 		m.scheduleNextDelayed()
 		return progress
 	}
+	writeBlocked := false
 	if m.c.State.WriteBeatsLeft > 0 {
 		m.c.State.WriteBeatsLeft--
-		m.scheduleNextDelayed()
-		return true
+		writeBlocked = true
+		progress = true
+		if m.c.Spec.Width == 1 {
+			m.scheduleNextDelayed()
+			return true
+		}
 	}
+	progress = m.tickShared(writeBlocked) || progress
+	m.scheduleNextDelayed()
+	return progress
+}
+
+func (m *forwarder) tickShared(writeBlocked bool) bool {
 	// Combined writes and the fragments of the requests at Top share Width. A
 	// combined write leaves before the requests still at Top, so a fill at
 	// Top follows the write it waited for. When WriteWidth > 0 && < Width,
 	// writes are capped at WriteWidth per cycle while reads use up to Width.
+	progress := false
 	issued := 0
 	writesIssued := 0
 	writeLimit := m.c.Spec.Width
@@ -232,13 +284,14 @@ func (m *forwarder) Tick() bool {
 		writeLimit = m.c.Spec.WriteWidth
 	}
 	for ; issued < m.c.Spec.Width && writesIssued < writeLimit &&
-		m.c.State.WriteBeatsLeft == 0 && m.sendCombined(); issued++ {
+		!writeBlocked && m.c.State.WriteBeatsLeft == 0 && m.sendCombined(); issued++ {
 		writesIssued++
 		progress = true
 	}
 	for ; issued < m.c.Spec.Width; issued++ {
 		isWrite, writeCost := m.nextTopWriteInfo()
-		if isWrite && writesIssued > 0 && writesIssued+writeCost > writeLimit {
+		if isWrite && (writeBlocked || m.c.State.WriteBeatsLeft > 0 ||
+			(writesIssued > 0 && writesIssued+writeCost > writeLimit)) {
 			break
 		}
 		if !m.issue() {
@@ -249,7 +302,6 @@ func (m *forwarder) Tick() bool {
 		}
 		progress = true
 	}
-	m.scheduleNextDelayed()
 	return progress
 }
 
@@ -346,9 +398,14 @@ func (m *forwarder) chargeIssueBeats(piece any, bytes int) {
 	c := m.c
 	s := &c.State
 	if write, isWrite := piece.(memprotocol.WriteReq); isWrite {
+		extra := 0
 		if n := c.Spec.WriteBeatBytes; n > 0 {
-			s.WriteBeatsLeft += dirtyBeats(write, n) - 1
+			extra = dirtyBeats(write, n) - 1
 		}
+		if minExtra := c.Spec.MinWriteCycles - 1; minExtra > extra {
+			extra = minExtra
+		}
+		s.WriteBeatsLeft += extra
 	} else if n := c.Spec.ReadBeatBytes; n > 0 {
 		s.ReadBeatsLeft += (bytes - 1) / n
 	}
@@ -502,7 +559,15 @@ func (m *forwarder) scheduleNextDelayed() {
 func (m *forwarder) issue() bool {
 	c := m.c
 	req, ok := c.Ports.Top.PeekIncoming()
-	if !ok || !c.Ports.Bottom.CanSend() {
+	if !ok {
+		return false
+	}
+	if c.Spec.PairPrefetchHitLatency > 0 && c.State.NextOffset == 0 {
+		if handled := m.tryServePairPrefetch(req); handled {
+			return true
+		}
+	}
+	if !c.Ports.Bottom.CanSend() {
 		return false
 	}
 	s := &c.State
@@ -541,6 +606,144 @@ func (m *forwarder) issue() bool {
 		if isWrite && !join && c.Spec.WriteHeaderCycles > 0 {
 			s.WriteBeatsLeft += c.Spec.WriteHeaderCycles
 		}
+		if !isWrite && c.Spec.PairPrefetchHitLatency > 0 {
+			if r, isRead := req.Payload.(memprotocol.ReadReq); isRead {
+				m.maybeIssuePairPrefetch(r)
+			}
+		}
+	}
+	return true
+}
+
+func (m *forwarder) insertDelayedResponse(d delayedResponse) {
+	s := &m.c.State
+	idx := len(s.DelayedResponses)
+	for i := range s.DelayedResponses {
+		if d.ReadyCycle < s.DelayedResponses[i].ReadyCycle {
+			idx = i
+			break
+		}
+	}
+	s.DelayedResponses = slices.Insert(s.DelayedResponses, idx, d)
+}
+
+func (m *forwarder) tryServePairPrefetch(req messaging.Msg) bool {
+	r, ok := req.Payload.(memprotocol.ReadReq)
+	if !ok || int(r.AccessByteSize) != m.c.Spec.LowerLineBytes {
+		return false
+	}
+	c := m.c
+	s := &c.State
+	nowCycle := c.Spec.Freq.Cycle(c.CurrentTime())
+	hitReady := nowCycle + uint64(c.Spec.PairPrefetchHitLatency)
+	for i := range s.PairPrefetchLines {
+		line := &s.PairPrefetchLines[i]
+		if line.PID == r.PID && line.Address == r.Address {
+			recvTask := c.TaskTracker().StartReqIn(c, req)
+			c.Ports.Top.RetrieveIncoming()
+			ready := max(hitReady, line.ReadyCycle)
+			m.insertDelayedResponse(delayedResponse{
+				RspTo:      req.ID,
+				Dst:        req.Src,
+				ReadyCycle: ready,
+				IsRead:     true,
+				Data:       slices.Clone(line.Data),
+				RecvTaskID: recvTask,
+			})
+			return true
+		}
+	}
+	for i := range s.PairPrefetchPending {
+		pend := &s.PairPrefetchPending[i]
+		if pend.PID == r.PID && pend.Address == r.Address {
+			recvTask := c.TaskTracker().StartReqIn(c, req)
+			c.Ports.Top.RetrieveIncoming()
+			pend.Waiters = append(pend.Waiters, pairPrefetchWaiter{
+				RspTo:         req.ID,
+				Dst:           req.Src,
+				MinReadyCycle: hitReady,
+				RecvTaskID:    recvTask,
+			})
+			return true
+		}
+	}
+	return false
+}
+
+func (m *forwarder) maybeIssuePairPrefetch(r memprotocol.ReadReq) {
+	c := m.c
+	lineBytes := uint64(c.Spec.LowerLineBytes)
+	if r.AccessByteSize != lineBytes || (r.Address&(lineBytes-1)) != 0 || (r.Address&lineBytes) != 0 {
+		return
+	}
+	oddAddr := r.Address + lineBytes
+	// Stay inside the same 4 KiB page so companion prefetch never crosses an
+	// unmapped page boundary.
+	if (oddAddr &^ 0xFFF) != (r.Address &^ 0xFFF) {
+		return
+	}
+	s := &c.State
+	for i := range s.PairPrefetchLines {
+		if s.PairPrefetchLines[i].PID == r.PID && s.PairPrefetchLines[i].Address == oddAddr {
+			return
+		}
+	}
+	for i := range s.PairPrefetchPending {
+		if s.PairPrefetchPending[i].PID == r.PID && s.PairPrefetchPending[i].Address == oddAddr {
+			return
+		}
+	}
+	if !c.Ports.Bottom.CanSend() {
+		return
+	}
+	id := c.NewID()
+	msg := messaging.Msg{
+		ID:           id,
+		Src:          c.Ports.Bottom.AsRemote(),
+		Dst:          m.lowerPort(oddAddr),
+		Payload:      memprotocol.ReadReq{PID: r.PID, Address: oddAddr, AccessByteSize: lineBytes},
+		TrafficBytes: 12,
+	}
+	c.Ports.Bottom.Send(msg)
+	s.PairPrefetchPending = append(s.PairPrefetchPending, pairPrefetchPending{
+		ReqID:   id,
+		PID:     r.PID,
+		Address: oddAddr,
+		Size:    int(lineBytes),
+	})
+}
+
+func (m *forwarder) respondPairPrefetch(rsp messaging.Msg, idx int) bool {
+	c := m.c
+	s := &c.State
+	pend := s.PairPrefetchPending[idx]
+	dataRsp, ok := rsp.Payload.(memprotocol.DataReadyRsp)
+	if !ok || len(dataRsp.Data) != pend.Size {
+		panic("invalid pair-prefetch read response")
+	}
+	c.Ports.Bottom.RetrieveIncoming()
+	s.PairPrefetchPending = slices.Delete(s.PairPrefetchPending, idx, idx+1)
+	nowCycle := c.Spec.Freq.Cycle(c.CurrentTime())
+	ready := nowCycle + uint64(c.Spec.Latency)
+	entry := pairPrefetchLine{
+		PID:        pend.PID,
+		Address:    pend.Address,
+		ReadyCycle: ready,
+		Data:       slices.Clone(dataRsp.Data),
+	}
+	if len(s.PairPrefetchLines) >= pairPrefetchCapacity {
+		s.PairPrefetchLines = s.PairPrefetchLines[1:]
+	}
+	s.PairPrefetchLines = append(s.PairPrefetchLines, entry)
+	for _, w := range pend.Waiters {
+		m.insertDelayedResponse(delayedResponse{
+			RspTo:      w.RspTo,
+			Dst:        w.Dst,
+			ReadyCycle: max(ready, w.MinReadyCycle),
+			IsRead:     true,
+			Data:       slices.Clone(dataRsp.Data),
+			RecvTaskID: w.RecvTaskID,
+		})
 	}
 	return true
 }
@@ -771,6 +974,11 @@ func (m *forwarder) respond() bool {
 		return false
 	}
 	s := &c.State
+	for i := range s.PairPrefetchPending {
+		if s.PairPrefetchPending[i].ReqID == rsp.RspTo {
+			return m.respondPairPrefetch(rsp, i)
+		}
+	}
 	if group, combined := s.Combined[rsp.RspTo]; combined {
 		return m.respondCombined(rsp, group)
 	}
@@ -860,7 +1068,7 @@ func (m *forwarder) finish(id uint64, p parentRequest) {
 	}
 	if c.Spec.Latency > 0 || extraBeats > 0 {
 		nowCycle := c.Spec.Freq.Cycle(c.CurrentTime())
-		c.State.DelayedResponses = append(c.State.DelayedResponses, delayedResponse{
+		m.insertDelayedResponse(delayedResponse{
 			RspTo:      id,
 			Dst:        p.Src,
 			ReadyCycle: nowCycle + uint64(c.Spec.Latency+extraBeats),

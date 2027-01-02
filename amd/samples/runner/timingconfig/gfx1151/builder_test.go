@@ -73,10 +73,10 @@ func buildTestGFX1151Simulation(
 }
 
 type topologyCounts struct {
-	cu, l0v, l0vLink, gl1Bank, gl1Link int
-	glcBypass, glcNT, l0sLink          int
-	l2Input, l2, mallIface, mallFab    int
-	mall, dram                         int
+	cu, l0v, l0vLink, gl1Bank, gl1BankOut, gl1Link int
+	l0iLink, glcBypass, glcNT, l0sLink             int
+	l2Input, l2, mallIface, mallFab                int
+	mall, dram                                     int
 }
 
 func recordWriteThroughCache(
@@ -114,7 +114,7 @@ func recordWriteBackCache(
 		}
 		return
 	}
-	if comp.Spec.ByteSize() == 4*mem.MB && comp.Spec.BankLatency == mallBankLatency {
+	if comp.Spec.ByteSize() == 2*mem.MB && comp.Spec.BankLatency == mallBankLatency {
 		counts.mall++
 		if comp.Spec.Freq != fclk || comp.Spec.Log2BlockSize != log2MALLLineSize ||
 			!comp.Spec.InsertNonTemporalAtLRU || !comp.Spec.SublineWriteAllocate {
@@ -130,20 +130,10 @@ func recordLineAdapter(
 ) {
 	t.Helper()
 	sp := comp.Spec
+	if recordGL1LineAdapter(t, comp.Name(), sp, sclk, counts) {
+		return
+	}
 	switch {
-	case sp.Width == 1 && sp.LowerLineBytes == 128 && sp.WriteBeatBytes == 0 && sp.Latency == 0:
-		counts.l0vLink++
-	case sp.Width == 2 && sp.WriteWidth == 2 && sp.WriteSectorBytes == 64 && sp.Latency == gl1LinkLatency:
-		counts.gl1Link++
-		if sp.Freq != sclk {
-			t.Fatalf("%s freq = %v, want %v", comp.Name(), sp.Freq, sclk)
-		}
-	case sp.Latency == glcBypassLatency && !sp.ForceNonTemporal:
-		counts.glcBypass++
-	case sp.Latency == glcBypassLatency && sp.ForceNonTemporal:
-		counts.glcNT++
-	case sp.Latency == l0sMissLinkLatency:
-		counts.l0sLink++
 	case sp.WriteBeatBytes == 64 && sp.ReadBeatBytes == 0 && sp.LowerLineBytes == 128:
 		counts.l2Input++
 	case sp.Latency == mallInterfaceLatency && sp.LowerLineBytes == 128 && sp.ReadBeatBytes == 64:
@@ -157,6 +147,34 @@ func recordLineAdapter(
 			t.Fatalf("%s freq = %v, want %v", comp.Name(), sp.Freq, fclk)
 		}
 	}
+}
+
+func recordGL1LineAdapter(
+	t *testing.T, name string, sp lineadapter.Spec, sclk timing.Freq, counts *topologyCounts,
+) bool {
+	t.Helper()
+	switch {
+	case sp.Width == 1 && sp.LowerLineBytes == 128 && sp.WriteBeatBytes == 0 && sp.MinWriteCycles == 0 && sp.Latency == 0:
+		counts.l0vLink++
+	case sp.Width == 4 && sp.WriteWidth == 1 && sp.LowerLineBytes == 128 && sp.MinWriteCycles == 2 && sp.Latency == 0:
+		counts.gl1BankOut++
+	case sp.Width == 2 && sp.WriteWidth == 2 && sp.WriteSectorBytes == 64 && sp.Latency == gl1LinkLatency:
+		counts.gl1Link++
+		if sp.Freq != sclk {
+			t.Fatalf("%s freq = %v, want %v", name, sp.Freq, sclk)
+		}
+	case sp.Width == 8 && sp.LowerLineBytes == 128 && sp.Latency == l0iLinkLatency:
+		counts.l0iLink++
+	case sp.Latency == glcBypassLatency && !sp.ForceNonTemporal:
+		counts.glcBypass++
+	case sp.Latency == glcBypassLatency && sp.ForceNonTemporal:
+		counts.glcNT++
+	case sp.Latency == l0sMissLinkLatency:
+		counts.l0sLink++
+	default:
+		return false
+	}
+	return true
 }
 
 func TestGFX1151FiveTierTopologyAndClockDomains(t *testing.T) {
@@ -197,7 +215,9 @@ func TestGFX1151FiveTierTopologyAndClockDomains(t *testing.T) {
 		{"L0V caches", counts.l0v, 40},
 		{"L0V links", counts.l0vLink, 40},
 		{"GL1 banks", counts.gl1Bank, 16},
+		{"GL1 bank outputs", counts.gl1BankOut, 16},
 		{"GL1->GL2 links", counts.gl1Link, 4},
+		{"L0I->GL2 links", counts.l0iLink, 4},
 		{"GLC bypasses", counts.glcBypass, 4},
 		{"GLC+DLC bypasses", counts.glcNT, 4},
 		{"L0S links", counts.l0sLink, 4},
@@ -205,8 +225,8 @@ func TestGFX1151FiveTierTopologyAndClockDomains(t *testing.T) {
 		{"GL2 slices", counts.l2, 8},
 		{"MALL interfaces", counts.mallIface, 8},
 		{"MALL fabrics", counts.mallFab, 8},
-		{"MALL slices", counts.mall, 8},
-		{"DRAM channels", counts.dram, 8},
+		{"MALL slices", counts.mall, 16},
+		{"DRAM channels", counts.dram, 16},
 	}
 	for _, tc := range checks {
 		if tc.got != tc.want {

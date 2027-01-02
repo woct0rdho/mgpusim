@@ -75,6 +75,16 @@ type FrontBufferState struct {
 	Lines []FrontBufferLine
 }
 
+// InstPreloadState tracks an RDNA 3.5 WGP's COMPUTE_PGM_RSRC3.INST_PREF_SIZE
+// asynchronous kernel-entry L0I preload stream.
+type InstPreloadState struct {
+	PID           vm.PID
+	NextLine      uint64
+	EndLine       uint64
+	LastEntryPID  vm.PID
+	LastEntryLine uint64
+}
+
 type FetchState struct {
 	Req           messaging.Msg
 	WF            waveHandle

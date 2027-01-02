@@ -12,6 +12,7 @@ import (
 
 	"github.com/sarchlab/mgpusim/v5/amd/benchmarks"
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/runner"
 	"github.com/sarchlab/mgpusim/v5/amd/samples/sample"
@@ -176,6 +177,18 @@ func (b *SingleGPU) LaunchKernel(
 	args []byte,
 ) {
 	b.Runtime.EnqueueLaunchKernel(b.Queue, co, grid, group, &args)
+}
+
+// LaunchKernelWithSelection enqueues one kernel launch restricted to a
+// contiguous work-group slice while preserving each work-group's grid ID.
+func (b *SingleGPU) LaunchKernelWithSelection(
+	co *insts.KernelCodeObject,
+	grid [3]uint32,
+	group [3]uint16,
+	args []byte,
+	selection kernels.WGSelection,
+) {
+	b.Runtime.EnqueueLaunchKernelWithSelection(b.Queue, co, grid, group, &args, selection)
 }
 
 // completeReadbacks copies the finished D2H transfers into their destinations.

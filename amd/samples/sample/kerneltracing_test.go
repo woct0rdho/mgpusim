@@ -99,18 +99,11 @@ func TestDetailedReportingRestoresFullTracing(t *testing.T) {
 	g.Expect(defaults.PortBuffer).To(gomega.BeNil())
 	*kernelOnlyTracing = true
 	for name, detail := range map[string]*bool{
-		"trace-vis":                     visTracing,
-		"trace-mem":                     memTracing,
-		"debug-isa":                     isaDebug,
-		"report-all":                    reportAll,
-		"report-inst-count":             instCountReportFlag,
-		"report-cpi-stack":              reportCPIStackFlag,
-		"report-cache-latency":          cacheLatencyReportFlag,
-		"report-cache-hit-rate":         cacheHitRateReportFlag,
-		"report-tlb-hit-rate":           tlbHitRateReportFlag,
-		"report-rdma-transaction-count": rdmaTransactionCountReportFlag,
-		"report-dram-transaction-count": dramTransactionCountReportFlag,
-		"report-busy-time":              simdBusyTimeTracerFlag,
+		"trace-vis":        visTracing,
+		"trace-mem":        memTracing,
+		"debug-isa":        isaDebug,
+		"report-all":       reportAll,
+		"report-cpi-stack": reportCPIStackFlag,
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := gomega.NewWithT(t)
@@ -120,6 +113,51 @@ func TestDetailedReportingRestoresFullTracing(t *testing.T) {
 			selection := timingTaskSelection()
 			g.Expect(selection.Start).To(gomega.BeNil())
 			g.Expect(selection.PortBuffer).To(gomega.BeNil())
+		})
+	}
+}
+
+type namedTestOwner string
+
+func (n namedTestOwner) Name() string                  { return string(n) }
+func (n namedTestOwner) CurrentTime() timing.VTimeInPicoSec { return 0 }
+
+func TestKernelOnlyTracingSelectsAggregateReportTasks(t *testing.T) {
+	old := *kernelOnlyTracing
+	*kernelOnlyTracing = true
+	t.Cleanup(func() { *kernelOnlyTracing = old })
+
+	reqIn := tasks.StartInfo{Kind: tasks.KindReqIn, What: "ReadReq"}
+	tlbIn := tasks.StartInfo{Kind: tasks.KindReqIn, What: "TranslationReq"}
+	cases := []struct {
+		name  string
+		flag  *bool
+		owner tasks.Owner
+		info  tasks.StartInfo
+	}{
+		{"inst-count", instCountReportFlag, new(cu.Comp), tasks.StartInfo{Kind: "inst", What: "VALU"}},
+		{"cache-hit-rate", cacheHitRateReportFlag, namedTestOwner("GPU1.L2Cache0"), reqIn},
+		{"cache-latency", cacheLatencyReportFlag, namedTestOwner("GPU1.L2Cache0"), reqIn},
+		{"tlb-hit-rate", tlbHitRateReportFlag, namedTestOwner("GPU1.L1VTLB0"), tlbIn},
+		{"dram-tx-count", dramTransactionCountReportFlag, namedTestOwner("GPU1.DRAM0"), reqIn},
+		{"rdma-tx-count", rdmaTransactionCountReportFlag, namedTestOwner("GPU1.RDMA"), reqIn},
+		{
+			"busy-time", simdBusyTimeTracerFlag, namedTestOwner("GPU1.CU0.SIMD0"),
+			tasks.StartInfo{Kind: tasks.KindPipeline, What: "GPU1.CU0.SIMD0.VALU"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := gomega.NewWithT(t)
+			orig := *tc.flag
+			*tc.flag = false
+			g.Expect(kernelTimingTask(tc.owner, tc.info)).To(gomega.BeFalse())
+			*tc.flag = true
+			t.Cleanup(func() { *tc.flag = orig })
+			selection := timingTaskSelection()
+			g.Expect(selection.Start).NotTo(gomega.BeNil())
+			g.Expect(selection.PortBuffer).NotTo(gomega.BeNil())
+			g.Expect(selection.Start(tc.owner, tc.info)).To(gomega.BeTrue())
 		})
 	}
 }

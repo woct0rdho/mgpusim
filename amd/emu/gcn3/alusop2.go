@@ -206,31 +206,30 @@ func (u *ALU) runSSUBI32(state emu.InstEmuState) {
 
 func (u *ALU) runSADDCU32(state emu.InstEmuState) {
 	inst := state.Inst()
-	src0 := uint32(state.ReadOperand(inst.Src0, 0))
-	src1 := uint32(state.ReadOperand(inst.Src1, 0))
-	scc := state.SCC()
+	src0 := uint64(uint32(state.ReadOperand(inst.Src0, 0)))
+	src1 := uint64(uint32(state.ReadOperand(inst.Src1, 0)))
+	scc := uint64(state.SCC())
 
-	dst := src0 + src1 + uint32(scc)
-	if src0 < math.MaxUint32-uint32(scc)-src1 {
-		scc = 0
+	sum := src0 + src1 + scc
+	if sum > 0xffffffff {
+		state.SetSCC(1)
 	} else {
-		scc = 1
+		state.SetSCC(0)
 	}
 
-	state.WriteOperand(inst.Dst, 0, uint64(dst))
-	state.SetSCC(scc)
+	state.WriteOperand(inst.Dst, 0, sum&0xffffffff)
 }
 
 func (u *ALU) runSSUBBU32(state emu.InstEmuState) {
 	inst := state.Inst()
-	src0 := state.ReadOperand(inst.Src0, 0)
-	src1 := state.ReadOperand(inst.Src1, 0)
-	scc := state.SCC()
+	src0 := uint64(uint32(state.ReadOperand(inst.Src0, 0)))
+	src1 := uint64(uint32(state.ReadOperand(inst.Src1, 0)))
+	scc := uint64(state.SCC())
 
-	dst := src0 - src1 - uint64(scc)
+	dst := (src0 - src1 - scc) & 0xffffffff
 	state.WriteOperand(inst.Dst, 0, dst)
 
-	if src0 < src1+uint64(scc) {
+	if src0 < src1+scc {
 		state.SetSCC(1)
 	} else {
 		state.SetSCC(0)

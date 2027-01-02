@@ -372,6 +372,9 @@ type State struct {
 	// FrontBuffers holds the per-SIMD instruction front buffer shared by
 	// the wavefronts of one SIMD. Lines are kept in FIFO order.
 	FrontBuffers []FrontBufferState
+	// InstPreload tracks RDNA 3.5 COMPUTE_PGM_RSRC3.INST_PREF_SIZE kernel
+	// entry preload streaming into L0I.
+	InstPreload InstPreloadState
 	// BranchTaken records whether the branch in the write stage changed the PC.
 	BranchTaken bool
 	BankedLDS   BankedLDSState

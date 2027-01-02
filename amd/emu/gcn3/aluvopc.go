@@ -68,21 +68,30 @@ func (u *ALU) runVOPC(state emu.InstEmuState) {
 		u.runVCmpNeU32(state)
 	case "v_cmp_ge_u32_e32":
 		u.runVCmpGeU32(state)
-	case "v_cmp_f_u64":
+	case "v_cmp_f_i64", "v_cmp_f_i64_e32", "v_cmp_f_u64", "v_cmp_f_u64_e32":
 		u.runVCmpFU64(state)
-	case "v_cmp_lt_u64":
-		u.runVCmpLtU64(state)
-	case "v_cmp_eq_u64":
+	case "v_cmp_lt_i64", "v_cmp_lt_i64_e32":
+		u.runVCmpLtI64(state)
+	case "v_cmp_eq_i64", "v_cmp_eq_i64_e32", "v_cmp_eq_u64", "v_cmp_eq_u64_e32":
 		u.runVCmpEqU64(state)
-	case "v_cmp_le_u64":
-		u.runVCmpLeU64(state)
-	case "v_cmp_gt_u64":
-		u.runVCmpGtU64(state)
-	case "v_cmp_lg_u64":
+	case "v_cmp_le_i64", "v_cmp_le_i64_e32":
+		u.runVCmpLeI64(state)
+	case "v_cmp_gt_i64", "v_cmp_gt_i64_e32":
+		u.runVCmpGtI64(state)
+	case "v_cmp_lg_i64", "v_cmp_lg_i64_e32", "v_cmp_ne_i64", "v_cmp_ne_i64_e32",
+		"v_cmp_lg_u64", "v_cmp_lg_u64_e32", "v_cmp_ne_u64", "v_cmp_ne_u64_e32":
 		u.runVCmpLgU64(state)
-	case "v_cmp_ge_u64":
+	case "v_cmp_ge_i64", "v_cmp_ge_i64_e32":
+		u.runVCmpGeI64(state)
+	case "v_cmp_lt_u64", "v_cmp_lt_u64_e32":
+		u.runVCmpLtU64(state)
+	case "v_cmp_le_u64", "v_cmp_le_u64_e32":
+		u.runVCmpLeU64(state)
+	case "v_cmp_gt_u64", "v_cmp_gt_u64_e32":
+		u.runVCmpGtU64(state)
+	case "v_cmp_ge_u64", "v_cmp_ge_u64_e32":
 		u.runVCmpGeU64(state)
-	case "v_cmp_tru_u64":
+	case "v_cmp_tru_i64", "v_cmp_tru_i64_e32", "v_cmp_tru_u64", "v_cmp_tru_u64_e32":
 		u.runVCmpTruU64(state)
 	default:
 		log.Panicf("Opcode 0x%02X for VOPC format is not implemented", inst.Opcode)
@@ -657,6 +666,66 @@ func (u *ALU) runVCmpTruU64(state emu.InstEmuState) {
 			continue
 		}
 		vcc |= uint64(1) << uint(i)
+	}
+	state.SetVCC(vcc)
+}
+
+func (u *ALU) runVCmpLtI64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var vcc uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		if int64(state.ReadOperand(inst.Src0, i)) < int64(state.ReadOperand(inst.Src1, i)) {
+			vcc |= uint64(1) << uint(i)
+		}
+	}
+	state.SetVCC(vcc)
+}
+
+func (u *ALU) runVCmpLeI64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var vcc uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		if int64(state.ReadOperand(inst.Src0, i)) <= int64(state.ReadOperand(inst.Src1, i)) {
+			vcc |= uint64(1) << uint(i)
+		}
+	}
+	state.SetVCC(vcc)
+}
+
+func (u *ALU) runVCmpGtI64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var vcc uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		if int64(state.ReadOperand(inst.Src0, i)) > int64(state.ReadOperand(inst.Src1, i)) {
+			vcc |= uint64(1) << uint(i)
+		}
+	}
+	state.SetVCC(vcc)
+}
+
+func (u *ALU) runVCmpGeI64(state emu.InstEmuState) {
+	inst := state.Inst()
+	exec := state.EXEC()
+	var vcc uint64
+	for i := 0; i < 64; i++ {
+		if exec&(1<<uint(i)) == 0 {
+			continue
+		}
+		if int64(state.ReadOperand(inst.Src0, i)) >= int64(state.ReadOperand(inst.Src1, i)) {
+			vcc |= uint64(1) << uint(i)
+		}
 	}
 	state.SetVCC(vcc)
 }

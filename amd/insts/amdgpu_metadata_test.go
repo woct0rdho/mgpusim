@@ -49,3 +49,27 @@ func TestAMDGPUKernelRegisterNote(t *testing.T) {
 		t.Fatalf("two concatenated notes decoded as %d records", len(two))
 	}
 }
+
+func TestParseV5ResourcesGFX1151InstPrefSize(t *testing.T) {
+	kd := make([]byte, 64)
+	// AMDHSA GFX11 kernel_descriptor_t: compute_pgm_rsrc3 at offset 44,
+	// compute_pgm_rsrc1 at 48, compute_pgm_rsrc2 at 52.
+	const wantRsrc3 = uint32(61 << 4) // INST_PREF_SIZE = 61 (7808 B)
+	const wantRsrc1 = uint32(0x00000083)
+	const wantRsrc2 = uint32(0x00000184)
+	binary.LittleEndian.PutUint32(kd[44:48], wantRsrc3)
+	binary.LittleEndian.PutUint32(kd[48:52], wantRsrc1)
+	binary.LittleEndian.PutUint32(kd[52:56], wantRsrc2)
+
+	meta := new(KernelCodeObjectMeta)
+	parseV5Resources(meta, kd, efAMDGPUMachGFX1151)
+	if meta.ComputePgmRsrc3 != wantRsrc3 {
+		t.Fatalf("ComputePgmRsrc3 = %#x, want %#x", meta.ComputePgmRsrc3, wantRsrc3)
+	}
+	if meta.ComputePgmRsrc1 != wantRsrc1 {
+		t.Fatalf("ComputePgmRsrc1 = %#x, want %#x", meta.ComputePgmRsrc1, wantRsrc1)
+	}
+	if meta.ComputePgmRsrc2 != wantRsrc2 {
+		t.Fatalf("ComputePgmRsrc2 = %#x, want %#x", meta.ComputePgmRsrc2, wantRsrc2)
+	}
+}

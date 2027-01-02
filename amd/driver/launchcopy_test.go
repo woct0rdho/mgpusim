@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
+	"github.com/sarchlab/mgpusim/v5/amd/protocol"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
 )
 
@@ -142,5 +144,49 @@ func TestDirtyLaunchArgumentsStayMagicWithoutGPUCaches(t *testing.T) {
 		if e.Command.Kind == gpuruntime.CopyH2D {
 			t.Fatalf("a magic upload is still executing with requests %v", describe(e.Requests))
 		}
+	}
+}
+
+func TestEnqueueLaunchKernelWithSelectionForwardsSelection(t *testing.T) {
+	f := newConfiguredFixture(t, false, func(s *Spec) {
+		s.UseMagicMemoryCopy = true
+		s.UncachedGPUs = true
+	})
+
+	code := &insts.KernelCodeObject{
+		Data:                 []byte{0, 0, 0x81, 0xbf},
+		KernelCodeObjectMeta: &insts.KernelCodeObjectMeta{},
+	}
+	want := kernels.WGSelection{Partitioned: true, First: 4, End: 12}
+	f.r.EnqueueLaunchKernelWithSelection(
+		f.q,
+		code,
+		[3]uint32{64 * 20, 1, 1},
+		[3]uint16{64, 1, 1},
+		nil,
+		want,
+	)
+
+	var launched protocol.LaunchKernelReq
+	var found bool
+	for round := 0; round < 20 && !found; round++ {
+		tickDriver(f.c)
+		for _, e := range f.c.State.Executing {
+			for _, req := range e.Requests {
+				if l, ok := req.Payload.(protocol.LaunchKernelReq); ok && !l.InternalCopy {
+					launched = l
+					found = true
+				}
+			}
+		}
+		if !found {
+			f.answerFirstRequest()
+		}
+	}
+	if !found {
+		t.Fatal("kernel launch request was never issued")
+	}
+	if launched.Selection != want {
+		t.Fatalf("launch selection = %+v, want %+v", launched.Selection, want)
 	}
 }

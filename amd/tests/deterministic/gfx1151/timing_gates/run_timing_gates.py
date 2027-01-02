@@ -13,6 +13,7 @@ import concurrent.futures
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ ALL_PROBES = (
     "load-wmma",
     "cache-hierarchy-bw",
     "launch-epilogue-valu",
+    "mm-fp16",
 )
 PROBE_TARGETS = {
     "lds": "./amd/tests/deterministic/gfx1151/lds_fragment_probe",
@@ -43,6 +45,7 @@ PROBE_TARGETS = {
     "load-wmma": "./amd/tests/deterministic/gfx1151/load_wmma_dualwave_scheduler",
     "cache-hierarchy-bw": "./amd/tests/deterministic/gfx1151/cache_hierarchy_bw_probe",
     "launch-epilogue-valu": "./amd/tests/deterministic/gfx1151/launch_epilogue_valu_probe",
+    "mm-fp16": "./amd/tests/deterministic/mm_fp16_gfx1151",
 }
 FATBIN_SPECS = {
     "lds": [
@@ -118,6 +121,7 @@ FATBIN_SPECS = {
             ],
         ),
     ],
+    "mm-fp16": [],
 }
 REPEATS = (32, 96)
 LDS_MULTI_WGP_REPEATS = (16, 48)
@@ -318,6 +322,75 @@ def launch_epilogue_valu_tasks(binary, work_dir):
     return root, tasks
 
 
+def resolve_mm_fp16_hsaco(work_dir):
+    env_path = os.environ.get("MGPUSIM_MM_FP16_HSACO")
+    if env_path:
+        if os.path.exists(env_path):
+            return env_path
+        raise RuntimeError(f"MGPUSIM_MM_FP16_HSACO not found: {env_path}")
+    feather_root = os.path.expanduser("~/feather-ops")
+    host_obj = None
+    if os.path.isdir(feather_root):
+        for dirpath, _, filenames in os.walk(feather_root):
+            if "hip_kernel_fp16.cu.o" in filenames:
+                host_obj = os.path.join(dirpath, "hip_kernel_fp16.cu.o")
+                break
+    if not host_obj:
+        return None
+    out_path = os.path.join(work_dir, "mm_fp16.hsaco")
+    if os.path.exists(out_path):
+        return out_path
+    data = open(host_obj, "rb").read()
+    if data[:4] != b"\x7fELF":
+        raise RuntimeError(f"{host_obj}: not an ELF file")
+    e_shoff = struct.unpack("<Q", data[0x28:0x30])[0]
+    e_shentsize = struct.unpack("<H", data[0x3A:0x3C])[0]
+    e_shnum = struct.unpack("<H", data[0x3C:0x3E])[0]
+    e_shstrndx = struct.unpack("<H", data[0x3E:0x40])[0]
+
+    def section(idx):
+        off = e_shoff + idx * e_shentsize
+        return struct.unpack("<IIQQQQIIQQ", data[off : off + e_shentsize])
+
+    str_off = section(e_shstrndx)[4]
+    for idx in range(e_shnum):
+        hdr = section(idx)
+        start = str_off + hdr[0]
+        if data[start : data.index(b"\0", start)] != b".hip_fatbin":
+            continue
+        blob = data[hdr[4] : hdr[4] + hdr[5]]
+        elf_start = blob.find(b"\x7fELF")
+        if elf_start < 0:
+            raise RuntimeError(f"{host_obj}: no embedded ELF in .hip_fatbin")
+        with open(out_path, "wb") as f:
+            f.write(blob[elf_start:])
+        return out_path
+    raise RuntimeError(f"{host_obj}: .hip_fatbin section not found")
+
+
+def mm_fp16_tasks(binary, work_dir):
+    root = os.path.join(work_dir, "mm-fp16-validation")
+    os.makedirs(root, exist_ok=True)
+    hsaco = resolve_mm_fp16_hsaco(work_dir)
+    if not hsaco:
+        raise RuntimeError(
+            "mm_fp16 HSACO not found (build ~/feather-ops or set MGPUSIM_MM_FP16_HSACO)"
+        )
+    tasks = []
+    for case in load_manifest("mm_fp16_models.json"):
+        out = os.path.join(root, case["name"])
+        cmd = [
+            binary,
+            "-timing",
+            "-gpu",
+            "gfx1151",
+            "-disable-rtm",
+            f"-hsaco={hsaco}",
+        ] + case["args"] + [f"-metric-file-name={out}"]
+        tasks.append((out + ".sqlite3", out + ".log", cmd))
+    return root, tasks
+
+
 TASKS = {
     "lds": lds_tasks,
     "wmma": wmma_tasks,
@@ -328,6 +401,7 @@ TASKS = {
     "load-wmma": load_wmma_tasks,
     "cache-hierarchy-bw": cache_hierarchy_bw_tasks,
     "launch-epilogue-valu": launch_epilogue_valu_tasks,
+    "mm-fp16": mm_fp16_tasks,
 }
 COMPARATORS = {
     "lds": ("compare_lds_fragment.py", "MGPUSIM_LDS_MODEL_ROOT"),
@@ -339,6 +413,7 @@ COMPARATORS = {
     "load-wmma": ("compare_load_wmma.py", "MGPUSIM_LOAD_WMMA_MODEL_ROOT"),
     "cache-hierarchy-bw": ("compare_cache_hierarchy_bw.py", "MGPUSIM_CHBW_MODEL_ROOT"),
     "launch-epilogue-valu": ("compare_launch_epilogue_valu.py", "MGPUSIM_LEV_MODEL_ROOT"),
+    "mm-fp16": ("compare_mm_fp16.py", "MGPUSIM_MM_FP16_MODEL_ROOT"),
 }
 REFERENCE_FILES = {
     "lds": "lds_fragment.json",
@@ -350,6 +425,7 @@ REFERENCE_FILES = {
     "load-wmma": "load_wmma.json",
     "cache-hierarchy-bw": "cache_hierarchy_bw.json",
     "launch-epilogue-valu": "launch_epilogue_valu.json",
+    "mm-fp16": "mm_fp16.json",
 }
 
 
@@ -384,6 +460,10 @@ def estimate_task_cost(probe, task):
         cost *= 15
     elif "fp65536" in log or "fp8192" in log:
         cost *= 80
+    elif probe == "mm-fp16":
+        cost = 500000
+        if "256x128_k256" in log or "128x256_k256" in log or "256x256" in log or "ragged_1040" in log:
+            cost = 2000000
     elif probe in ("wmma", "load-wmma"):
         cost *= 4
     return cost
@@ -473,6 +553,7 @@ def run_comparator(probe, model_root):
         "load-wmma": "MGPUSIM_LOAD_WMMA_REFERENCE",
         "cache-hierarchy-bw": "MGPUSIM_CHBW_REFERENCE",
         "launch-epilogue-valu": "MGPUSIM_LEV_REFERENCE",
+        "mm-fp16": "MGPUSIM_MM_FP16_REFERENCE",
     }[probe]
     env[ref_env] = reference
     print(f"\n===== {probe} timing gate =====", flush=True)
@@ -516,8 +597,10 @@ def main():
 
     if args.probes.strip().lower() == "all":
         probes = list(ALL_PROBES)
+        all_mode = True
     else:
         probes = [p.strip() for p in args.probes.split(",") if p.strip()]
+        all_mode = False
     unknown = [p for p in probes if p not in ALL_PROBES]
     if unknown:
         parser.error(f"unknown probe(s): {', '.join(unknown)}")
@@ -526,6 +609,13 @@ def main():
     work_dir = args.work_dir or tempfile.mkdtemp(prefix="mgpusim-gfx1151-timing-gates-")
     os.makedirs(work_dir, exist_ok=True)
     print(f"work dir: {work_dir}", flush=True)
+    if all_mode and "mm-fp16" in probes and resolve_mm_fp16_hsaco(work_dir) is None:
+        print(
+            "[mm-fp16] skipping: ~/feather-ops hip_kernel_fp16.cu.o not found "
+            "(set MGPUSIM_MM_FP16_HSACO to enable)",
+            flush=True,
+        )
+        probes.remove("mm-fp16")
     try:
         t_start = time.time()
         ensure_fatbins(probes)

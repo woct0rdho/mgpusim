@@ -345,3 +345,106 @@ func TestIndependentChannelWriteOnlyEmptyReadQueue(t *testing.T) {
 	g.Expect(ok).To(gomega.BeTrue())
 	g.Expect(msg.Payload.(memprotocol.WriteReq).Address).To(gomega.Equal(uint64(0x100)))
 }
+
+func TestMinWriteCyclesPacesWritesWithoutBlockingReads(t *testing.T) {
+	g := gomega.NewWithT(t)
+	spec := DefaultSpec()
+	spec.LowerLineBytes = 128
+	spec.Width = 4
+	spec.WriteWidth = 1
+	spec.MinWriteCycles = 2
+	spec.Destination = "GL2Link.Top"
+
+	_, a := newAdapterWithSpec(t, false, spec, nil)
+	partMask := make([]bool, 128)
+	for i := 0; i < 32; i++ {
+		partMask[i] = true
+	}
+	a.Ports.Top.Deliver(messaging.Msg{
+		ID: a.NewID(), Src: "GL1.Bottom",
+		Payload: memprotocol.WriteReq{Address: 0x000, Data: make([]byte, 128), DirtyMask: partMask},
+	})
+	a.Ports.Top.Deliver(messaging.Msg{
+		ID: a.NewID(), Src: "GL1.Bottom",
+		Payload: memprotocol.WriteReq{Address: 0x100, Data: make([]byte, 128), DirtyMask: partMask},
+	})
+
+	// Tick 0: first partial write issues and arms 1 cooldown cycle.
+	g.Expect(modelingtest.Tick(a)).To(gomega.BeTrue())
+	m0, ok0 := a.Ports.Bottom.RetrieveOutgoing()
+	g.Expect(ok0).To(gomega.BeTrue())
+	g.Expect(m0.Payload.(memprotocol.WriteReq).Address).To(gomega.Equal(uint64(0x000)))
+	_, extra := a.Ports.Bottom.RetrieveOutgoing()
+	g.Expect(extra).To(gomega.BeFalse())
+
+	// Tick 1: cooldown blocks second write even when Width=4.
+	g.Expect(modelingtest.Tick(a)).To(gomega.BeTrue())
+	_, ok1 := a.Ports.Bottom.RetrieveOutgoing()
+	g.Expect(ok1).To(gomega.BeFalse())
+
+	// Tick 2: second partial write issues at exact 2-cycle cadence.
+	g.Expect(modelingtest.Tick(a)).To(gomega.BeTrue())
+	m2, ok2 := a.Ports.Bottom.RetrieveOutgoing()
+	g.Expect(ok2).To(gomega.BeTrue())
+	g.Expect(m2.Payload.(memprotocol.WriteReq).Address).To(gomega.Equal(uint64(0x100)))
+}
+
+func TestPairPrefetchHitAndCheckpoint(t *testing.T) {
+	g := gomega.NewWithT(t)
+	spec := DefaultSpec()
+	spec.Freq = timing.GHz
+	spec.Width = 8
+	spec.LowerLineBytes = 128
+	spec.Latency = 36
+	spec.PairPrefetchHitLatency = 16
+	spec.Destination = "GL2.Top"
+
+	s, a, upper := newDelayedHarness(t, spec)
+	evenID := a.NewID()
+	a.Ports.Top.Deliver(messaging.Msg{
+		ID: evenID, Src: upper.Ports.Top.AsRemote(),
+		Payload: memprotocol.ReadReq{Address: 0x200, AccessByteSize: 128},
+	})
+	g.Expect(modelingtest.Tick(a)).To(gomega.BeTrue())
+
+	out := drainBottomOutgoing(a)
+	g.Expect(out).To(gomega.HaveLen(2))
+	var evenOutID, oddOutID uint64
+	for _, msg := range out {
+		r := msg.Payload.(memprotocol.ReadReq)
+		if r.Address == 0x200 {
+			evenOutID = msg.ID
+		} else if r.Address == 0x280 {
+			oddOutID = msg.ID
+		}
+	}
+	g.Expect(evenOutID).NotTo(gomega.BeZero())
+	g.Expect(oddOutID).NotTo(gomega.BeZero())
+
+	// Deliver both lower replies, then checkpoint before the odd demand read arrives.
+	a.Ports.Bottom.Deliver(messaging.Msg{
+		ID: a.NewID(), RspTo: evenOutID, Payload: memprotocol.DataReadyRsp{Data: bytes.Repeat([]byte{0xAA}, 128)},
+	})
+	a.Ports.Bottom.Deliver(messaging.Msg{
+		ID: a.NewID(), RspTo: oddOutID, Payload: memprotocol.DataReadyRsp{Data: bytes.Repeat([]byte{0xBB}, 128)},
+	})
+	g.Expect(modelingtest.Tick(a)).To(gomega.BeTrue())
+	g.Expect(a.State.PairPrefetchLines).To(gomega.HaveLen(1))
+
+	path := filepath.Join(t.TempDir(), "pairprefetch.zip")
+	g.Expect(s.SaveCheckpoint(path)).To(gomega.Succeed())
+	s2, b, replayUpper := newDelayedHarness(t, spec)
+	g.Expect(s2.LoadCheckpoint(path)).To(gomega.Succeed())
+	g.Expect(b.State.PairPrefetchLines).To(gomega.HaveLen(1))
+
+	// Odd demand read hits the restored pair-prefetch buffer without hitting Bottom.
+	oddID := b.NewID()
+	b.Ports.Top.Deliver(messaging.Msg{
+		ID: oddID, Src: replayUpper.Ports.Top.AsRemote(),
+		Payload: memprotocol.ReadReq{Address: 0x280, AccessByteSize: 128},
+	})
+	g.Expect(modelingtest.Tick(b)).To(gomega.BeTrue())
+	_, bottomSent := b.Ports.Bottom.RetrieveOutgoing()
+	g.Expect(bottomSent).To(gomega.BeFalse())
+	g.Expect(b.State.DelayedResponses).To(gomega.HaveLen(2))
+}

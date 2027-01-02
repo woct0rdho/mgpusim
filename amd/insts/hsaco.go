@@ -647,7 +647,7 @@ func parseV5KernelDescriptor(data []byte, machID uint32) *KernelCodeObjectMeta {
 func parseV5Resources(meta *KernelCodeObjectMeta, data []byte, machID uint32) {
 	// Keep legacy descriptor handling for other targets.
 	resources := data[40:]
-	if isCDNAMachine(machID) {
+	if isCDNAMachine(machID) || machID == efAMDGPUMachGFX1151 {
 		resources = data[44:]
 	}
 	meta.ComputePgmRsrc3 = binary.LittleEndian.Uint32(resources)

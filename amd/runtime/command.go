@@ -45,5 +45,6 @@ type Command struct {
 	Code            insts.CodeObjectValue
 	Packets         []kernels.PacketValue
 	PacketAddresses []Ptr
+	Selection       kernels.WGSelection
 	GPUs            []int
 }

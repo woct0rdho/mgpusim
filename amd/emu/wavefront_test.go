@@ -33,4 +33,16 @@ var _ = Describe("Wavefront", func() {
 
 		Expect(wf.EXEC()).To(Equal(uint64(0x9abc_def0_1234_5678)))
 	})
+
+	It("does not alias VGPR >= 128 across lanes in wave32 kernels", func() {
+		wf := NewWavefront(kernels.NewWavefront(32))
+
+		wf.WriteOperand(insts.NewVRegOperand(16, 16, 1), 1, 0xdead_beef)
+		wf.WriteOperand(insts.NewVRegOperand(144, 144, 1), 0, 0x1122_3344)
+		wf.WriteOperand(insts.NewVRegOperand(255, 255, 1), 31, 0x5566_7788)
+
+		Expect(wf.ReadOperand(insts.NewVRegOperand(16, 16, 1), 1)).To(Equal(uint64(0xdead_beef)))
+		Expect(wf.ReadOperand(insts.NewVRegOperand(144, 144, 1), 0)).To(Equal(uint64(0x1122_3344)))
+		Expect(wf.ReadOperand(insts.NewVRegOperand(255, 255, 1), 31)).To(Equal(uint64(0x5566_7788)))
+	})
 })

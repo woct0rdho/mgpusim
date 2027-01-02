@@ -143,13 +143,23 @@ func readFromRegFile(file []byte, offset, byteSize, regCount int) uint64 {
 	return binary.LittleEndian.Uint64(file[offset : offset+8])
 }
 
+func (wf *Wavefront) vRegLaneStride() int {
+	laneCount := 64
+	if wf.Wavefront != nil {
+		if n := wf.LaneCount(); n > 0 {
+			laneCount = n
+		}
+	}
+	return len(wf.VRegFile) / laneCount
+}
+
 // readRegOperand reads the value of a register operand with inline
 // binary.LittleEndian reads for VReg/SReg hot paths.
 func (wf *Wavefront) readRegOperand(
 	reg *insts.Reg, regCount int, laneID int,
 ) uint64 {
 	if reg.IsVReg() {
-		offset := laneID*(len(wf.VRegFile)/64) + reg.RegIndex()*4
+		offset := laneID*wf.vRegLaneStride() + reg.RegIndex()*4
 		return readFromRegFile(wf.VRegFile, offset, reg.ByteSize, regCount)
 	}
 
@@ -204,7 +214,7 @@ func (wf *Wavefront) readRegOperand(
 }
 
 func (wf *Wavefront) accumulator(op *insts.Operand, lane int) []byte {
-	start := lane*(len(wf.VRegFile)/64) + 4*(wf.CodeObject.AccumulatorOffset()+op.Register.RegIndex())
+	start := lane*wf.vRegLaneStride() + 4*(wf.CodeObject.AccumulatorOffset()+op.Register.RegIndex())
 	return wf.VRegFile[start : start+4*op.RegCount]
 }
 
@@ -290,7 +300,7 @@ func (wf *Wavefront) SRegValue(i int) uint32 {
 
 // VRegValue returns the value of v(i) of a certain lain
 func (wf *Wavefront) VRegValue(lane int, i int) uint32 {
-	offset := lane*(len(wf.VRegFile)/64) + i*4
+	offset := lane*wf.vRegLaneStride() + i*4
 	return insts.BytesToUint32(wf.VRegFile[offset : offset+4])
 }
 
@@ -310,7 +320,7 @@ func (wf *Wavefront) ReadReg(reg *insts.Reg, regCount int, laneID int) []byte {
 		offset := reg.RegIndex() * 4
 		copy(value, wf.SRegFile[offset:offset+numBytes])
 	} else if reg.IsVReg() {
-		offset := laneID*(len(wf.VRegFile)/64) + reg.RegIndex()*4
+		offset := laneID*wf.vRegLaneStride() + reg.RegIndex()*4
 		copy(value, wf.VRegFile[offset:offset+numBytes])
 	} else if reg.IsTTMP() {
 		offset := int(reg.RegType-insts.TTMP0) * 4
@@ -410,7 +420,7 @@ func (wf *Wavefront) WriteReg(
 		offset := reg.RegIndex() * 4
 		copy(wf.SRegFile[offset:offset+numBytes], data)
 	} else if reg.IsVReg() {
-		offset := laneID*(len(wf.VRegFile)/64) + reg.RegIndex()*4
+		offset := laneID*wf.vRegLaneStride() + reg.RegIndex()*4
 		copy(wf.VRegFile[offset:offset+numBytes], data)
 	} else if reg.IsTTMP() {
 		offset := int(reg.RegType-insts.TTMP0) * 4

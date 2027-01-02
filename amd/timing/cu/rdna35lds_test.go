@@ -633,3 +633,41 @@ func TestRDNA35LDSWideLoadQuadSwizzleAndSubDwordStore(t *testing.T) {
 			am5.ActiveCycles, am5.Conflicts, am5.Unaligned)
 	}
 }
+
+func TestRDNA35LDSSameWaveStoreLoadBankOrdering(t *testing.T) {
+	cu := newTestComputeUnit("CU", nil)
+	cu.comp.Spec.ArchitectureType = arch.RDNA35
+	cu.comp.Spec.SIMDCount = 4
+	cu.comp.Spec.Freq = 1 * timing.GHz
+	u := &rdna35LDSUnit{cu: cu}
+	s := u.state()
+	s.WaveCommands = make([][]RDNA35LDSCommand, 4)
+
+	// Wave 0 issues store (inst 10, ReadyAt 20) followed by load (inst 11,
+	// ReadyAt 14). Even though the load's shorter front-end pipe makes it
+	// ready earlier, the bank arbiter must hold inst 11 until inst 10 finishes
+	// its bank write, while allowing an independent wave 1 load (inst 12) on
+	// the same CU to proceed without deadlock.
+	s.WaveCommands[0] = []RDNA35LDSCommand{
+		{Wave: waveHandle(1), Inst: 10, Write: true, PhaseCount: [2]int{1, 0}},
+		{Wave: waveHandle(1), Inst: 11, Write: false, PhaseCount: [2]int{1, 0}},
+	}
+	s.Ports[0][1].CUQueue[0] = []RDNA35LDSTask{
+		{Slot: 0, SIMD: 0, Inst: 10, Rounds: 1, ReadyAt: 20, FirstPhase: true, CmdPhases: 1},
+	}
+	s.Ports[0][0].CUQueue[0] = []RDNA35LDSTask{
+		{Slot: 0, SIMD: 0, Inst: 11, Rounds: 1, ReadyAt: 14, FirstPhase: true, CmdPhases: 1},
+		{Slot: 1, SIMD: 2, Inst: 12, Rounds: 1, ReadyAt: 14, FirstPhase: true, CmdPhases: 1},
+	}
+
+	// At cycle 14: inst 11 is blocked by older same-wave store inst 10, so
+	// wave 1's inst 12 is chosen instead of inst 11.
+	if idx := u.firstReadyTaskIndex(&s.Ports[0][0], 0, 0, 14); idx != 1 {
+		t.Fatalf("firstReadyTaskIndex at cycle 14 = %d, want 1 (skip blocked inst 11)", idx)
+	}
+	// Once inst 10 retires from WaveCommands[0], inst 11 becomes ready.
+	s.WaveCommands[0] = s.WaveCommands[0][1:]
+	if idx := u.firstReadyTaskIndex(&s.Ports[0][0], 0, 0, 20); idx != 0 {
+		t.Fatalf("firstReadyTaskIndex after store completion = %d, want 0", idx)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/sarchlab/mgpusim/v5/amd/insts"
+	"github.com/sarchlab/mgpusim/v5/amd/kernels"
 	gpuruntime "github.com/sarchlab/mgpusim/v5/amd/runtime"
 	"github.com/sarchlab/mgpusim/v5/amd/tests/deterministic/internal/harness"
 )
@@ -35,13 +36,21 @@ var kernelNameFlag = flag.String(
 var kernelConfigFlag = flag.String(
 	"kernel-config",
 	"",
-	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,repeat_m,repeat_n,enable_a_wsgr,enable_b_prefetch.",
+	"Optional kernel config as block_warps_m,block_warps_n,unroll_k,repeat_m,repeat_n.",
 )
 
 var mFlag = flag.Int64("m", 16, "Matrix M dimension.")
 var nFlag = flag.Int64("n", 32, "Matrix N dimension.")
 var kFlag = flag.Int64("k", 32, "Matrix K dimension.")
 var hasBiasFlag = flag.Bool("bias", false, "Enable bias addition.")
+var aWSGRFlag = flag.Int("a-wsgr", -1, "Override kAWsgr specialization (-1=auto, 0=off, 1=on).")
+var bPrefetchFlag = flag.Int("b-prefetch", -1, "Override kBPrefetch specialization (-1=auto, 0=off, 1=on).")
+var tailFreeFlag = flag.Int("tail-free", -1, "Override kTailFree specialization (-1=auto, 0=off, 1=on).")
+var groupMFlag = flag.Int("group-m", 0, "Override group_m block swizzle (0=auto).")
+var groupNFlag = flag.Int("group-n", 0, "Override group_n block swizzle (0=auto).")
+var wgFirstFlag = flag.Uint64("wg-first", 0, "First flattened work-group index when -wg-end > 0.")
+var wgEndFlag = flag.Uint64("wg-end", 0, "Exclusive end work-group index (0=launch entire grid).")
+var skipD2HFlag = flag.Bool("skip-d2h", false, "Skip D2H output copy and host output allocation (timing-only runs).")
 var inputPatternFlag = flag.String(
 	"input-pattern",
 	"zero",
@@ -133,16 +142,45 @@ func (c kernelConfig) bPrefetch(m, n, k int64) bool {
 	return false
 }
 
+func resolveBoolOverride(flagVal int, autoVal bool) bool {
+	switch flagVal {
+	case -1:
+		return autoVal
+	case 0:
+		return false
+	case 1:
+		return true
+	default:
+		panic(fmt.Sprintf("invalid boolean override %d (want -1, 0, or 1)", flagVal))
+	}
+}
+
 func (c kernelConfig) specialization(m, n, k int64) specialization {
 	blockM := c.blockM()
 	blockN := c.blockN()
 	chunkK := c.chunkK()
 
-	tailFree := m%blockM == 0 && n%blockN == 0 && k%chunkK == 0
+	aWSGR := resolveBoolOverride(*aWSGRFlag, c.aWSGR(m))
+	bPrefetch := resolveBoolOverride(*bPrefetchFlag, c.bPrefetch(m, n, k))
+	autoTailFree := m%blockM == 0 && n%blockN == 0 && k%chunkK == 0
+	tailFree := resolveBoolOverride(*tailFreeFlag, autoTailFree)
+	if tailFree && !autoTailFree {
+		panic(fmt.Sprintf(
+			"tail-free=1 requires M%%%d==0, N%%%d==0, K%%%d==0 (got M=%d N=%d K=%d)",
+			blockM, blockN, chunkK, m, n, k,
+		))
+	}
+
 	groupM, groupN := 1, 1
 	numMBlocks := (m + blockM - 1) / blockM
 	if m <= 512 && numMBlocks > 1 && n*k*2 >= (512<<20) {
 		groupM = 8
+	}
+	if *groupMFlag > 0 {
+		groupM = *groupMFlag
+	}
+	if *groupNFlag > 0 {
+		groupN = *groupNFlag
 	}
 
 	numNBlocks := (n + blockN - 1) / blockN
@@ -151,9 +189,9 @@ func (c kernelConfig) specialization(m, n, k int64) specialization {
 	gridX := uint32(numMGroups * numNGroups * int64(groupM) * int64(groupN))
 
 	return specialization{
-		name:      c.kernelSymbolFor(m, n),
-		aWSGR:     c.aWSGR(m),
-		bPrefetch: c.bPrefetch(m, n, k),
+		name:      c.formatKernelSymbol(aWSGR, bPrefetch, tailFree),
+		aWSGR:     aWSGR,
+		bPrefetch: bPrefetch,
 		tailFree:  tailFree,
 		groupM:    groupM,
 		groupN:    groupN,
@@ -177,13 +215,7 @@ func (c kernelConfig) threadsPerBlock() uint16 {
 	return uint16(kWaveSize * c.blockWarpsM * c.blockWarpsN)
 }
 
-func (c kernelConfig) kernelSymbolFor(m, n int64) string {
-	spec := specialization{
-		aWSGR:     c.aWSGR(m),
-		bPrefetch: c.bPrefetch(m, n, *kFlag),
-		tailFree:  m%c.blockM() == 0 && n%c.blockN() == 0 && *kFlag%c.chunkK() == 0,
-	}
-
+func (c kernelConfig) formatKernelSymbol(aWSGR, bPrefetch, tailFree bool) string {
 	return fmt.Sprintf(
 		"_ZN12_GLOBAL__N_114mm_fp16_kernelILi%dELi%dELi%dELi%dELi%dELb%dELb%dELb%dEEEvPK6__halfS3_S3_PS1_llliii",
 		c.blockWarpsM,
@@ -191,10 +223,14 @@ func (c kernelConfig) kernelSymbolFor(m, n int64) string {
 		c.unrollK,
 		c.repeatM,
 		c.repeatN,
-		boolToInt(spec.aWSGR),
-		boolToInt(spec.bPrefetch),
-		boolToInt(spec.tailFree),
+		boolToInt(aWSGR),
+		boolToInt(bPrefetch),
+		boolToInt(tailFree),
 	)
+}
+
+func (c kernelConfig) kernelSymbolFor(m, n int64) string {
+	return c.specialization(m, n, *kFlag).name
 }
 
 func (c kernelConfig) String() string {
@@ -223,6 +259,7 @@ type Benchmark struct {
 	bPrepacked  []byte
 	biasData    []byte
 	outData     []byte
+	outBytes    uint64
 	expectedOut []byte
 }
 
@@ -307,15 +344,19 @@ func (b *Benchmark) loadProgram() {
 
 func (b *Benchmark) initInputs() {
 	aElems := int(*mFlag * *kFlag)
-	bElems := int(*kFlag * *nFlag)
+	kPad := ((*kFlag + 127) / 128) * 128
+	bElems := int(kPad * *nFlag)
 	biasElems := int(*nFlag)
 	outElems := int(*mFlag * *nFlag)
 
 	b.aData = make([]byte, aElems*halfByteSize)
 	b.bPrepacked = make([]byte, bElems*halfByteSize)
 	b.biasData = make([]byte, biasElems*halfByteSize)
-	b.outData = make([]byte, outElems*halfByteSize)
-	b.expectedOut = make([]byte, outElems*halfByteSize)
+	b.outBytes = uint64(outElems) * halfByteSize
+	if !*skipD2HFlag {
+		b.outData = make([]byte, b.outBytes)
+		b.expectedOut = make([]byte, b.outBytes)
+	}
 
 	switch *inputPatternFlag {
 	case "zero":
@@ -384,17 +425,30 @@ func (b *Benchmark) exec() {
 	aPtr := b.sg.AllocateAndCopy(b.aData)
 	bPtr := b.sg.AllocateAndCopy(b.bPrepacked)
 	biasPtr := b.sg.AllocateAndCopy(b.biasData)
-	outPtr := b.sg.AllocateOutput(uint64(len(b.outData)))
+	outPtr := b.sg.AllocateOutput(b.outBytes)
 	spec := b.specialization()
+	var selection kernels.WGSelection
+	wgRange := fmt.Sprintf("[0,%d)", spec.gridX)
+	if *wgEndFlag > 0 {
+		selection = kernels.WGSelection{
+			Partitioned: true,
+			First:       *wgFirstFlag,
+			End:         *wgEndFlag,
+		}
+		wgRange = fmt.Sprintf("[%d,%d)", selection.First, selection.End)
+	}
 	fmt.Printf(
-		"mm_fp16_gfx1151: kernel=%s config=%s grid=(%d,1,1) block=(%d,1,1) "+
-			"tail_free=%t group=(%d,%d) "+
+		"mm_fp16_gfx1151: kernel=%s config=%s grid=(%d,1,1) wg_range=%s block=(%d,1,1) "+
+			"a_wsgr=%t b_prefetch=%t tail_free=%t group=(%d,%d) "+
 			"hsaco_vgpr=%d hsaco_sgpr=%d lds=%dB kernarg=%dB "+
 			"a=%#x (%dB) b=%#x (%dB) bias=%#x (%dB) out=%#x (%dB)\n",
 		b.kernelName,
 		b.config,
 		spec.gridX,
+		wgRange,
 		b.config.threadsPerBlock(),
+		spec.aWSGR,
+		spec.bPrefetch,
 		spec.tailFree,
 		spec.groupM,
 		spec.groupN,
@@ -405,19 +459,22 @@ func (b *Benchmark) exec() {
 		aPtr, len(b.aData),
 		bPtr, len(b.bPrepacked),
 		biasPtr, len(b.biasData),
-		outPtr, len(b.outData),
+		outPtr, b.outBytes,
 	)
 
 	args := makeKernelArgs(aPtr, bPtr, biasPtr, outPtr, spec)
 
-	b.sg.LaunchKernel(
-		b.hsaco,
-		[3]uint32{spec.gridX * uint32(b.config.threadsPerBlock()), 1, 1},
-		[3]uint16{b.config.threadsPerBlock(), 1, 1},
-		args,
-	)
+	globalSize := [3]uint32{spec.gridX * uint32(b.config.threadsPerBlock()), 1, 1}
+	groupSize := [3]uint16{b.config.threadsPerBlock(), 1, 1}
+	if selection.Partitioned {
+		b.sg.LaunchKernelWithSelection(b.hsaco, globalSize, groupSize, args, selection)
+	} else {
+		b.sg.LaunchKernel(b.hsaco, globalSize, groupSize, args)
+	}
 
-	b.sg.EnqueueCopyD2H(b.outData, outPtr)
+	if !*skipD2HFlag {
+		b.sg.EnqueueCopyD2H(b.outData, outPtr)
+	}
 }
 
 func makeKernelArgs(
@@ -592,23 +649,43 @@ func boolToInt(value bool) int {
 	return 0
 }
 
+func validateMMFP16Launch(config kernelConfig, spec specialization) error {
+	if config.threadsPerBlock() > 1024 {
+		return fmt.Errorf("kernel config %s exceeds 1024 threads per block", config)
+	}
+	if *mFlag <= 0 || *nFlag < kWmmaN || *nFlag%kWmmaN != 0 || *kFlag < kWmmaK || *kFlag%kWmmaK != 0 {
+		return fmt.Errorf(
+			"mm_fp16 requires M>=1, N>=16 (multiple of 16), K>=16 (multiple of 16); got M=%d N=%d K=%d",
+			*mFlag, *nFlag, *kFlag,
+		)
+	}
+	if *wgEndFlag > 0 {
+		if *wgFirstFlag >= *wgEndFlag || *wgEndFlag > uint64(spec.gridX) {
+			return fmt.Errorf(
+				"invalid work-group slice [%d,%d) for gridX=%d",
+				*wgFirstFlag, *wgEndFlag, spec.gridX,
+			)
+		}
+	}
+	if *skipD2HFlag && (*hardwareOutputFlag != "" || *inputPatternFlag != "zero") {
+		return fmt.Errorf("-skip-d2h is only valid for timing runs with -input-pattern=zero and no -hardware-output")
+	}
+	return nil
+}
+
 func main() {
 	flag.Parse()
 	selection := mustResolveKernelSelection()
-	if err := harness.ValidateLaunchDimensions(
-		selection.Config,
-		selection.Config.threadsPerBlock(),
-		selection.Config.blockM(),
-		selection.Config.blockN(),
-		selection.Config.chunkK(),
-		*mFlag,
-		*nFlag,
-		*kFlag,
-	); err != nil {
+	spec := selection.Config.specialization(*mFlag, *nFlag, *kFlag)
+	if err := validateMMFP16Launch(selection.Config, spec); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
 
 	b := NewBenchmark(selection)
-	harness.RunExperiment(b.submit, b.verify)
+	var verifyFn func(*harness.SingleGPU) error
+	if !*skipD2HFlag {
+		verifyFn = b.verify
+	}
+	harness.RunExperiment(b.submit, verifyFn)
 }

@@ -1,6 +1,8 @@
 package sample
 
 import (
+	"strings"
+
 	"github.com/sarchlab/akita/v5/sim/messaging"
 	"github.com/sarchlab/akita/v5/sim/tasks"
 	"github.com/sarchlab/mgpusim/v5/amd/driver"
@@ -14,13 +16,14 @@ const (
 	launchKernelRequest = "LaunchKernelReq"
 )
 
-// Explicit detailed reports and traces need their usual complete task stream.
-// The dispatch table consumes the same CP handling interval as the timing path.
+// Visual traces, memory traces, ISA debug, CPI stack, and -report-all need
+// the full task stream. Aggregate counters (-report-inst-count, cache/TLB hit
+// rates and latencies, DRAM/RDMA counts, SIMD busy time) only observe specific
+// task kinds and never inspect port-buffer transfers, so -kernel-only-tracing
+// can keep port-buffer filtering active and admit only the needed task kinds.
 func timingTaskSelection() tasks.Selection {
 	if !*kernelOnlyTracing || *visTracing || *memTracing || *isaDebug ||
-		*reportAll || *instCountReportFlag || *reportCPIStackFlag ||
-		*cacheLatencyReportFlag || *cacheHitRateReportFlag || *tlbHitRateReportFlag ||
-		*rdmaTransactionCountReportFlag || *dramTransactionCountReportFlag || *simdBusyTimeTracerFlag {
+		*reportAll || *reportCPIStackFlag {
 		return tasks.Selection{}
 	}
 	return tasks.Selection{PortBuffer: kernelTimingBuffer, Start: kernelTimingTask}
@@ -41,10 +44,30 @@ func kernelTimingTask(owner tasks.Owner, info tasks.StartInfo) bool {
 	case "Driver Command":
 		_, driverOwner := owner.(*driver.Comp)
 		return driverOwner && info.What == launchKernelCommand
+	case "inst":
+		if !*instCountReportFlag {
+			return false
+		}
+		_, computeUnit := owner.(*cu.Comp)
+		return computeUnit
+	case tasks.KindPipeline:
+		return *simdBusyTimeTracerFlag && strings.Contains(info.What, ".SIMD")
 	case tasks.KindReqIn:
 		if *reportWorkgroupPlacement && info.What == "MapWGReq" {
 			_, computeUnit := owner.(*cu.Comp)
 			return computeUnit
+		}
+		if (*cacheHitRateReportFlag || *cacheLatencyReportFlag) && reportedCache(owner) {
+			return true
+		}
+		if *tlbHitRateReportFlag && strings.Contains(owner.Name(), "TLB") {
+			return true
+		}
+		if *dramTransactionCountReportFlag && strings.Contains(owner.Name(), "DRAM") {
+			return true
+		}
+		if *rdmaTransactionCountReportFlag && strings.Contains(owner.Name(), "RDMA") {
+			return true
 		}
 		_, processor := owner.(*cp.Comp)
 		return processor && isApplicationLaunch(tasks.Task{What: info.What, Detail: info.Detail})

@@ -706,4 +706,26 @@ var _ = Describe("ALU", func() {
 		Expect(state.vcc).To(Equal(uint64(0x7)))
 	})
 
+	It("should run v_cmp_gt_i64_e32 with signed values", func() {
+		state.inst = insts.NewInst()
+		state.inst.FormatType = insts.VOPC
+		state.inst.Opcode = 0x54
+		state.inst.InstName = "v_cmp_gt_i64_e32"
+		state.inst.Src0 = insts.NewVRegOperand(0, 0, 2)
+		state.inst.Src1 = insts.NewVRegOperand(2, 2, 2)
+		state.exec = 0x7
+
+		// Lane 0: 10 > -1 (true); Lane 1: -5 > 2 (false); Lane 2: 4 > 4 (false).
+		writeVRegU64(state, 0, 0, 10)
+		writeVRegU64(state, 0, 2, ^uint64(0))
+		writeVRegU64(state, 1, 0, ^uint64(4))
+		writeVRegU64(state, 1, 2, 2)
+		writeVRegU64(state, 2, 0, 4)
+		writeVRegU64(state, 2, 2, 4)
+
+		alu.Run(state)
+
+		Expect(state.vcc).To(Equal(uint64(0x1)))
+	})
+
 })

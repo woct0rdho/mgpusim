@@ -31,7 +31,13 @@ func (s *SchedulerImpl) doBlockFetch() bool {
 				madeProgress = true
 			}
 		}
-	} else if wf := s.blockFetchCandidate(); wf != nil &&
+		if s.cu.comp.Spec.InstPrefetchLines > 0 {
+			madeProgress = s.doRDNA35InstPreload() || madeProgress
+		}
+		return madeProgress
+	}
+
+	if wf := s.blockFetchCandidate(); wf != nil &&
 		s.cu.instMemPort().CanSend() {
 		s.sendBlockFetch(wf)
 		madeProgress = true
@@ -263,6 +269,91 @@ func (s *SchedulerImpl) sendBlockFetch(wf *Wavefront) {
 	state.NextFetchPC = addr + blockSize
 	state.BlockFetchNotBefore = s.cu.comp.Spec.Freq.NCyclesLater(
 		s.cu.comp.Spec.InstBlockFetchCycles, s.cu.CurrentTime())
+}
+
+// armRDNA35InstPreload configures the WGP's asynchronous L0I preload stream
+// from AMDHSA GFX11 COMPUTE_PGM_RSRC3.INST_PREF_SIZE (bits [9:4], 0..63 lines).
+func (cu *ComputeUnit) armRDNA35InstPreload(wf *Wavefront) {
+	if wf == nil {
+		return
+	}
+	co := &cu.comp.State.Groups[wf.state().Group].Raw.CodeObject
+	if !co.Present || !co.HasMeta {
+		return
+	}
+	prefLines := uint64((co.Meta.ComputePgmRsrc3 >> 4) & 0x3F)
+	if prefLines == 0 {
+		return
+	}
+	lineSize := cu.instLineByteSize()
+	entryLine := wf.PC() &^ (lineSize - 1)
+	pid := wf.PID()
+	st := &cu.comp.State.InstPreload
+	if st.LastEntryPID == pid && st.LastEntryLine == entryLine {
+		return
+	}
+	endLine := entryLine + prefLines*lineSize
+	if end, known := codeEnd(wf); known && end > entryLine {
+		alignedEnd := (end + lineSize - 1) &^ (lineSize - 1)
+		if alignedEnd < endLine {
+			endLine = alignedEnd
+		}
+	}
+	*st = InstPreloadState{
+		PID:           pid,
+		NextLine:      entryLine,
+		EndLine:       endLine,
+		LastEntryPID:  pid,
+		LastEntryLine: entryLine,
+	}
+}
+
+func (s *SchedulerImpl) doRDNA35InstPreload() bool {
+	st := &s.cu.comp.State.InstPreload
+	if st.NextLine >= st.EndLine {
+		return false
+	}
+	lineSize := s.cu.instLineByteSize()
+	madeProgress := false
+	for st.NextLine < st.EndLine {
+		if !s.cu.instPrefetchPort().CanSend() {
+			break
+		}
+		line := st.NextLine
+		st.NextLine += lineSize
+		if s.cu.lineInFlight(st.PID, line) {
+			continue
+		}
+		s.sendInstPreloadLine(st.PID, line, lineSize)
+		madeProgress = true
+		break
+	}
+	if st.NextLine < st.EndLine {
+		s.cu.comp.TickLater()
+	}
+	return madeProgress
+}
+
+func (s *SchedulerImpl) sendInstPreloadLine(pid vm.PID, line, lineSize uint64) {
+	port := s.cu.instPrefetchPort()
+	req := messaging.Msg{
+		ID:  s.cu.comp.NewID(),
+		Src: port.AsRemote(),
+		Dst: s.cu.comp.Spec.InstPrefetchMem,
+		Payload: memprotocol.ReadReq{
+			Address:        line,
+			AccessByteSize: lineSize,
+			PID:            pid,
+		},
+	}
+	s.cu.startRequest(req, 0)
+	port.Send(req)
+	s.cu.comp.State.InstFetch = append(s.cu.comp.State.InstFetch, FetchState{
+		Req:      req,
+		Address:  line,
+		PID:      pid,
+		Prefetch: true,
+	})
 }
 
 // prefetchAheadBlocks returns the number of 64 B blocks the wave requests
